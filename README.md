@@ -80,7 +80,7 @@ A Faísca procura versão nova no GitHub a cada duas horas, mostra as novidades,
 
 ## Privacidade
 
-- A Faísca lê o texto das janelas das IAs ligadas, sem capturar imagem da tela. Nada sai do seu Mac, exceto a consulta à API do Manus, com a sua chave, e a busca de versões no GitHub.
+- A Faísca lê o texto das janelas das IAs ligadas, sem capturar imagem da tela. Nada sai do seu Mac, exceto a consulta à API do Manus, com a sua chave, a conexão com o canal de avisos do Dante e as respostas que você envia a ele, e a busca de versões no GitHub. O canal e as chaves ficam nas Chaves do macOS. A voz e o reconhecimento de fala funcionam no próprio Mac.
 - O Diário fica em `~/Library/Application Support/Faisca`, legível só pelo seu usuário.
 - A permissão de Acessibilidade é associada ao identificador do aplicativo, para não se perder a cada atualização. Com um certificado próprio nos segredos do repositório (`MACOS_CERT_P12` e `MACOS_CERT_PASSWORD`), ela passa a ser associada ao certificado, o que é mais rigoroso.
 
