@@ -14,7 +14,7 @@ final class LugarDoBalao: ObservableObject {
 /// O balão de fala: ao lado da chita, do tamanho do que tem a dizer.
 @MainActor
 final class JanelaBalao {
-    let painel = PainelLivre(NSRect(x: 0, y: 0, width: 360, height: 100))
+    let painel: PainelLivre = { let p = PainelDeFala(NSRect(x: 0, y: 0, width: 360, height: 100)); p.becomesKeyOnlyIfNeeded = true; return p }()
     private let central: Central, lugar = LugarDoBalao(), hospedeira: HospedeiraDeToque<BalaoView>, atualizador: Atualizador
     private weak var chita: JanelaChita?
     private var assinaturas = Set<AnyCancellable>(), fechar: DispatchWorkItem?, tinhaPedido = false
@@ -30,6 +30,7 @@ final class JanelaBalao {
         atualizador.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in DispatchQueue.main.async { self?.arrumar() } }.store(in: &assinaturas)
         lugar.$indice.receive(on: RunLoop.main).sink { [weak self] _ in DispatchQueue.main.async { self?.arrumar() } }.store(in: &assinaturas)
         central.pulsar.sink { [weak self] in self?.lugar.aberto = true; if let n = self?.central.pedidos.count { self?.lugar.indice = max(0, n - 1) } }.store(in: &assinaturas)
+        central.recolher.sink { [weak self] in self?.recolher() }.store(in: &assinaturas)
         if !central.pedidos.isEmpty { lugar.aberto = true }
         arrumar()
     }
@@ -99,7 +100,7 @@ struct BalaoView: View {
         let forma = FormaBalao(ponta: lugar.ponta, desvio: lugar.desvio)
         VStack(alignment: .leading, spacing: 10) {
             if let r = central.recado { faixa(r) }
-            if !central.pedidos.isEmpty && lugar.aberto && !central.emSilencio { pedido(central.pedidos[min(lugar.indice, central.pedidos.count - 1)]) }
+            if !central.pedidos.isEmpty && lugar.aberto && !central.emSilencio { atual(central.pedidos[min(lugar.indice, central.pedidos.count - 1)]) }
             else if atualizador.noBalao { atualizacao }
             else if central.estado == "confusa" { falta }
             else if lugar.aberto { situacao }
@@ -112,6 +113,15 @@ struct BalaoView: View {
 
     private func faixa(_ t: String) -> some View {
         HStack(alignment: .top, spacing: 8) { Image(systemName: "checkmark.circle.fill").foregroundStyle(GT.laranja).padding(.top, 1); Text(t).font(GT.fonte(13, .medio)).foregroundStyle(GT.tinta).fixedSize(horizontal: false, vertical: true) }
+    }
+
+    private func atual(_ p: Pedido) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if case .dante(let r) = p.canal { recado(p, r) } else { pedido(p) }
+            if central.escuta.ouvindo { ouvindo }
+            if let e = central.escolha, e.pedido == p.id { entendi(e.texto) }
+            if central.pedidos.count > 1 { navegador }
+        }
     }
 
     private func pedido(_ p: Pedido) -> some View {
@@ -129,7 +139,6 @@ struct BalaoView: View {
             }
             if let m = p.retidoPor { Text("O Auto está ligado, mas este pedido envolve \(m) e espera a sua resposta.").font(GT.fonte(12.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true) }
             if p.podeAutorizar { responde(p) } else { observa(p) }
-            if central.pedidos.count > 1 { navegador }
         }
     }
 
@@ -155,6 +164,7 @@ struct BalaoView: View {
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Autorizar os próximos pedidos sem perguntar")
             }
             Button { central.abrir(p) } label: { HStack(spacing: 4) { Text("Abrir a conversa").font(GT.fonte(12.5, .medio)); Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .bold)) }.foregroundStyle(GT.corpo).contentShape(Rectangle()) }.buttonStyle(.plain)
+                .frame(maxWidth: .infinity, alignment: .leading).overlay(alignment: .trailing) { conversaPorVoz(p) }
         }
     }
     private func dar(_ p: Pedido, _ conversa: String?, _ ate: Date?) { central.darAutonomia(ia: p.ia, conversaID: conversa, titulo: conversa == nil ? "Todas as conversas" : p.conversa, ate: ate) }
@@ -165,9 +175,77 @@ struct BalaoView: View {
             HStack(spacing: 8) {
                 Button("Abrir a conversa") { central.abrir(p) }.buttonStyle(BotaoPrincipal())
                 Button("Dispensar") { central.dispensar(p) }.buttonStyle(BotaoClaro())
+                Spacer(minLength: 0); conversaPorVoz(p)
             }
             if p.ia.soObserva { Text("Para o Auto nesta conversa, use o seletor de permissão do próprio Claude, na caixa de mensagem.").font(GT.fonte(12)).foregroundStyle(GT.suave).fixedSize(horizontal: false, vertical: true) }
         }
+    }
+
+    // MARK: Recado do Dante
+
+    private func recado(_ p: Pedido, _ r: RecadoDante) -> some View {
+        let cor = Color(hex: r.tipo.cor), envio = central.enviando.contains(p.id)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: r.tipo.simbolo).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).frame(width: 36, height: 36).background(Circle().fill(cor))
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
+                        Text("DANTE · " + r.tipo.nome.uppercased()).font(GT.fonte(11, .forte)).tracking(1.1).foregroundStyle(cor).fixedSize()
+                        Spacer(minLength: 4)
+                        TimelineView(.periodic(from: .now, by: 30)) { _ in Text(Self.ha(p.desde)).font(GT.fonte(12)).foregroundStyle(GT.suave).fixedSize() }
+                    }
+                    Text(p.conversa).font(GT.fonte(14, .forte)).foregroundStyle(GT.tinta).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if !p.texto.isEmpty { Text(p.texto).font(GT.fonte(13.5)).foregroundStyle(GT.tinta).lineLimit(11).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
+            if r.natureza == .chama && !r.acoes.isEmpty { HStack(spacing: 6) { Image(systemName: "hand.raised.fill").font(.system(size: 11)); Text("Importante: espera a sua resposta").font(GT.fonte(12.5, .medio)) }.foregroundStyle(cor) }
+            if !r.botoes.isEmpty {
+                ViewThatFits(in: .horizontal) { HStack(spacing: 8) { opcoes(p, r) }; VStack(alignment: .leading, spacing: 7) { opcoes(p, r) } }.disabled(envio)
+            }
+            if let u = r.respostaLivre { campo(p, u, envio) }
+            HStack(spacing: 10) {
+                if r.acoes.isEmpty { Button("Entendi") { central.visto(p) }.buttonStyle(BotaoPrincipal()) }
+                if r.ver != nil && r.respostaLivre == nil { Button("Abrir a página") { central.abrir(p) }.buttonStyle(BotaoClaro()) }
+                if !r.acoes.isEmpty { discreto("Depois") { central.recolher.send() }; discreto("Dispensar") { central.visto(p) } }
+                if envio { ProgressView().controlSize(.small) }
+                Spacer(minLength: 0); conversaPorVoz(p)
+            }
+        }
+    }
+    private func discreto(_ t: String, _ acao: @escaping () -> Void) -> some View { Button(action: acao) { Text(t).font(GT.fonte(12.5, .medio)).foregroundStyle(GT.corpo).fixedSize().contentShape(Rectangle()) }.buttonStyle(.plain) }
+    private func campo(_ p: Pedido, _ u: URL, _ envio: Bool) -> some View {
+        let texto = Binding<String>(get: { central.rascunhos[p.id] ?? "" }, set: { central.rascunhos[p.id] = $0 }), limpo = texto.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        return HStack(alignment: .bottom, spacing: 8) {
+            TextField("Escreva ou dite a sua resposta", text: texto, axis: .vertical).textFieldStyle(.plain).lineLimit(1...5).font(GT.fonte(13.5)).foregroundStyle(GT.tinta)
+                .padding(.horizontal, 11).padding(.vertical, 8).background(RoundedRectangle(cornerRadius: 12).fill(.white)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(limpo.isEmpty ? GT.fio : GT.laranja))
+            if !limpo.isEmpty { Button("Enviar") { central.responderDante(p, u, texto: limpo, rotulo: limpo) }.buttonStyle(BotaoPrincipal()).disabled(envio).padding(.bottom, 3) }
+        }
+    }
+    @ViewBuilder private func opcoes(_ p: Pedido, _ r: RecadoDante) -> some View {
+        ForEach(Array(r.botoes.enumerated()), id: \.offset) { i, a in
+            if i == 0 { Button(a.rotulo) { central.responderDante(p, a.endereco, rotulo: a.rotulo) }.buttonStyle(BotaoPrincipal()) } else { Button(a.rotulo) { central.responderDante(p, a.endereco, rotulo: a.rotulo) }.buttonStyle(BotaoClaro()) }
+        }
+    }
+
+    // MARK: Voz no balão
+
+    private func redondo(_ s: String, _ dica: String, cheio: Bool = false, _ acao: @escaping () -> Void) -> some View {
+        Button(action: acao) { Image(systemName: s).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(cheio ? .white : GT.terra).frame(width: 29, height: 29).background(Circle().fill(cheio ? GT.laranja : GT.pessego)).overlay(Circle().strokeBorder(GT.laranja.opacity(cheio ? 0 : 0.4))).contentShape(Circle()) }
+            .buttonStyle(.plain).help(dica)
+    }
+    private func conversaPorVoz(_ p: Pedido) -> some View {
+        HStack(spacing: 7) {
+            redondo(central.voz.falando ? "stop.fill" : "speaker.wave.2.fill", central.voz.falando ? "Parar" : "Ouvir o pedido") { central.repetir(p) }
+            if central.ajustes.escuta { redondo(central.escuta.ouvindo ? "waveform" : "mic.fill", "Responder por voz", cheio: central.escuta.ouvindo) { central.ouvir(p) } }
+        }
+    }
+    private var ouvindo: some View {
+        HStack(alignment: .top, spacing: 8) { Image(systemName: "waveform").foregroundStyle(GT.laranja).padding(.top, 2); Text(central.escuta.texto.isEmpty ? "Pode falar…" : central.escuta.texto).font(GT.fonte(13, .medio)).foregroundStyle(GT.tinta).lineLimit(6).fixedSize(horizontal: false, vertical: true) }
+            .padding(10).frame(maxWidth: .infinity, alignment: .leading).background(RoundedRectangle(cornerRadius: 12).fill(GT.pessego))
+    }
+    private func entendi(_ t: String) -> some View {
+        HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Entendi: \(t)").font(GT.fonte(13, .forte)).foregroundStyle(GT.tinta).lineLimit(2); Spacer(minLength: 4); Button("Desfazer") { central.desfazerEscolha() }.buttonStyle(BotaoClaro()) }
+            .padding(10).background(RoundedRectangle(cornerRadius: 12).fill(GT.pessego))
     }
 
     private var navegador: some View {
@@ -223,6 +301,10 @@ struct BalaoView: View {
             ForEach([Catalogo.claude, Catalogo.gpt, Catalogo.manus].filter { central.ajustes.ligada($0) }) { ia in
                 HStack(spacing: 8) { SeloIA(ia: ia); Text(ativas.contains(ia.id) ? "Trabalhando" : "Sem atividade").font(GT.fonte(13)).foregroundStyle(GT.corpo).fixedSize()
                     if central.autonomias.contains(where: { $0.iaID == ia.id && $0.vale() }) { Spacer(); Text("Auto ligado").font(GT.fonte(12, .medio)).foregroundStyle(GT.terra) } }
+            }
+            if central.danteComCanal && central.ajustes.ligada(Catalogo.dante) {
+                HStack(spacing: 8) { SeloIA(ia: Catalogo.dante); Text(central.situacaoDante ?? (central.recadosQuietos.isEmpty ? "Na escuta, sem recados" : central.recadosQuietos.count == 1 ? "1 informe guardado" : "\(central.recadosQuietos.count) informes guardados")).font(GT.fonte(13)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
+                    if !central.recadosQuietos.isEmpty { Spacer(); Button("Ver") { central.verRecados() }.buttonStyle(BotaoClaro()) } }
             }
             HStack(spacing: 8) {
                 if central.emSilencio { Button("Encerrar o silêncio") { central.silenciar(ate: nil) }.buttonStyle(BotaoPrincipal()) }

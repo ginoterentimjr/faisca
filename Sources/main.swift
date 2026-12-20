@@ -6,6 +6,8 @@ if let i = argumentos.firstIndex(of: "--gancho"), i + 1 < argumentos.count {
     GanchoCliente.executar(origem: argumentos[i + 1])
 }
 if argumentos.contains("--teste") { exit(Testes.executar()) }
+if argumentos.contains("--prova-dante") { Task { exit(await Testes.dante()) }; RunLoop.main.run() }
+if let i = argumentos.firstIndex(of: "--amostras"), i + 1 < argumentos.count { Task { @MainActor in await Voz().amostras(argumentos[i + 1]); exit(0) }; RunLoop.main.run() }
 
 let pastaFotos: String? = argumentos.firstIndex(of: "--fotos").flatMap { $0 + 1 < argumentos.count ? argumentos[$0 + 1] : nil }
 let aplicativo = NSApplication.shared

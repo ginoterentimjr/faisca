@@ -3,7 +3,7 @@ import Combine
 import SwiftUI
 
 /// Painel transparente, sempre à vista, que não rouba o foco do que você está fazendo.
-final class PainelLivre: NSPanel {
+class PainelLivre: NSPanel {
     init(_ r: NSRect) {
         super.init(contentRect: r, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isOpaque = false; backgroundColor = .clear; hasShadow = false; hidesOnDeactivate = false; isReleasedWhenClosed = false
@@ -13,6 +13,16 @@ final class PainelLivre: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ r: NSRect, to s: NSScreen?) -> NSRect { r }
+}
+
+/// O balão recebe o teclado só quando você clica no campo de resposta, sem tirar o aplicativo em uso da frente.
+final class PainelDeFala: PainelLivre {
+    override var canBecomeKey: Bool { true }
+    override func performKeyEquivalent(with e: NSEvent) -> Bool {
+        if super.performKeyEquivalent(with: e) { return true }
+        guard e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, let s = ["x": #selector(NSText.cut(_:)), "c": #selector(NSText.copy(_:)), "v": #selector(NSText.paste(_:)), "a": #selector(NSText.selectAll(_:))][e.charactersIgnoringModifiers ?? ""] else { return false }
+        return NSApp.sendAction(s, to: nil, from: self)
+    }
 }
 
 private final class BotaoRedondo: NSButton {

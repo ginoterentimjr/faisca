@@ -14,6 +14,8 @@ NOS = [
     no("tudo", None, [200, 420]),
     no("cauda", "tudo", [256, 374], "cauda"),
     no("pes", "tudo", [200, 420], "pes"),
+    # A fumaça nasce atrás da cabeça e sobe por trás dela.
+    no("fum3", "tudo", [200, 70], "fum3", False), no("fum1", "tudo", [91, 60], "fum1", False), no("fum2", "tudo", [309, 60], "fum2", False), no("fum4", "tudo", [89, 60], "fum4", False), no("fum5", "tudo", [311, 60], "fum5", False),
     no("corpo", "tudo", [200, 402]),
     no("tronco", "corpo", [200, 402], "tronco"),
     no("lcd", "corpo", [200, 323]),
@@ -27,10 +29,19 @@ NOS = [
     no("orelha_e", "cabeca", [118, 84], "orelha_e"),
     no("orelha_d", "cabeca", [282, 84], "orelha_d"),
     no("cranio", "cabeca", [200, 236], "cranio"),
+    no("calor", "cabeca", [200, 90], "calor", False),
     no("bochechas", "cabeca", [200, 203], "bochechas"),
     no("olhar", "cabeca", [200, 144]),
     no("olhos", "olhar", [200, 144], "olhos_aberto"),
     no("focinho", "cabeca", [200, 204], "focinho"),
+    no("boca_brava", "cabeca", [200, 204], "boca_brava", False),
+    # Os objetos dos recados giram no mesmo eixo do braço: a chita os segura de verdade.
+    no("obj_zap", "corpo", [260, 270], None, False), no("fone", "obj_zap", [337, 205], "fone"), no("bolha", "obj_zap", [350, 124], "bolha"),
+    no("obj_email", "corpo", [260, 270], None, False), no("env_tras", "obj_email", [349, 198], "env_tras"), no("env_carta", "obj_email", [349, 190], "env_carta"), no("env_frente", "obj_email", [349, 198], "env_frente"),
+    no("obj_pergunta", "corpo", [260, 270], None, False), no("placa", "obj_pergunta", [333, 206], "placa"),
+    no("obj_agenda", "corpo", [260, 270], None, False), no("calendario", "obj_agenda", [350, 192], "calendario"),
+    no("obj_lembrete", "corpo", [260, 270], None, False), no("despertador", "obj_lembrete", [350, 190], "despertador"),
+    no("obj_pronto", "corpo", [260, 270], None, False), no("medalha", "obj_pronto", [350, 150], "medalha"), no("brilho", "obj_pronto", [389, 95], "brilho"),
     no("z1", "tudo", [317, 77], "z1", False),
     no("z2", "tudo", [347, 47], "z2", False),
     no("cora1", "tudo", [61, 89], "cora1", False),
@@ -93,6 +104,33 @@ ESTADOS = {
   "confusa": {"olhos": "olhos_confusa", "mostra": ["duvida"], "lcd": "duvida", "segueCursor": False, "quadros": 24,
     "trilhas": RESPIRA + [t("cabeca", "rotacao", 4.6, [9, 9, -7, -7, 9], [0, .42, .5, .92, 1]), CAUDA, ANTENA, t("orelha_e", "rotacao", 4.6, [-10, 0, -10]), t("duvida", "y", 1.8, [0, -7, 0]), t("luz", "opacidade", 1.8, [.3, .8, .3])]},
 }
+
+# Algo deu errado: fecha a cara, bate o pé e solta fumaça pela cabeça.
+def sopro(n, atraso, dx, alto=-58):
+    return [t(n, "y", 1.5, [16, alto * .55, alto], [0, .5, 1], atraso, "linear"), t(n, "x", 1.5, [0, dx * .4, dx], [0, .5, 1], atraso, "linear"), t(n, "escalaX", 1.5, [.5, 1, 1.25], [0, .5, 1], atraso), t(n, "escalaY", 1.5, [.5, 1, 1.25], [0, .5, 1], atraso),
+            t(n, "opacidade", 1.5, [0, 1, .9, 0], [0, .16, .6, 1], atraso, "linear")]
+ESTADOS["brava"] = {"olhos": "olhos_brava", "mostra": ["calor", "boca_brava", "fum1", "fum2", "fum3", "fum4", "fum5"], "lcd": "raiva", "segueCursor": False, "quadros": 60,
+    "trilhas": [t("tudo", "x", .16, [-2.2, 2.2, -2.2], None, 0, "linear"), t("tudo", "y", 1.2, [0, -9, 0, 0], [0, .12, .24, 1]), t("sombra", "escalaX", 1.2, [1, .94, 1, 1], [0, .12, .24, 1]), t("corpo", "escalaY", 1.2, [1, 1.02, .965, 1, 1], [0, .12, .26, .42, 1]),
+      t("cabeca", "rotacao", 1.2, [-3, 3, -3]), t("orelha_e", "rotacao", .6, [-20, -25, -20]), t("orelha_d", "rotacao", .6, [20, 25, 20]),
+      t("braco_e", "rotacao", 1.2, [30, 22, 34, 30], [0, .12, .26, 1]), t("braco_d", "rotacao", 1.2, [-30, -22, -34, -30], [0, .12, .26, 1]),
+      t("cauda", "rotacao", .34, [-10, 14, -10]), t("antena", "rotacao", .18, [-9, 9, -9], None, 0, "linear"), t("luz", "opacidade", .24, [.15, 1, .15]), t("calor", "opacidade", .9, [.55, 1, .55]), t("boca_brava", "escalaY", .6, [1, 1.1, 1])]
+      + sopro("fum1", 0, -16) + sopro("fum2", .12, 16) + sopro("fum3", .62, 4, -46) + sopro("fum4", .78, -8) + sopro("fum5", .9, 8)}
+
+# Recados do Dante: a pata direita ergue o objeto do recado, e cada objeto tem o seu movimento.
+def recado(objeto, olhos, lcd, extras, agito=5):
+    onda, T_ = [0, -agito, agito * .6, -agito * .5, 0, 0], [0, .12, .26, .4, .54, 1]
+    return {"olhos": olhos, "mostra": [objeto], "lcd": lcd, "segueCursor": False, "quadros": 60,
+      "trilhas": [t("tudo", "y", 3, [0, -20, 0, -8, 0, 0], [0, .08, .16, .22, .28, 1]), t("sombra", "escalaX", 3, [1, .85, 1, .94, 1, 1], [0, .08, .16, .22, .28, 1]),
+        t("braco_d", "rotacao", 3, [-132 + v for v in onda], T_), t(objeto, "rotacao", 3, onda, T_), t("braco_e", "rotacao", 3, [6, 18, 2, 10, 6, 6], T_),
+        t("cauda", "rotacao", .9, [-6, 12, -6]), t("orelha_e", "rotacao", 1.5, [0, 7, 0]), t("orelha_d", "rotacao", 1.5, [0, -7, 0]), t("cabeca", "rotacao", 3, [2, 6, 1, 4, 2, 2], T_),
+        t("olhos", "escalaY", 3, [1, 1, .1, 1, 1], [0, .74, .765, .79, 1], curva="linear"), t("luz", "opacidade", .6, [.25, 1, .25]), t("antena", "rotacao", .6, [-6, 6, -6])] + extras}
+ESTADOS["recado-whatsapp"] = recado("obj_zap", "olhos_alerta", "balao", [t("bolha", "escalaX", 1.5, [.2, 1.12, .96, 1, 1, .2], [0, .14, .22, .3, .9, 1]), t("bolha", "escalaY", 1.5, [.2, 1.12, .96, 1, 1, .2], [0, .14, .22, .3, .9, 1]), t("fone", "rotacao", .18, [-2.5, 2.5, -2.5], None, 0, "linear")])
+ESTADOS["recado-email"] = recado("obj_email", "olhos_alerta", "envelope", [t("env_carta", "y", 3, [5, 5, -34, -25, -28, -28, 5], [0, .06, .24, .3, .36, .88, 1])])
+ESTADOS["recado-pergunta"] = recado("obj_pergunta", "olhos_alerta", "duvida", [t("placa", "rotacao", 1, [-5, 6, -5])], 7)
+ESTADOS["recado-agenda"] = recado("obj_agenda", "olhos_aberto", "agenda", [t("calendario", "escalaY", 1.5, [1, 1.05, 1]), t("calendario", "rotacao", 1.5, [-3, 3, -3])])
+ESTADOS["recado-lembrete"] = recado("obj_lembrete", "olhos_alerta", "relogio", [t("despertador", "rotacao", 1.4, [0, -9, 9, -9, 9, -9, 9, 0, 0], [0, .06, .12, .18, .24, .3, .36, .42, 1], 0, "linear")])
+ESTADOS["recado-pronto"] = recado("obj_pronto", "olhos_feliz", "visto", [t("medalha", "escalaX", 2.2, [1, .12, 1, 1], [0, .12, .24, 1]), t("brilho", "opacidade", 1.1, [.1, 1, .1]), t("brilho", "rotacao", 2.2, [0, 90], None, 0, "linear")])
+
 # O lenço laranja aparece quando há autonomia ligada; balança em qualquer estado.
 LENCO = [t("lenco", "rotacao", 2.2, [-3, 4, -3])]
 
@@ -110,6 +148,11 @@ LCD = {
  "baixar": [quadro("", "........##", "........##", "........##", ".....########", "......######", ".......####", "........##", "", "....##########") if i == 1 else
             quadro("........##", "........##", "........##", ".....########", "......######", ".......####", "........##", "", "", "....##########") if i == 0 else
             quadro("", "", "........##", "........##", ".....########", "......######", ".......####", "........##", "", "....##########") for i in range(3)],
+ "raiva": [quadro("", "..##........##", "...###....###", ".....##..##", "", "....##....##", "....##....##", "", ".....######", "....##....##", "...##......##") , quadro("", "", "..##........##", "...###....###", ".....##..##", "....##....##", "....##....##", "", ".....######", "....########", "...##......##")],
+ "balao": [quadro("", "...############", "..##############", "..##############", "..###..##..##.##" if i == 0 else "..##.##..##..###", "..##############", "..##############", "...############", "....###", "....##", "....#") for i in range(2)],
+ "envelope": [quadro("", "..##############", "..##..........##", "..#.##......##.#", "..#...##..##...#", "..#.....##.....#", "..#............#", "..#............#", "..##############"), quadro(".......##", ".....##..##", "...##......##", "..##.######.##", "..#..#....#..#", "..#.##....##.#", "..#...####...#", "..#..........#", "..############")],
+ "agenda": [quadro("....##....##", "..############", "..############", "..#..........#", "..#.##.##.##.#", "..#..........#", "..#.##.##.##.#" if i == 0 else "..#.##....##.#", "..#..........#", "..#.##.##.##.#", "..#..........#", "..############") for i in range(2)],
+ "relogio": [quadro("...##......##", "..##.######.##", "....##....##", "...##..##..##", "...#...##...#", "...#...##...#" if i == 0 else "...#...####.#", "...#...####.#" if i == 0 else "...#........#", "...##......##", "....##....##", ".....######", "....#......#") for i in range(2)],
  "duvida": [quadro("", "......#####", ".....##...##", "..........##", ".........##", "........##", "........##", "", "........##", "........##")],
 }
 _D3 = {"0":"###|#.#|#.#|#.#|###","1":".#.|##.|.#.|.#.|###","2":"###|..#|###|#..|###","3":"###|..#|.##|..#|###","4":"#.#|#.#|###|..#|..#",

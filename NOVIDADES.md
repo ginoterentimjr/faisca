@@ -1,1 +1,5 @@
-- Os botões de minimizar, silêncio, ajustes e tamanho agora ficam à vista enquanto o cursor estiver perto da chita.
+- O Dante fala com você pela Faísca: WhatsApp, e-mail, pergunta, agenda, lembrete e trabalho pronto, cada um com o seu objeto e movimento, e a resposta sai pelo próprio balão.
+- Voz própria, à parte dos barulhinhos: ligue os dois, só um ou nenhum, em Ajustes, Voz.
+- Microfone no balão para responder falando, com três segundos para desfazer.
+- Quando algo dá errado, ela fica brava e solta fumaça.
+- Autorizar, Recusar e Auto também para o Claude e o Claude Code, isolados em serviço dedicado.

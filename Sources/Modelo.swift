@@ -16,6 +16,8 @@ enum Catalogo {
     static let claude = IA(id: "claude", nome: "Claude", cor: 0xB04A1C, apps: ["claude"], sites: ["claude.ai", "claude.com"])
     static let gpt = IA(id: "gpt", nome: "GPT", cor: 0x5E7D52, apps: ["chatgpt", "codex", "chatgpt atlas"], sites: ["chatgpt.com", "chat.openai.com"])
     static let manus = IA(id: "manus", nome: "Manus", cor: 0x2F6B6F, apps: ["manus"], sites: ["manus.im", "manus.ai"])
+    /// Dante, o agente de operações: fala com você pelo canal de avisos dele.
+    static let dante = IA(id: "dante", nome: "Dante", cor: 0x7C5E25, apps: [], sites: [])
     static let outras: [IA] = [
         IA(id: "gemini", nome: "Gemini", cor: 0x35608F, apps: ["gemini", "antigravity"], sites: ["gemini.google.com"]),
         IA(id: "perplexity", nome: "Perplexity", cor: 0x1F7A7A, apps: ["perplexity", "comet"], sites: ["perplexity.ai"]),
@@ -43,6 +45,7 @@ enum Canal: Equatable {
     case gancho(Int)                                   // aguardando a decisão pelo gancho oficial
     case manus(tarefa: String, evento: String, aceita: Bool, recusa: Bool)
     case tela(Int, permite: Bool, nega: Bool)          // janela lida pela Acessibilidade
+    case dante(RecadoDante)                            // recado do Dante, com as respostas que ele aceita
     case aviso                                         // só informação: responder na própria IA
 }
 
@@ -67,7 +70,7 @@ struct Pedido: Identifiable, Equatable {
         case .gancho: return true
         case .manus(_, _, let aceita, _): return aceita
         case .tela(_, let permite, _): return permite
-        case .aviso: return false
+        case .aviso, .dante: return false
         }
     }
     var podeRecusar: Bool {
@@ -76,7 +79,7 @@ struct Pedido: Identifiable, Equatable {
         case .gancho: return true
         case .manus(_, _, _, let recusa): return recusa
         case .tela(_, _, let nega): return nega
-        case .aviso: return false
+        case .aviso, .dante: return false
         }
     }
 }
@@ -180,7 +183,7 @@ struct Risco: Equatable {
 
 struct Registro: Codable, Identifiable {
     enum Desfecho: String, Codable {
-        case autonomia, autorizado, recusado, resolvido, dispensado, terminou
+        case autonomia, autorizado, recusado, resolvido, dispensado, terminou, respondido, visto
         var nome: String {
             switch self {
             case .autonomia: return "Autorizado no Auto"
@@ -189,6 +192,8 @@ struct Registro: Codable, Identifiable {
             case .resolvido: return "Respondido na própria IA"
             case .dispensado: return "Dispensado"
             case .terminou: return "Trabalho concluído"
+            case .respondido: return "Respondido ao Dante"
+            case .visto: return "Visto por você"
             }
         }
     }
@@ -213,6 +218,13 @@ struct Ajustes: Codable, Equatable {
             case .avisar: return "A Faísca avisa e só instala depois do seu clique."
             case .manual: return "Nenhuma busca automática. Use Procurar atualização, no botão direito." } } }
 
+    enum AvisosDante: String, Codable, CaseIterable { case precisa, respostas, tudo
+        var nome: String { self == .precisa ? "Só o que espera por mim" : self == .respostas ? "Também as respostas prontas" : "Tudo" }
+        var explica: String { switch self {
+            case .precisa: return "Perguntas, aprovações, lembretes e problemas chamam você. O restante fica guardado no botão direito, em Recados do Dante."
+            case .respostas: return "Além do que espera por você, a Faísca chama quando o Dante termina um pedido seu. Os informes ficam guardados em Recados do Dante."
+            case .tudo: return "Todo aviso do Dante chama você, inclusive os informes." } } }
+
     var ligadas: [String: Bool] = ["claude": true, "gpt": true, "manus": true]
     var extras: [String] = []
     var vigiarNavegador = false
@@ -234,6 +246,14 @@ struct Ajustes: Codable, Equatable {
     var atualizacao = Atualizacao.instalar
     var satelites = Satelite.padrao
     var satelitesConhecidos = Set(Satelite.padrao.map(\.id))
+    var voz = true                     // independente do som: os dois, um só ou nenhum
+    var timbre = Timbre.robo
+    var vozID: String?
+    var volumeVoz = 0.8
+    var falaInteira = true
+    var vozRespeitaMicrofone = true
+    var escuta = true
+    var danteAvisa = AvisosDante.respostas
 
     func ligada(_ ia: IA) -> Bool { ligadas[ia.id] ?? true }
 
@@ -248,6 +268,8 @@ struct Ajustes: Codable, Equatable {
         animacao = v(.animacao, animacao); economizarNaBateria = v(.economizarNaBateria, economizarNaBateria); olhosSeguem = v(.olhosSeguem, olhosSeguem)
         minimizar = v(.minimizar, minimizar); som = v(.som, som); volume = v(.volume, volume); notificacao = v(.notificacao, notificacao)
         repetirMinutos = v(.repetirMinutos, repetirMinutos); horaManha = v(.horaManha, horaManha); sempre = v(.sempre, sempre); atualizacao = v(.atualizacao, atualizacao)
+        voz = v(.voz, voz); timbre = v(.timbre, timbre); volumeVoz = v(.volumeVoz, volumeVoz); falaInteira = v(.falaInteira, falaInteira); vozRespeitaMicrofone = v(.vozRespeitaMicrofone, vozRespeitaMicrofone)
+        escuta = v(.escuta, escuta); danteAvisa = v(.danteAvisa, danteAvisa); vozID = (try? c.decodeIfPresent(String.self, forKey: .vozID)) ?? nil
         if c.contains(.satelites) { satelites = Satelite.juntar(v(.satelites, satelites), conhecidos: v(.satelitesConhecidos, [])) }
     }
 }

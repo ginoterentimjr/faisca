@@ -4,11 +4,13 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct AjustesView: View {
-    enum Aba: String, CaseIterable { case ias = "Conexões", autonomia = "Auto", avisos = "Avisos", aparencia = "Aparência", satelites = "Aplicativos", diario = "Diário" }
+    enum Aba: String, CaseIterable { case ias = "Conexões", autonomia = "Auto", avisos = "Avisos", voz = "Voz", aparencia = "Aparência", satelites = "Aplicativos", diario = "Diário" }
     @ObservedObject var central: Central
     @ObservedObject var atualizador: Atualizador
     @State var aba = Aba.ias
     @State private var chaveManus = ""
+    @State private var canalDante = ""
+    @State private var tokenDante = ""
     @State private var erro: String?
     @State private var extra = ""
     @State private var novoNome = ""
@@ -22,10 +24,10 @@ struct AjustesView: View {
             topo
             HStack(spacing: 6) { ForEach(Aba.allCases, id: \.self) { a in
                 Button(a.rawValue) { aba = a }.buttonStyle(.plain).font(GT.fonte(13, aba == a ? .forte : .medio)).foregroundStyle(aba == a ? GT.laranja : GT.corpo)
-                    .padding(.horizontal, 14).padding(.vertical, 9).overlay(alignment: .bottom) { Rectangle().fill(aba == a ? GT.laranja : .clear).frame(height: 2) } }
+                    .padding(.horizontal, 12).padding(.vertical, 9).overlay(alignment: .bottom) { Rectangle().fill(aba == a ? GT.laranja : .clear).frame(height: 2) } }
                 Spacer() }.padding(.horizontal, 18).background(GT.cartao).overlay(alignment: .bottom) { Rectangle().fill(GT.fio).frame(height: 1) }
             ScrollView { VStack(alignment: .leading, spacing: 18) {
-                switch aba { case .ias: ias; case .autonomia: autonomia; case .avisos: avisos; case .aparencia: aparencia; case .satelites: satelites; case .diario: diario }
+                switch aba { case .ias: ias; case .autonomia: autonomia; case .avisos: avisos; case .voz: voz; case .aparencia: aparencia; case .satelites: satelites; case .diario: diario }
             }.padding(24).frame(maxWidth: .infinity, alignment: .leading) }
         }
         .background(GT.papel).frame(minWidth: 700, minHeight: 560).environment(\.colorScheme, .light).tint(GT.laranja).ignoresSafeArea(.container, edges: .top)
@@ -73,6 +75,19 @@ struct AjustesView: View {
                 Button("Guardar") { central.guardarChaveManus(chaveManus); chaveManus = "" }.buttonStyle(BotaoPrincipal()).disabled(chaveManus.isEmpty)
                 if central.manusComChave { Button("Remover") { central.guardarChaveManus(nil) }.buttonStyle(BotaoClaro()) }
                 else { Button("Onde encontrar") { NSWorkspace.shared.open(URL(string: "https://open.manus.ai/docs/v2/introduction")!) }.buttonStyle(BotaoClaro()) }
+            }.padding(.leading, 46)
+            Sobrancelha(texto: "Dante")
+            cartaoIA(Catalogo.dante, central.situacaoDante ?? (central.danteComCanal ? "Conectado. Os recados do Dante chegam na hora, com as respostas no balão." : "Perguntas, aprovações, lembretes e respostas do Dante chegam pela Faísca, e você responde por aqui."), central.danteComCanal && central.situacaoDante == nil) { EmptyView() }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    SecureField(central.danteComCanal ? "Canal guardado nas Chaves do macOS" : "Canal de avisos (dante-…)", text: $canalDante).textFieldStyle(.roundedBorder).font(GT.fonte(13)).frame(width: 250)
+                    SecureField("Token do ntfy (opcional)", text: $tokenDante).textFieldStyle(.roundedBorder).font(GT.fonte(13)).frame(width: 170)
+                    Button("Guardar") { central.guardarCanalDante(canalDante, token: tokenDante); canalDante = ""; tokenDante = "" }.buttonStyle(BotaoPrincipal()).disabled(FonteDante.canal(canalDante) == nil)
+                    if central.danteComCanal { Button("Remover") { central.guardarCanalDante(nil, token: nil) }.buttonStyle(BotaoClaro()) }
+                }
+                Text("O nome do canal está no painel do Dante, na parte de avisos no celular. Ele funciona como uma senha: fica só nas Chaves deste Mac.").font(GT.fonte(12.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
+                linha("O que chama você") { Picker("", selection: $central.ajustes.danteAvisa) { ForEach(Ajustes.AvisosDante.allCases, id: \.self) { Text($0.nome) } }.labelsHidden().fixedSize() }
+                Text(central.ajustes.danteAvisa.explica).font(GT.fonte(12.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
             }.padding(.leading, 46)
             Sobrancelha(texto: "Outras IAs")
             chave("Acompanhar também as IAs abertas no navegador", "Chrome, Safari, Arc, Edge e Brave. Só a aba à vista em cada janela é lida, e apenas nos endereços das IAs.", $central.ajustes.vigiarNavegador)
@@ -123,7 +138,7 @@ struct AjustesView: View {
     private var avisos: some View {
         VStack(alignment: .leading, spacing: 14) {
             Sobrancelha(texto: "Como avisar")
-            chave("Som", "O chamado curto da Faísca quando chega um pedido.", $central.ajustes.som)
+            chave("Barulhinhos da Faísca", "O chamado curto quando chega um pedido e o som de resolvido. Independentes da voz.", $central.ajustes.som)
             if central.ajustes.som { HStack { Slider(value: $central.ajustes.volume, in: 0.05...1).frame(width: 240); Button("Ouvir") { central.tocar("chamado") }.buttonStyle(BotaoClaro()) }.padding(.leading, 50) }
             chave("Notificação do macOS", central.notificacoesPermitidas ? "Com os botões de resposta, quando a IA aceita." : "Bloqueada nos Ajustes do Sistema. Libere em Notificações, Faísca.", $central.ajustes.notificacao)
             chave("Avisar quando uma IA concluir o trabalho", "Um recado curto no balão.", $central.ajustes.avisarConclusao)
@@ -133,6 +148,29 @@ struct AjustesView: View {
                 if central.emSilencio { Button("Encerrar o silêncio") { central.silenciar(ate: nil) }.buttonStyle(BotaoPrincipal()) }
                 Button("1 hora") { central.silenciar(ate: Date().addingTimeInterval(3600)) }.buttonStyle(BotaoClaro()); Button("3 horas") { central.silenciar(ate: Date().addingTimeInterval(10800)) }.buttonStyle(BotaoClaro()); Button("Até as \(central.ajustes.horaManha)h da manhã") { central.silenciar(ate: central.manha) }.buttonStyle(BotaoClaro()) }
             chave("Ocultar ao transmitir a tela", "Pede ao macOS que deixe a chita e o balão fora do Zoom, do Teams e das gravações. Nem todo aplicativo respeita: antes de uma aula, prefira o silêncio e a Faísca minimizada.", $central.ajustes.ocultarNaTransmissao)
+        }
+    }
+
+    // MARK: Voz
+
+    private var voz: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("A voz é um recurso à parte dos barulhinhos: você pode ligar os dois, só um ou nenhum. Com os dois ligados, o barulhinho vem primeiro e a fala, em seguida.").font(GT.fonte(13.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
+            Sobrancelha(texto: "A Faísca fala")
+            chave("Voz da Faísca", "Diz quem chama, em qual conversa e o que precisa de você. Sem internet e sem custo: a voz é do próprio Mac.", $central.ajustes.voz)
+            chave("Barulhinhos da Faísca", "Os sons curtos de chamado e de resolvido.", $central.ajustes.som)
+            linha("Timbre") { Picker("", selection: $central.ajustes.timbre) { ForEach(Timbre.allCases, id: \.self) { Text($0.nome) } }.labelsHidden().pickerStyle(.segmented).frame(width: 330) }
+            linha("Voz de base") { Picker("", selection: $central.ajustes.vozID) { Text("Automática, a melhor deste Mac").tag(String?.none); ForEach(Voz.vozes, id: \.identifier) { v in Text(Voz.nome(v)).tag(String?.some(v.identifier)) } }.labelsHidden().frame(width: 330) }
+            linha("Volume") { Slider(value: $central.ajustes.volumeVoz, in: 0.1...1).frame(width: 240) }
+            HStack(spacing: 8) { Button(central.voz.falando ? "Parar" : "Ouvir a voz") { if central.voz.falando { central.voz.calar() } else { central.falar("Gino, aqui é a Faísca. O Dante precisa de você: o cliente pediu a versão final até amanhã. Posso enviar?", pedido: true) } }.buttonStyle(BotaoPrincipal())
+                Button("Baixar vozes melhores") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?SpokenContent")!) }.buttonStyle(BotaoClaro()) }
+            Text("Para uma voz mais natural: Conteúdo Falado, Voz do Sistema, Gerenciar Vozes, Português (Brasil), e escolha uma voz aprimorada ou premium.").font(GT.fonte(12.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
+            Sobrancelha(texto: "Quando e quanto")
+            chave("Ler o pedido inteiro", "Desligado, ela diz só quem chama. Útil com outras pessoas por perto.", $central.ajustes.falaInteira)
+            chave("Calada com o microfone em uso", "Em aula, reunião ou gravação, a voz não sai.", $central.ajustes.vozRespeitaMicrofone)
+            Sobrancelha(texto: "Você responde falando")
+            chave("Microfone no balão", "Toque no microfone e diga autorizar, recusar, abrir, depois ou repetir. Nos recados do Dante, diga uma das opções ou dite a resposta.", $central.ajustes.escuta)
+            Text("Ela só ouve depois do seu toque, e o reconhecimento acontece neste Mac. A resposta falada espera três segundos, com a opção de desfazer. Pagamento, senha e exclusão pedem o clique, e os pedidos do Claude são abertos para você responder por lá.").font(GT.fonte(12.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -200,7 +238,7 @@ struct AjustesView: View {
                 HStack(alignment: .top, spacing: 10) {
                     Text(Self.dia(r.quando)).font(GT.fonte(12)).foregroundStyle(GT.suave).frame(width: 92, alignment: .leading)
                     VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 8) { if let ia = (Catalogo.todas + central.ajustes.extras.map(Catalogo.extra)).first(where: { $0.nome == r.ia }) { SeloIA(ia: ia) }; Text(r.conversa).font(GT.fonte(13, .forte)).foregroundStyle(GT.tinta).lineLimit(1) }
+                        HStack(spacing: 8) { if let ia = (Catalogo.todas + [Catalogo.dante] + central.ajustes.extras.map(Catalogo.extra)).first(where: { $0.nome == r.ia }) { SeloIA(ia: ia) }; Text(r.conversa).font(GT.fonte(13, .forte)).foregroundStyle(GT.tinta).lineLimit(1) }
                         Text(r.texto).font(GT.fonte(13)).foregroundStyle(GT.corpo).lineLimit(3).textSelection(.enabled)
                     }
                     Spacer(); Text(r.desfecho.nome).font(GT.fonte(12, .medio)).foregroundStyle(r.desfecho == .autonomia ? GT.terra : GT.corpo).fixedSize()

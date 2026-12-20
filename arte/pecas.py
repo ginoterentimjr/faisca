@@ -163,6 +163,69 @@ P["exclama"] = ([316, 24, 46, 74], pixels(EXC, 327, 32, 10, LARANJA, CREME))
 INT = [".###.", "#...#", "...#.", "..#..", ".....", "..#.."]
 P["duvida"] = ([310, 30, 56, 62], pixels(INT, 316, 36, 8, OURO, CREME))
 
+# --- Brava: sobrancelhas e olhos em brasa, boca cerrada com presas, calor na testa e fumaça ---
+BRASA = '<linearGradient id="brasa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFB15C"/><stop offset=".45" stop-color="#F2552A"/><stop offset="1" stop-color="#C92A16"/></linearGradient>'
+def olho_bravo(x, s):
+    return (f'<g {G}><path d="M{x-s*20} 131L{x+s*17} 145C{x+s*18} 158 {x+s*8} 166 {x-s*3} 165C{x-s*14} 164 {x-s*21} 152 {x-s*20} 131Z" fill="url(#brasa)"/>'
+            f'<path d="M{x-s*23} 119L{x+s*20} 135" stroke="url(#brasa)" stroke-width="8" stroke-linecap="round"/></g><circle cx="{x+s*2}" cy="152" r="5.6" fill="#2A0D06"/><circle cx="{x}" cy="149.6" r="1.9" fill="#FFF0DC"/>')
+P["olhos_brava"] = (CX, BRASA + olho_bravo(156, 1) + olho_bravo(244, -1))
+P["boca_brava"] = ([158, 192, 84, 44], f"""
+ <path d="M170 199C180 195.500 190 198 200 197.500C210 198 220 195.500 230 199C236 206 236 216 230 222C220 230 180 230 170 222C164 216 164 206 170 199Z" fill="#FBEFDF"/>
+ <path d="M200 194V200" stroke="{TINTA}" stroke-width="3.4" stroke-linecap="round"/>
+ <path d="M176 221C179 206 190 201 200 201C210 201 221 206 224 221C216 216.500 184 216.500 176 221Z" fill="#3A120B" stroke="{TINTA}" stroke-width="3" stroke-linejoin="round"/>
+ <path d="M183.500 208.500L188 216.600L192 204.600ZM216.500 208.500L212 216.600L208 204.600Z" fill="#fff" stroke="{TINTA}" stroke-width=".8"/>""")
+P["calor"] = ([84, 50, 232, 90], '<defs><radialGradient id="cal" cx=".5" cy=".35" r=".62"><stop offset="0" stop-color="#E02A12" stop-opacity=".72"/><stop offset=".6" stop-color="#E5431C" stop-opacity=".3"/><stop offset="1" stop-color="#E5662C" stop-opacity="0"/></radialGradient></defs>'
+  '<path d="M200 56C258 56 306 82 318 122C290 108 270 103 257 103H143C130 103 110 108 82 122C94 82 142 56 200 56Z" fill="url(#cal)"/>')
+FUM = '<defs><radialGradient id="fum" cx=".4" cy=".32" r=".75"><stop offset="0" stop-color="#FBF7F2"/><stop offset=".55" stop-color="#D9CFC5"/><stop offset="1" stop-color="#A3968A"/></radialGradient></defs>'
+def fumo(bolas, cx, cy):
+    b = "".join(f'<circle cx="{cx+x}" cy="{cy+y}" r="{r+2.1}" fill="#6D6058"/>' for x, y, r in bolas)
+    return FUM + b + "".join(f'<circle cx="{cx+x}" cy="{cy+y}" r="{r}" fill="url(#fum)"/>' for x, y, r in bolas)
+P["fum1"] = ([56, 14, 72, 60], fumo([(-14, 6, 14), (2, -4, 17), (17, 7, 12), (2, 10, 13)], 91, 45))
+P["fum2"] = ([272, 14, 72, 60], fumo([(14, 6, 14), (-2, -4, 17), (-17, 7, 12), (-2, 10, 13)], 309, 45))
+P["fum3"] = ([148, 18, 104, 62], fumo([(-28, 8, 15), (-10, -4, 19), (14, -6, 20), (31, 7, 14), (2, 10, 15)], 200, 50))
+P["fum4"] = ([66, 22, 48, 42], fumo([(-8, 3, 10), (4, -3, 12), (11, 5, 8)], 89, 44))
+P["fum5"] = ([286, 22, 48, 42], fumo([(8, 3, 10), (-4, -3, 12), (-11, 5, 8)], 311, 44))
+
+# --- Recados do Dante: cada tipo tem o seu objeto, erguido na pata direita ---
+CONT2 = 'stroke="#2A211C" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"'
+P["fone"] = ([306, 116, 62, 98], f"""
+ <g transform="rotate(9 337 165)"><rect x="313" y="122" width="48" height="86" rx="9" fill="url(#vidro)" stroke="#0E0A08" stroke-width="2.2"/>
+ <rect x="317.500" y="130" width="39" height="68" rx="4" fill="{PAPEL}"/><rect x="317.500" y="130" width="39" height="11" rx="4" fill="#3F7F5B"/><circle cx="324" cy="135.500" r="2.800" fill="#fff" fill-opacity=".85"/><path d="M330 135.500H346" stroke="#fff" stroke-opacity=".85" stroke-width="2.400" stroke-linecap="round"/>
+ <rect x="321" y="146" width="23" height="11" rx="5" fill="#fff" stroke="#D9CDBF" stroke-width="1"/><rect x="331" y="161" width="22" height="11" rx="5" fill="#CFE7D2"/><rect x="321" y="176" width="27" height="14" rx="5" fill="#fff" stroke="#D9CDBF" stroke-width="1"/>
+ <path d="M332 203H342" stroke="#5A5045" stroke-width="2.200" stroke-linecap="round"/><path d="M328 126H346" stroke="#fff" stroke-opacity=".22" stroke-width="2"/></g>""")
+P["bolha"] = ([336, 66, 78, 66], f"""
+ <defs><linearGradient id="zap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6CCB8B"/><stop offset="1" stop-color="#2F8F57"/></linearGradient></defs>
+ <path d="M375 71C395 71 408 81 408 96C408 111 395 121 375 121C370 121 365.500 120.400 361.500 119.200L348 126L350.500 113.500C345 109 342 103 342 96C342 81 355 71 375 71Z" fill="url(#zap)" stroke="#1E5F3A" stroke-width="2.400" stroke-linejoin="round"/>
+ <path d="M352 88C357 80 366 77 376 77" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="3.400" stroke-linecap="round"/>
+ <circle cx="360" cy="97" r="5" fill="#fff"/><circle cx="375" cy="97" r="5" fill="#fff"/><circle cx="390" cy="97" r="5" fill="#fff"/>""")
+P["env_tras"] = ([298, 96, 102, 106], f"""
+ <path d="M304 146L349 102L394 146V150H304Z" fill="#E7C79D" {CONT2}/><rect x="304" y="144" width="90" height="54" rx="7" fill="#D9AE78" {CONT2}/>""")
+P["env_carta"] = ([310, 112, 78, 84], f"""
+ <rect x="315" y="117" width="68" height="74" rx="5" fill="#FFFDF8" stroke="{TINTA}" stroke-width="2"/><rect x="322" y="124" width="28" height="7" rx="3.500" fill="{LARANJA}"/>
+ <path d="M322 139H376M322 147H370M322 155H376" stroke="#C9BBAA" stroke-width="3.400" stroke-linecap="round"/><circle cx="369" cy="127.500" r="6" fill="url(#metal)" stroke="#7C5E25" stroke-width="1"/>""")
+P["env_frente"] = ([298, 140, 102, 64], f"""
+ <path d="M304 148L342 176C346 179 352 179 356 176L394 148V191C394 195 391 198 387 198H311C307 198 304 195 304 191Z" fill="url(#creme)" {CONT2}/>
+ <path d="M306 196L336 172M392 196L362 172" stroke="#B9814F" stroke-width="2.200" stroke-linecap="round"/><path d="M349 176.500L358 181.700V192.100L349 197.300L340 192.100V181.700Z" fill="{LARANJA}" stroke="{TERRA}" stroke-width="1.600"/>""")
+P["placa"] = ([304, 84, 96, 136], f"""
+ <path d="M333 206L344 160" stroke="#7C5E25" stroke-width="9.500" stroke-linecap="round"/><path d="M333 206L344 160" stroke="url(#metal)" stroke-width="6.400" stroke-linecap="round"/>
+ <g transform="rotate(8 352 130)"><rect x="314" y="92" width="76" height="76" rx="16" fill="url(#metal)" stroke="#7C5E25" stroke-width="1.800"/><rect x="320" y="98" width="64" height="64" rx="11" fill="{ESCURO}"/><rect x="323" y="101" width="58" height="58" rx="9" fill="url(#lcd)"/>
+ {pixels(INT, 334.500, 106.500, 7, TERRA)}</g>""")
+P["calendario"] = ([302, 98, 98, 104], f"""
+ <g transform="rotate(6 350 152)"><rect x="310" y="110" width="80" height="82" rx="10" fill="#FFFDF8" {CONT2}/><path d="M310 120C310 114 314 110 320 110H380C386 110 390 114 390 120V132H310Z" fill="url(#pano)" {CONT2}/>
+ <path d="M330 104V117M350 104V117M370 104V117" stroke="#7C5E25" stroke-width="7" stroke-linecap="round"/><path d="M330 104V117M350 104V117M370 104V117" stroke="url(#metal)" stroke-width="4.400" stroke-linecap="round"/>
+ {"".join(f'<rect x="{319+i*16.5}" y="{140+j*16}" width="11.500" height="11" rx="2.600" fill="{"#E5662C" if (i, j) == (2, 1) else "#E6DBCC"}"/>' for j in range(3) for i in range(4))}</g>""")
+P["despertador"] = ([300, 94, 102, 108], f"""
+ <path d="M328 186L318 197M372 186L382 197" stroke="#7C5E25" stroke-width="7" stroke-linecap="round"/><path d="M350 112V103" stroke="#7C5E25" stroke-width="5" stroke-linecap="round"/><path d="M340 102H360" stroke="{TINTA}" stroke-width="5" stroke-linecap="round"/>
+ <path d="M311 130C305 113 321 101 336 108Z" fill="url(#pano)" {CONT2}/><path d="M389 130C395 113 379 101 364 108Z" fill="url(#pano)" {CONT2}/>
+ <circle cx="350" cy="153" r="40" fill="url(#metal)" stroke="#7C5E25" stroke-width="2"/><circle cx="350" cy="153" r="31" fill="#FFFDF8" stroke="{TINTA}" stroke-width="2"/>
+ <path d="M350 127V131M350 175V179M324 153H328M372 153H376" stroke="{TINTA}" stroke-width="3" stroke-linecap="round"/><path d="M350 153V135M350 153L363 160" stroke="{TINTA}" stroke-width="4.600" stroke-linecap="round"/><circle cx="350" cy="153" r="4.400" fill="{LARANJA}"/>""")
+VISTO = ["......#", ".....##", "#...##.", "##.##..", ".###...", "..#...."]
+P["medalha"] = ([302, 90, 96, 116], f"""
+ <path d="M332 160L322 200L338 191L349 203L354 166ZM368 160L378 200L362 191L351 203L346 166Z" fill="url(#pano)" stroke="{TERRA}" stroke-width="2" stroke-linejoin="round"/>
+ <path d="M350 95L386 115.500V156.500L350 177L314 156.500V115.500Z" fill="url(#metal)" stroke="#7C5E25" stroke-width="2.400" stroke-linejoin="round"/><path d="M350 105L377.500 120.800V151.200L350 167L322.500 151.200V120.800Z" fill="{ESCURO}"/>
+ {pixels(VISTO, 332.500, 121, 5, "#FFB45A")}<path d="M322 118L350 102" stroke="#fff" stroke-opacity=".6" stroke-width="3" stroke-linecap="round"/>""")
+P["brilho"] = ([372, 78, 34, 34], f'<path d="M389 80C390.500 90 394 93.500 404 95C394 96.500 390.500 100 389 110C387.500 100 384 96.500 374 95C384 93.500 387.500 90 389 80Z" fill="{OURO_CL}" stroke="{OURO}" stroke-width="1.400"/>')
+
 def svg(nome, escala=1):
     (x, y, w, h), corpo = P[nome]
     return f'<svg xmlns="http://www.w3.org/2000/svg" width="{w*escala}" height="{h*escala}" viewBox="{x} {y} {w} {h}">{DEFS}{corpo}</svg>'

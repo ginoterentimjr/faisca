@@ -33,6 +33,16 @@ jobs:
         run: ./scripts/provar-ganchos.sh
       - name: Provar o serviço de resposta
         run: ./scripts/provar-servico-resposta.sh
+      - name: Provar a conversa com o Dante
+        run: ./scripts/provar-dante.sh
+      - name: Gravar amostras da voz
+        timeout-minutes: 6
+        continue-on-error: true
+        run: |
+          perl -e 'alarm 240; exec @ARGV' build/Faisca.app/Contents/MacOS/Faisca --amostras "$PWD/amostras"; ls -l amostras
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: amostras, path: "amostras/*", retention-days: 5, if-no-files-found: ignore }
       - name: Fotografar o aplicativo em funcionamento
         timeout-minutes: 5
         continue-on-error: true

@@ -18,6 +18,9 @@
 	<key>LSUIElement</key><true/>
 	<key>ATSApplicationFontsPath</key><string>Fonts</string>
 	<key>NSHighResolutionCapable</key><true/>
+	<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+	<key>NSMicrophoneUsageDescription</key><string>A Faísca ouve a sua resposta somente depois do seu toque no microfone do balão.</string>
+	<key>NSSpeechRecognitionUsageDescription</key><string>A Faísca transforma a sua resposta falada em texto, neste Mac.</string>
 	<key>NSHumanReadableCopyright</key><string>Gino Terentim · Rethinking Learning</string>
 </dict>
 </plist>

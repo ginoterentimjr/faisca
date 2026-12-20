@@ -65,6 +65,12 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func itensDoPedido(_ p: Pedido) -> [NSMenuItem] {
         let c = central; var l: [NSMenuItem] = []
+        if case .dante(let r) = p.canal {
+            for a in r.botoes { l.append(faz(a.rotulo, icone: "arrowshape.turn.up.left") { c.responderDante(p, a.endereco, rotulo: a.rotulo) }) }
+            l.append(faz("Responder no balão", icone: "text.bubble") { [weak self] in self?.chita?.restaurar(); self?.balao?.abrir() })
+            if r.ver != nil { l.append(faz("Abrir a página", icone: "arrow.up.forward.app") { c.abrir(p) }) }
+            l.append(faz("Dispensar", icone: "eye.slash") { c.visto(p) }); return l
+        }
         if p.podeAutorizar { l.append(faz("Autorizar", icone: "checkmark.circle") { c.responder(p, aceitar: true) }) }
         if p.podeRecusar { l.append(faz("Recusar", icone: "xmark.circle") { c.responder(p, aceitar: false) }) }
         l.append(faz("Abrir a conversa", icone: "arrow.up.forward.app") { c.abrir(p) })
@@ -85,6 +91,7 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         m.addItem(grupo("Meus aplicativos", icone: "circle.grid.cross", a.satelites.filter(\.ativo).map { s in
             let i = faz(s.rotulo) { s.abrir() }; let im = s.imagem.copy() as? NSImage; im?.size = NSSize(width: 18, height: 18); i.image = im; return i } + [.separator(), faz("Organizar…") { [weak self] in self?.abrirAjustes(.satelites) }]))
+        if !c.recadosQuietos.isEmpty { m.addItem(grupo("Recados do Dante (\(c.recadosQuietos.count))", icone: "tray", c.recadosQuietos.prefix(12).map { r in faz("\(r.tipo.nome): \(r.titulo.aparado(48))", icone: r.tipo.simbolo) { [weak self] in self?.chita?.restaurar(); c.verRecados(r) } } + [.separator(), faz("Ver todos") { [weak self] in self?.chita?.restaurar(); c.verRecados() }])) }
         m.addItem(faz("Situação das IAs", icone: "waveform.path.ecg") { [weak self] in self?.chita?.restaurar(); self?.balao?.abrirSituacao() })
         m.addItem(.separator())
 
@@ -109,7 +116,8 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         m.addItem(grupo("Tamanho", icone: "arrow.up.left.and.arrow.down.right", [("Pequena", 120.0), ("Média", 200.0), ("Grande", 320.0), ("Muito grande", 480.0)].map { n, t in faz(n, marcado: abs(a.tamanho - t) < 12) { c.ajustes.tamanho = t } }))
         m.addItem(grupo("Animação", icone: "figure.run", Ajustes.Animacao.allCases.map { x in faz(x.nome, marcado: a.animacao == x) { c.ajustes.animacao = x } }))
-        m.addItem(faz("Som", icone: "speaker.wave.2", marcado: a.som) { c.ajustes.som.toggle() })
+        m.addItem(faz("Barulhinhos", icone: "bell.and.waves.left.and.right", marcado: a.som) { c.ajustes.som.toggle() })
+        m.addItem(faz("Voz", icone: "speaker.wave.2", marcado: a.voz) { c.ajustes.voz.toggle(); if !c.ajustes.voz { c.voz.calar() } })
         m.addItem(faz("Sempre na frente", icone: "square.stack.3d.up", marcado: a.sempreFrente) { c.ajustes.sempreFrente.toggle() })
         m.addItem(.separator())
 
@@ -155,7 +163,8 @@ final class Fotos {
             func esperar(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
             await esperar(1.5)
             for c in ["tranquila", "manus", "claude", "varios", "trabalhando", "dormindo", "comemorando", "carinho"] { central.demonstrar(c); if ["manus", "claude", "varios"].contains(c) { central.pulsar.send(); balao.abrir() }; await esperar(1.3); foto(c); if ["chamando", "manus", "comemorando", "dormindo"].contains(c) { for q in 2...4 { await esperar(0.35); foto("\(c)-\(q)") } } }
-            central.demonstrar("tranquila"); chita.controlesVisiveis(); await esperar(0.6); foto("controles")
+            for c in ["brava"] + RecadoDante.Tipo.allCases.map({ "dante-" + $0.rawValue }) { balao.recolher(); central.demonstrar(c); if c != "brava" { central.pulsar.send(); balao.abrir() }; await esperar(1.6); foto(c) }
+            balao.recolher(); central.demonstrar("tranquila"); chita.controlesVisiveis(); await esperar(0.6); foto("controles")
             central.demonstrar("tranquila"); chita.minimizar(); await esperar(1.6); foto("espiando"); chita.restaurar(); await esperar(0.8)
             chita.redimensionar(360, ancoraTopo: false); central.demonstrar("manus"); central.pulsar.send(); balao.abrir(); await esperar(1.2); foto("grande"); chita.redimensionar(110, ancoraTopo: false); balao.arrumar(); await esperar(1); foto("pequena")
             chita.redimensionar(200, ancoraTopo: false); central.demonstrar("tranquila")
@@ -215,6 +224,18 @@ final class Fotos {
         let noMenos = await caminhar(barriga, chita.lugarDoControle(0)); await apertar(chita.lugarDoControle(0))
         prova("Botão de minimizar: continua à vista no caminho e funciona", noMenos && chita.espiando); chita.restaurar(); await esperar(0.8)
         evento(.mouseMoved, NSPoint(x: 200, y: 400)); await esperar(1.3); prova("Longe da chita, os botões se recolhem", !chita.controlesAVista)
+        // Recado do Dante: escrever no balão com outro aplicativo em uso e responder por um dos botões.
+        central.demonstrar("dante-pergunta"); central.pulsar.send(); balao.abrir(); await esperar(0.9)
+        let bd = balao.painel.frame; await clicar(NSPoint(x: bd.minX + 110, y: bd.minY + 78))
+        for k in [CGKeyCode(31), 40] { CGEvent(keyboardEventSource: nil, virtualKey: k, keyDown: true)?.post(tap: .cghidEventTap); await esperar(0.05); CGEvent(keyboardEventSource: nil, virtualKey: k, keyDown: false)?.post(tap: .cghidEventTap); await esperar(0.15) }
+        await esperar(0.4); foto("dante-escrevendo")
+        prova("Recado do Dante: o campo aceita texto sem tirar o outro aplicativo da frente", central.rascunhos["dante:exemplo-pergunta"] == "ok" && !NSApp.isActive)
+        central.ouviu("manter trinta", "dante:exemplo-pergunta"); central.ouviu("manter 30", "dante:exemplo-pergunta"); await esperar(0.5); foto("dante-entendi")
+        prova("Resposta falada: mostra o que entendeu e espera antes de enviar", central.escolha?.texto == "Manter 30" && !central.pedidos.isEmpty)
+        central.desfazerEscolha(); await esperar(3.4); prova("Resposta falada: Desfazer cancela o envio", !central.pedidos.isEmpty)
+        central.ouviu("pode confirmar", "dante:exemplo-pergunta"); await esperar(3.5); prova("Resposta falada: sem desfazer, a resposta segue", central.pedidos.isEmpty)
+        central.demonstrar("claude"); central.ouviu("autorizar", "Relatório do trimestre"); await esperar(3.4); prova("Resposta falada: pedido do Claude é só aberto, sem resposta pela voz", central.pedidos.count == 1 && central.escolha == nil)
+        central.demonstrar("tranquila"); balao.recolher(); await esperar(0.4)
         // Botão direito: o menu abre num laço próprio; a foto é tirada com ele aberto.
         var abriu = false
         let o = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { _ in abriu = true }
