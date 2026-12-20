@@ -86,7 +86,6 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
             func dar(_ ate: Date?) { c.darAutonomia(ia: p.ia, conversaID: p.conversaID, titulo: p.conversa, ate: ate) }
             l.append(grupo("Auto nesta conversa", icone: "bolt", [faz("Por 1 hora") { dar(Date().addingTimeInterval(3600)) }, faz("Até as \(c.ajustes.horaManha)h da manhã") { dar(c.manha) }, faz("Até eu desligar") { dar(nil) }]))
         }
-        l.append(grupo("Silenciar esta conversa", icone: "bell.slash", [faz("Por 1 hora") { c.silenciarConversa(p, ate: Date().addingTimeInterval(3600)) }, faz("Até as \(c.ajustes.horaManha)h da manhã") { c.silenciarConversa(p, ate: c.manha) }, faz("Até eu voltar a ligar") { c.silenciarConversa(p, ate: nil) }]))
         l.append(faz("Dispensar", icone: "eye.slash") { c.dispensar(p) })
         return l
     }
@@ -96,6 +95,10 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.autoenablesItems = true
         if c.pedidos.isEmpty { m.addItem(it("Nenhum pedido pendente", nil, icone: "checkmark.seal")) }
         for p in c.pedidos { m.addItem(grupo("\(p.ia.nome): \((p.ehEspera ? p.conversa : p.texto).aparado(52))", icone: p.ehEspera ? "hand.raised" : "exclamationmark.bubble", itensDoPedido(p))) }
+        // Silenciar: um grupo à parte, com cada conversa que tem pedido aberto, para não mexer nas opções de cada pedido.
+        var vistas = Set<String>()
+        let paraCalar = c.pedidos.filter { p in if case .dante = p.canal { return false }; return vistas.insert(p.ia.id + "|" + p.conversaID).inserted }
+        if !paraCalar.isEmpty { m.addItem(grupo("Silenciar uma conversa", icone: "bell.slash", paraCalar.map { p in grupo("\(p.ia.nome): \(p.conversa.aparado(44))", [faz("Por 1 hora") { c.silenciarConversa(p, ate: Date().addingTimeInterval(3600)) }, faz("Até as \(c.ajustes.horaManha)h da manhã") { c.silenciarConversa(p, ate: c.manha) }, faz("Até eu voltar a ligar") { c.silenciarConversa(p, ate: nil) }]) })) }
         m.addItem(.separator())
         m.addItem(faz("Conversar com a Faísca", icone: "text.bubble") { [weak self] in self?.chita?.restaurar(); self?.prosa?.abrir() })
         m.addItem(faz("Falar com a Faísca", icone: "mic") { [weak self] in self?.chita?.restaurar(); self?.prosa?.abrir(ouvindo: true) })
