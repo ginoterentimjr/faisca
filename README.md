@@ -62,6 +62,18 @@ A leitura é feita por palavras e pelo tipo do pedido. É um sinal de atenção,
 
 Meus Macs, Retrovisor, Caderno de Desenho, Dante nas reuniões, Timer, Pulso, Quiz ao vivo, Página de condução, Radar de editais e Sala de reuniões. Em Ajustes, Aplicativos, é possível ordenar, ocultar e acrescentar páginas ou aplicativos do Mac.
 
+## Recados do Dante
+
+Em Ajustes, Conexões, cole o canal de avisos do Dante (está no painel dele, na parte de avisos no celular). A Faísca mantém uma única conexão aberta com o ntfy e recebe os recados na hora. Cada tipo chega com um objeto e um movimento próprios: WhatsApp, e-mail, pergunta, agenda, lembrete, trabalho pronto e problema.
+
+A importância vem do próprio aviso: prioridade 4 ou 5 chama você; resposta pronta a um pedido seu chama uma vez; os informes ficam guardados no botão direito, em Recados do Dante. A resposta sai pelo balão, por um dos botões ou em texto livre, e só para o endereço do serviço do Dante. Quando você responde pelo celular, o recado sai da Faísca em até um minuto.
+
+## Voz e microfone
+
+A voz e os barulhinhos são independentes: ligue os dois, só um ou nenhum. A fala usa uma voz em português do macOS, com o timbre da chita robô aplicado no próprio Mac, e se cala no silêncio e com o microfone em uso por outro aplicativo.
+
+O microfone do balão só ouve depois do seu toque, e o reconhecimento acontece no Mac. A resposta falada espera três segundos, com a opção de desfazer. Pagamento, senha e exclusão pedem o clique. Nos pedidos do Claude, a voz avisa e abre a conversa, sem responder.
+
 ## Atualização
 
 A Faísca procura versão nova no GitHub a cada duas horas, mostra as novidades, baixa, confere o arquivo e instala em 30 segundos, com a opção de deixar para mais tarde. Em Ajustes, Aparência, também é possível esperar o seu clique ou procurar só quando você pedir. Com pedido em aberto ou em silêncio, a instalação espera.
