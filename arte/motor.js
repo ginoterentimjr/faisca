@@ -1,0 +1,42 @@
+// Motor da prévia: monta as peças e anima com a mesma tabela usada pelo app.
+export function criarFaisca(alvo, R, img, tam) {
+  const [W, H] = R.tela, k = tam / W, el = {}, filhos = [];
+  const raiz = document.createElement('div');
+  raiz.style.cssText = `position:relative;width:${W*k}px;height:${H*k}px`;
+  const palco = document.createElement('div');
+  palco.style.cssText = `position:absolute;left:0;top:0;width:${W}px;height:${H}px;transform-origin:0 0;transform:scale(${k})`;
+  raiz.appendChild(palco); alvo.appendChild(raiz);
+  for (const n of R.nos) {
+    const d = document.createElement('div');
+    d.style.cssText = `position:absolute;left:0;top:0;width:${W}px;height:${H}px;transform-origin:${n.pivo[0]}px ${n.pivo[1]}px;display:${n.visivel ? 'block' : 'none'}`;
+    if (n.imagem) { const i = new Image(); i.src = img(n.imagem); const [x, y, w, h] = n.caixa; i.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px`; i.draggable = false; d.appendChild(i); d.img = i; }
+    (n.pai ? el[n.pai] : palco).appendChild(d); el[n.id] = d;
+  }
+  const c = document.createElement('canvas'), [lx, ly, lw, lh] = R.lcdCaixa, [px, py] = R.lcdPontos;
+  c.width = lw * 4; c.height = lh * 4; c.style.cssText = `position:absolute;left:${lx}px;top:${ly}px;width:${lw}px;height:${lh}px`; el.lcd.appendChild(c);
+  const g = c.getContext('2d'); let anims = [], tmr, f = { estado: null, contagem: 1, lenco: false, el, raiz };
+  const pinta = (m) => { g.clearRect(0, 0, c.width, c.height); const s = c.width / px; for (let j = 0; j < py; j++) for (let i = 0; i < px; i++) { g.fillStyle = m[j][i] === '#' ? '#2A211C' : 'rgba(42,33,28,.06)'; g.fillRect(i*s + .8, j*s + .8, s - 1.6, s - 1.6); } };
+  const numero = (n) => { const t = n > 9 ? '9+' : n + '!', m = Array.from({ length: py }, () => Array(px).fill('.')); let x = n > 9 ? 2 : 4; for (const ch of t) { const d = R.digitos[ch]; d.forEach((l, j) => [...l].forEach((v, i) => { if (v === '#') m[1 + j][x + i] = '#'; })); x += d[0].length + 2; } return m.map(l => l.join('')); };
+  const P = { x: v => ({ translate: `${v}px 0` }), rotacao: v => ({ rotate: `${v}deg` }), opacidade: v => ({ opacity: v }) };
+  f.mudar = (nome) => {
+    const E = R.estados[nome]; f.estado = nome; anims.forEach(a => a.cancel()); anims = []; clearInterval(tmr);
+    for (const n of R.nos) if (!n.visivel) el[n.id].style.display = (E.mostra.includes(n.id) || (n.id === 'lenco' && f.lenco)) ? 'block' : 'none';
+    el.gola.style.display = f.lenco ? 'none' : 'block';
+    el.olhos.img.src = img(E.olhos);
+    const porNo = {};
+    for (const t of E.trilhas.concat(R.lenco)) {
+      const e = el[t.no], cv = t.curva === 'linear' ? 'linear' : 'ease-in-out';
+      let q;
+      if (t.prop === 'y') q = v => ({ transform: `translateY(${v}px)` });
+      else if (t.prop === 'escalaX' || t.prop === 'escalaY') { (porNo[t.no] ||= {})[t.prop] = t; continue; }
+      else q = P[t.prop];
+      anims.push(e.animate(t.valores.map((v, i) => ({ ...q(v), offset: t.tempos[i], easing: cv })), { duration: t.dur * 1000, iterations: Infinity, delay: t.atraso * 1000, fill: 'backwards' }));
+    }
+    for (const n in porNo) { const { escalaX: X, escalaY: Y } = porNo[n], b = Y || X; anims.push(el[n].animate(b.valores.map((v, i) => ({ scale: X && Y ? `${X.valores[i]} ${Y.valores[i]}` : X ? `${v} 1` : `1 ${v}`, offset: b.tempos[i], easing: b.curva === 'linear' ? 'linear' : 'ease-in-out' })), { duration: b.dur * 1000, iterations: Infinity })); }
+    const q = E.lcd === 'contagem' ? [numero(f.contagem), Array(py).fill('.'.repeat(px))] : R.lcd[E.lcd]; let i = 0; pinta(q[0]);
+    if (q.length > 1) tmr = setInterval(() => { i++; pinta(E.lcd === "contagem" ? q[i % 4 === 3 ? 1 : 0] : q[i % q.length]); }, E.lcd === "contagem" ? 280 : 650);
+  };
+  f.olharPara = (dx, dy) => { el.olhar.style.transition = 'translate .18s ease-out'; el.olhar.style.translate = `${dx}px ${dy}px`; };
+  f.congelar = (seg) => anims.forEach(a => { a.pause(); a.currentTime = seg * 1000; });
+  f.mudar('tranquila'); return f;
+}

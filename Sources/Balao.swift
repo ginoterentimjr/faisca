@@ -1,0 +1,191 @@
+import AppKit
+import Combine
+import SwiftUI
+
+@MainActor
+final class LugarDoBalao: ObservableObject {
+    enum Ponta { case baixo, cima, direita, esquerda }
+    @Published var ponta = Ponta.baixo
+    @Published var desvio: CGFloat = 170
+    @Published var aberto = false
+    @Published var indice = 0
+}
+
+/// O balão de fala: ao lado da chita, do tamanho do que tem a dizer.
+@MainActor
+final class JanelaBalao {
+    let painel = PainelLivre(NSRect(x: 0, y: 0, width: 360, height: 100))
+    private let central: Central, lugar = LugarDoBalao(), hospedeira: NSHostingView<BalaoView>
+    private weak var chita: JanelaChita?
+    private var assinaturas = Set<AnyCancellable>(), fechar: DispatchWorkItem?
+    static let largura: CGFloat = 372
+
+    init(central: Central, chita: JanelaChita, abrirAjustes: @escaping () -> Void) {
+        self.central = central; self.chita = chita
+        hospedeira = NSHostingView(rootView: BalaoView(central: central, lugar: lugar, abrirAjustes: abrirAjustes))
+        hospedeira.sizingOptions = [.intrinsicContentSize]
+        painel.contentView = hospedeira
+        chita.mudouLugar = { [weak self] in self?.arrumar() }
+        chita.aoClicar = { [weak self] in self?.alternar() }
+        central.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in DispatchQueue.main.async { self?.arrumar() } }.store(in: &assinaturas)
+        lugar.$indice.receive(on: RunLoop.main).sink { [weak self] _ in DispatchQueue.main.async { self?.arrumar() } }.store(in: &assinaturas)
+        central.pulsar.sink { [weak self] in self?.lugar.aberto = true; if let n = self?.central.pedidos.count { self?.lugar.indice = max(0, n - 1) } }.store(in: &assinaturas)
+        if !central.pedidos.isEmpty { lugar.aberto = true }
+        arrumar()
+    }
+    private func alternar() {
+        lugar.aberto.toggle(); fechar?.cancel()
+        if lugar.aberto && central.pedidos.isEmpty { let w = DispatchWorkItem { [weak self] in guard let s = self, s.central.pedidos.isEmpty else { return }; s.lugar.aberto = false; s.arrumar() }; fechar = w; DispatchQueue.main.asyncAfter(deadline: .now() + 9, execute: w) }
+        arrumar()
+    }
+    func abrir() { if !lugar.aberto { lugar.aberto = true }; arrumar() }
+
+    func arrumar() {
+        guard let chita else { return }
+        let a = central.ajustes
+        painel.level = a.sempreFrente ? .statusBar : .normal; painel.sharingType = a.ocultarNaTransmissao && !central.demonstracao ? .none : .readOnly
+        let falta = central.estado == "confusa"
+        let mostrar = (lugar.aberto && !central.emSilencio) || (lugar.aberto && central.pedidos.isEmpty) || central.recado != nil || falta
+        if central.pedidos.isEmpty && lugar.indice != 0 { lugar.indice = 0 }
+        guard mostrar, !chita.escondida, !(chita.espiando && central.recado == nil) else { painel.orderOut(nil); return }
+        hospedeira.layoutSubtreeIfNeeded()
+        let t = hospedeira.fittingSize, c = chita.painel.frame, v = (chita.painel.screen ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+        let topo = c.maxY - c.height * (chita.espiando ? 0.5 : 0.015), meio = c.midX
+        var o: NSPoint, ponta: LugarDoBalao.Ponta
+        if topo + t.height <= v.maxY { ponta = .baixo; o = NSPoint(x: meio - t.width / 2, y: topo) }
+        else if c.minX - t.width >= v.minX { ponta = .direita; o = NSPoint(x: c.minX - t.width + c.width * 0.1, y: c.maxY - c.height * 0.32 - t.height / 2) }
+        else if c.maxX + t.width <= v.maxX { ponta = .esquerda; o = NSPoint(x: c.maxX - c.width * 0.1, y: c.maxY - c.height * 0.32 - t.height / 2) }
+        else { ponta = .cima; o = NSPoint(x: meio - t.width / 2, y: c.minY - t.height) }
+        o.x = min(max(o.x, v.minX + 6), v.maxX - t.width - 6); o.y = min(max(o.y, v.minY + 4), v.maxY - t.height - 2)
+        let desvio = ponta == .baixo || ponta == .cima ? min(max(meio - o.x, 40), t.width - 40) : min(max(o.y + t.height - (c.maxY - c.height * 0.32), 34), t.height - 34)
+        if lugar.ponta != ponta { lugar.ponta = ponta }; if abs(lugar.desvio - desvio) > 0.5 { lugar.desvio = desvio }
+        painel.setFrame(NSRect(origin: o, size: t), display: true); if !painel.isVisible || !central.pedidos.isEmpty { painel.orderFrontRegardless() }
+    }
+}
+
+private struct FormaBalao: Shape {
+    var ponta: LugarDoBalao.Ponta, desvio: CGFloat
+    static let s: CGFloat = 10
+    func path(in r: CGRect) -> Path {
+        let s = Self.s, b = r.insetBy(dx: s, dy: s)
+        var p = Path(roundedRect: b, cornerRadius: 16, style: .continuous), t = Path()
+        switch ponta {
+        case .baixo: t.move(to: CGPoint(x: desvio - 10, y: b.maxY - 1)); t.addLine(to: CGPoint(x: desvio, y: r.maxY)); t.addLine(to: CGPoint(x: desvio + 10, y: b.maxY - 1))
+        case .cima: t.move(to: CGPoint(x: desvio - 10, y: b.minY + 1)); t.addLine(to: CGPoint(x: desvio, y: r.minY)); t.addLine(to: CGPoint(x: desvio + 10, y: b.minY + 1))
+        case .direita: t.move(to: CGPoint(x: b.maxX - 1, y: desvio - 10)); t.addLine(to: CGPoint(x: r.maxX, y: desvio)); t.addLine(to: CGPoint(x: b.maxX - 1, y: desvio + 10))
+        case .esquerda: t.move(to: CGPoint(x: b.minX + 1, y: desvio - 10)); t.addLine(to: CGPoint(x: r.minX, y: desvio)); t.addLine(to: CGPoint(x: b.minX + 1, y: desvio + 10))
+        }
+        t.closeSubpath(); p = p.union(t); return p
+    }
+}
+
+struct BalaoView: View {
+    @ObservedObject var central: Central
+    @ObservedObject var lugar: LugarDoBalao
+    let abrirAjustes: () -> Void
+
+    var body: some View {
+        let forma = FormaBalao(ponta: lugar.ponta, desvio: lugar.desvio)
+        VStack(alignment: .leading, spacing: 10) {
+            if let r = central.recado { faixa(r) }
+            if !central.pedidos.isEmpty && lugar.aberto && !central.emSilencio { pedido(central.pedidos[min(lugar.indice, central.pedidos.count - 1)]) }
+            else if central.estado == "confusa" { falta }
+            else if lugar.aberto { situacao }
+        }
+        .padding(16).padding(FormaBalao.s).frame(width: JanelaBalao.largura, alignment: .leading)
+        .background(forma.fill(GT.cartao)).overlay(forma.stroke(GT.fio, lineWidth: 1))
+        .compositingGroup()
+        .environment(\.colorScheme, .light)
+    }
+
+    private func faixa(_ t: String) -> some View {
+        HStack(alignment: .top, spacing: 8) { Image(systemName: "checkmark.circle.fill").foregroundStyle(GT.laranja).padding(.top, 1); Text(t).font(GT.fonte(13, .medio)).foregroundStyle(GT.tinta).fixedSize(horizontal: false, vertical: true) }
+    }
+
+    private func pedido(_ p: Pedido) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 8) {
+                SeloIA(ia: p.ia)
+                Text(p.conversa).font(GT.fonte(13, .forte)).foregroundStyle(GT.tinta).lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: 4)
+                TimelineView(.periodic(from: .now, by: 30)) { _ in Text(Self.ha(p.desde)).font(GT.fonte(12)).foregroundStyle(GT.suave).fixedSize() }
+            }
+            Text(p.texto).font(GT.fonte(14.5, .medio)).foregroundStyle(GT.tinta).lineLimit(7).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            HStack(alignment: .top, spacing: 7) {
+                Image(systemName: p.risco.assuntos.isEmpty ? "info.circle" : "exclamationmark.triangle.fill").font(.system(size: 12)).foregroundStyle(p.risco.assuntos.isEmpty ? GT.suave : GT.terra).padding(.top, 2)
+                Text(p.risco.frase).font(GT.fonte(12.5, p.risco.assuntos.isEmpty ? .regular : .medio)).foregroundStyle(p.risco.assuntos.isEmpty ? GT.corpo : GT.terra).fixedSize(horizontal: false, vertical: true)
+            }
+            if let m = p.retidoPor { Text("A autonomia está ligada, mas este pedido envolve \(m) e espera a sua resposta.").font(GT.fonte(12.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true) }
+            if p.podeAutorizar { responde(p) } else { observa(p) }
+            if central.pedidos.count > 1 { navegador }
+        }
+    }
+
+    private func responde(_ p: Pedido) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Button("Autorizar") { central.responder(p, aceitar: true) }.buttonStyle(BotaoPrincipal())
+                if p.podeRecusar { Button("Recusar") { central.responder(p, aceitar: false) }.buttonStyle(BotaoClaro()) }
+                Button("Abrir a conversa") { central.abrir(p) }.buttonStyle(BotaoClaro())
+            }
+            Menu {
+                Section("Esta conversa") {
+                    Button("Por 1 hora") { dar(p, p.conversaID, Date().addingTimeInterval(3600)) }
+                    Button("Até as \(central.ajustes.horaManha)h da manhã") { dar(p, p.conversaID, central.manha) }
+                    Button("Até eu desligar") { dar(p, p.conversaID, nil) }
+                }
+                Section("Todas as conversas do \(p.ia.nome)") { Button("Até as \(central.ajustes.horaManha)h da manhã") { dar(p, nil, central.manha) } }
+            } label: { Text("Dar autonomia").font(GT.fonte(12.5, .medio)) }
+                .menuStyle(.borderlessButton).fixedSize().tint(GT.terra).foregroundStyle(GT.terra)
+        }
+    }
+    private func dar(_ p: Pedido, _ conversa: String?, _ ate: Date?) { central.darAutonomia(ia: p.ia, conversaID: conversa, titulo: conversa == nil ? "Todas as conversas" : p.conversa, ate: ate) }
+
+    private func observa(_ p: Pedido) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !p.respostas.isEmpty { (Text("Respostas possíveis: ").font(GT.fonte(12.5, .forte)) + Text(p.respostas.joined(separator: ", ") + ".").font(GT.fonte(12.5))).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true) }
+            HStack(spacing: 8) {
+                Button("Abrir a conversa") { central.abrir(p) }.buttonStyle(BotaoPrincipal())
+                Button("Dispensar") { central.dispensar(p) }.buttonStyle(BotaoClaro())
+            }
+            if p.ia.soObserva { Text("Para dar autonomia a esta conversa, escolha Auto no seletor de permissão do Claude, na caixa de mensagem.").font(GT.fonte(12)).foregroundStyle(GT.suave).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+
+    private var navegador: some View {
+        HStack(spacing: 10) {
+            Button { lugar.indice = (min(lugar.indice, central.pedidos.count - 1) + central.pedidos.count - 1) % central.pedidos.count } label: { Image(systemName: "chevron.left") }.buttonStyle(.plain)
+            Text("Pedido \(min(lugar.indice, central.pedidos.count - 1) + 1) de \(central.pedidos.count)").font(GT.fonte(12.5, .medio))
+            Button { lugar.indice = (min(lugar.indice, central.pedidos.count - 1) + 1) % central.pedidos.count } label: { Image(systemName: "chevron.right") }.buttonStyle(.plain)
+            Spacer()
+        }.foregroundStyle(GT.corpo).padding(.top, 2)
+    }
+
+    private var falta: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text("Falta conectar as suas IAs").font(GT.fonte(14.5, .forte)).foregroundStyle(GT.tinta)
+            Text("Nos ajustes, libere a Acessibilidade para acompanhar o Claude e o GPT, e informe a chave do Manus.").font(GT.fonte(13)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
+            Button("Abrir os ajustes", action: abrirAjustes).buttonStyle(BotaoPrincipal())
+        }
+    }
+
+    private var situacao: some View {
+        let ativas = Set(central.trabalhando.keys.map { String($0.hasPrefix("tela:") ? $0.dropFirst(5) : $0.prefix { $0 != ":" }) })
+        return VStack(alignment: .leading, spacing: 9) {
+            Text(central.emSilencio ? "Em silêncio" : "Nenhum pedido pendente").font(GT.fonte(14.5, .forte)).foregroundStyle(GT.tinta)
+            if let s = central.silencioAte, central.emSilencio { Text("Até as \(Self.hora(s)). " + (central.pedidos.isEmpty ? "Nenhum pedido chegou." : "Pedidos à espera: \(central.pedidos.count).")).font(GT.fonte(13)).foregroundStyle(GT.corpo) }
+            ForEach([Catalogo.claude, Catalogo.gpt, Catalogo.manus].filter { central.ajustes.ligada($0) }) { ia in
+                HStack(spacing: 8) { SeloIA(ia: ia); Text(ativas.contains(ia.id) ? "Trabalhando" : "Sem atividade percebida").font(GT.fonte(13)).foregroundStyle(GT.corpo)
+                    if central.autonomias.contains(where: { $0.iaID == ia.id && $0.vale() }) { Spacer(); Text("Autonomia ligada").font(GT.fonte(12, .medio)).foregroundStyle(GT.terra) } }
+            }
+            HStack(spacing: 8) {
+                if central.emSilencio { Button("Encerrar o silêncio") { central.silenciar(ate: nil) }.buttonStyle(BotaoPrincipal()) }
+                if central.temAutonomia { Button("Desligar a autonomia") { central.tirarTodas() }.buttonStyle(BotaoClaro()) }
+                Button("Ajustes", action: abrirAjustes).buttonStyle(BotaoClaro())
+            }
+        }
+    }
+
+    static func hora(_ d: Date) -> String { let f = DateFormatter(); f.dateFormat = "HH'h'mm"; return f.string(from: d) }
+    static func ha(_ d: Date) -> String { let s = Int(Date().timeIntervalSince(d)); return s < 60 ? "agora" : s < 3600 ? "há \(s / 60) min" : "há \(s / 3600) h" }
+}

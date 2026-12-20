@@ -1,0 +1,50 @@
+name: Compilar e publicar
+on:
+  push:
+    branches: ["**"]
+    paths-ignore: ["README.md"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  compilar:
+    runs-on: macos-15
+    env:
+      VERSAO: "1.0.${{ github.run_number }}"
+      COMPILACAO: "${{ github.run_number }}"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar o certificado de assinatura, se houver
+        env:
+          CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          CERT_SENHA: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          if [ -z "$CERT_P12" ]; then echo "Sem certificado: assinatura local."; exit 0; fi
+          KC="$RUNNER_TEMP/assinatura.keychain-db"; SENHA="$(uuidgen)"
+          security create-keychain -p "$SENHA" "$KC"; security set-keychain-settings -lut 3600 "$KC"; security unlock-keychain -p "$SENHA" "$KC"
+          echo "$CERT_P12" | base64 --decode > "$RUNNER_TEMP/c.p12"
+          security import "$RUNNER_TEMP/c.p12" -k "$KC" -P "$CERT_SENHA" -T /usr/bin/codesign; rm "$RUNNER_TEMP/c.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$SENHA" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          echo "IDENTIDADE=$(security find-identity -p codesigning "$KC" | awk '/[0-9A-F]{40}/{print $2; exit}')" >> "$GITHUB_ENV"
+      - name: Compilar e testar
+        run: ./scripts/compilar.sh
+      - name: Fotografar o aplicativo em funcionamento
+        timeout-minutes: 5
+        continue-on-error: true
+        run: |
+          mkdir -p fotos; build/Faisca.app/Contents/MacOS/Faisca --fotos "$PWD/fotos" || true
+          cat fotos/consumo.txt || true; ls -l fotos
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: conferencia, path: "fotos/*", retention-days: 5, if-no-files-found: ignore }
+      - name: Publicar a versão
+        if: github.ref == 'refs/heads/main'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cat > notas.md <<'N'
+          **Para instalar:** baixe o **Faisca.pkg** e abra. Se o macOS disser que não pode verificar o desenvolvedor: Ajustes do Sistema, Privacidade e Segurança, role até o fim e escolha **Abrir Mesmo Assim**.
+
+          Pelo Terminal: `curl -fsSL https://raw.githubusercontent.com/ginoterentimjr/faisca/main/instalar.sh | bash`
+          N
+          gh release create "v$VERSAO" dist/Faisca.pkg dist/Faisca.dmg dist/Faisca.zip --title "Faísca $VERSAO" --notes-file notas.md --latest

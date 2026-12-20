@@ -1,0 +1,5 @@
+#!/bin/bash
+# Fecha a versão aberta e guarda a assinatura dela, para saber se a permissão antiga continua valendo.
+APP=/Applications/Faisca.app; ESTADO=/tmp/faisca-assinatura-antiga; rm -f "$ESTADO"
+[ -d "$APP" ] && codesign -dr - "$APP" 2>/dev/null | tail -1 > "$ESTADO"
+pkill -x Faisca 2>/dev/null; sleep 1; rm -rf "$APP"; exit 0

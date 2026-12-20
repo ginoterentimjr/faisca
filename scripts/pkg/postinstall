@@ -1,0 +1,11 @@
+#!/bin/bash
+# Entrega o aplicativo ao usuário (para a atualização automática), renova a permissão só se a assinatura mudou e abre a Faísca.
+APP=/Applications/Faisca.app; ESTADO=/tmp/faisca-assinatura-antiga; ID=br.com.ginoterentim.faisca
+QUEM="$(stat -f%Su /dev/console 2>/dev/null)"
+if [ -f "$ESTADO" ] && [ "$(cat "$ESTADO")" != "$(codesign -dr - "$APP" 2>/dev/null | tail -1)" ]; then
+  tccutil reset Accessibility "$ID" >/dev/null 2>&1
+  [ -n "$QUEM" ] && [ "$QUEM" != root ] && sudo -u "$QUEM" tccutil reset Accessibility "$ID" >/dev/null 2>&1
+fi
+rm -f "$ESTADO"; xattr -dr com.apple.quarantine "$APP" 2>/dev/null
+if [ -n "$QUEM" ] && [ "$QUEM" != root ]; then chown -R "$QUEM" "$APP"; sudo -u "$QUEM" /usr/bin/open "$APP" >/dev/null 2>&1; fi
+exit 0

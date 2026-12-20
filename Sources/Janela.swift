@@ -1,0 +1,225 @@
+import AppKit
+import Combine
+import SwiftUI
+
+/// Painel transparente, sempre à vista, que não rouba o foco do que você está fazendo.
+final class PainelLivre: NSPanel {
+    init(_ r: NSRect) {
+        super.init(contentRect: r, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        isOpaque = false; backgroundColor = .clear; hasShadow = false; hidesOnDeactivate = false; isReleasedWhenClosed = false
+        isMovable = false; animationBehavior = .none; acceptsMouseMovedEvents = true
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+    }
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+    override func constrainFrameRect(_ r: NSRect, to s: NSScreen?) -> NSRect { r }
+}
+
+private final class BotaoRedondo: NSButton {
+    private let acao: () -> Void
+    init(_ simbolo: String, _ dica: String, _ acao: @escaping () -> Void) {
+        self.acao = acao
+        super.init(frame: NSRect(x: 0, y: 0, width: 24, height: 24))
+        isBordered = false; wantsLayer = true
+        image = NSImage(systemSymbolName: simbolo, accessibilityDescription: dica)?.withSymbolConfiguration(.init(pointSize: 11, weight: .bold))
+        contentTintColor = NSColor(srgbRed: 0.984, green: 0.933, blue: 0.898, alpha: 1)
+        layer?.backgroundColor = CGColor(srgbRed: 0.106, green: 0.082, blue: 0.071, alpha: 0.88); layer?.cornerRadius = 12
+        layer?.borderWidth = 1; layer?.borderColor = CGColor(srgbRed: 0.788, green: 0.635, blue: 0.302, alpha: 0.6)
+        toolTip = dica; setAccessibilityLabel(dica); target = self; action = #selector(tocar)
+        widthAnchor.constraint(equalToConstant: 24).isActive = true; heightAnchor.constraint(equalToConstant: 24).isActive = true
+    }
+    required init?(coder: NSCoder) { nil }
+    override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true }
+    @objc private func tocar() { acao() }
+}
+
+private final class Alca: NSView {
+    var arrastou: ((CGFloat) -> Void)?, soltou: (() -> Void)?
+    private var inicio: NSPoint?
+    override init(frame r: NSRect) {
+        super.init(frame: r); wantsLayer = true; layer?.backgroundColor = CGColor(srgbRed: 0.898, green: 0.4, blue: 0.173, alpha: 0.95); layer?.cornerRadius = 12
+        let i = NSImageView(image: NSImage(systemSymbolName: "arrow.up.left.and.arrow.down.right", accessibilityDescription: "Redimensionar")?.withSymbolConfiguration(.init(pointSize: 10.5, weight: .bold)) ?? NSImage())
+        i.contentTintColor = .white; i.frame = bounds; i.autoresizingMask = [.width, .height]; addSubview(i); toolTip = "Arraste para mudar o tamanho"
+    }
+    required init?(coder: NSCoder) { nil }
+    override func hitTest(_ p: NSPoint) -> NSView? { !isHidden && alphaValue > 0.1 && frame.contains(p) ? self : nil }
+    override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true }
+    override func mouseDown(with e: NSEvent) { inicio = NSEvent.mouseLocation }
+    override func mouseDragged(with e: NSEvent) { guard let i = inicio else { return }; let m = NSEvent.mouseLocation; arrastou?(((m.x - i.x) + (i.y - m.y)) / 2 * 1.4); inicio = m }
+    override func mouseUp(with e: NSEvent) { inicio = nil; soltou?() }
+}
+
+private final class Conteudo: NSView {
+    weak var dona: JanelaChita?
+    private var inicio: (mouse: NSPoint, janela: NSPoint)?, moveu = false
+    override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true }
+    override func mouseDown(with e: NSEvent) { if let w = window { inicio = (NSEvent.mouseLocation, w.frame.origin); moveu = false } }
+    override func mouseDragged(with e: NSEvent) {
+        guard let i = inicio, let w = window else { return }
+        let m = NSEvent.mouseLocation, dx = m.x - i.mouse.x, dy = m.y - i.mouse.y
+        if !moveu && hypot(dx, dy) < 4 { return }
+        moveu = true; w.setFrameOrigin(NSPoint(x: i.janela.x + dx, y: i.janela.y + dy)); dona?.moveu()
+    }
+    override func mouseUp(with e: NSEvent) { if moveu { dona?.soltou() } else if inicio != nil { dona?.clicou() }; inicio = nil }
+    override func rightMouseDown(with e: NSEvent) { if let m = dona?.menu?() { NSMenu.popUpContextMenu(m, with: e, for: self) } }
+    override func magnify(with e: NSEvent) { dona?.ampliar(1 + e.magnification); if e.phase == .ended { dona?.soltou() } }
+}
+
+@MainActor
+final class JanelaChita {
+    let painel: PainelLivre, palco: PalcoChita
+    private let central: Central, conteudo = Conteudo(), botoes = NSStackView(), alca = Alca(frame: NSRect(x: 0, y: 0, width: 24, height: 24))
+    private var monitores: [Any] = [], assinaturas = Set<AnyCancellable>(), ultimoMovimento = 0.0, sobre = false, arrastando = false
+    private(set) var espiando = false, escondida = false
+    private var voltarAEspiar = false, voltarAEsconder = false
+    private var origemAntes: NSPoint?
+    var menu: (() -> NSMenu)?, abrirAjustes: (() -> Void)?, mudouLugar: (() -> Void)?, aoClicar: (() -> Void)?
+    private let d = UserDefaults.standard
+
+    init?(central: Central) {
+        self.central = central
+        let w = CGFloat(central.ajustes.tamanho), t = NSSize(width: w, height: w * PalcoChita.proporcao)
+        guard let p = PalcoChita(quadro: NSRect(origin: .zero, size: t)) else { return nil }
+        palco = p; painel = PainelLivre(NSRect(origin: .zero, size: t))
+        conteudo.frame = NSRect(origin: .zero, size: t); conteudo.dona = self; conteudo.autoresizesSubviews = true
+        palco.autoresizingMask = [.width, .height]; conteudo.addSubview(palco)
+        botoes.orientation = .vertical; botoes.spacing = 5; botoes.alphaValue = 0; botoes.isHidden = true
+        botoes.addArrangedSubview(BotaoRedondo("minus", "Minimizar a Faísca") { [weak self] in self?.minimizar() })
+        botoes.addArrangedSubview(BotaoRedondo("moon.fill", "Silêncio por 1 hora, ou voltar") { [weak central] in guard let c = central else { return }; c.silenciar(ate: c.emSilencio ? nil : Date().addingTimeInterval(3600)) })
+        botoes.addArrangedSubview(BotaoRedondo("gearshape.fill", "Ajustes") { [weak self] in self?.abrirAjustes?() })
+        conteudo.addSubview(botoes); alca.alphaValue = 0; alca.isHidden = true; conteudo.addSubview(alca)
+        alca.arrastou = { [weak self] dx in self?.arrastando = true; self?.redimensionar((self?.painel.frame.width ?? 200) + dx, ancoraTopo: true) }
+        alca.soltou = { [weak self] in self?.arrastando = false; self?.soltou() }
+        painel.contentView = conteudo
+        arrumarControles(); posicionarInicial(); aplicar(central.ajustes)
+        palco.mudar(central.estado, lenco: central.temAutonomia, contagem: central.pedidos.count)
+
+        central.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in self?.atualizar() }.store(in: &assinaturas)
+        central.pulsar.receive(on: RunLoop.main).sink { [weak self] in self?.aparecer() }.store(in: &assinaturas)
+        central.$ajustes.receive(on: RunLoop.main).sink { [weak self] a in self?.aplicar(a) }.store(in: &assinaturas)
+        let tipos: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: tipos, handler: { [weak self] _ in MainActor.assumeIsolated { self?.cursor() } }) { monitores.append(m) }
+        if let m = NSEvent.addLocalMonitorForEvents(matching: tipos, handler: { [weak self] e in MainActor.assumeIsolated { self?.cursor() }; return e }) { monitores.append(m) }
+        let n = NotificationCenter.default, w2 = NSWorkspace.shared.notificationCenter
+        n.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: painel, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.descanso() } }
+        n.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self?.trazerParaTela() } }
+        n.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.ritmo() } }
+        for (nome, dorme) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false)] { w2.addObserver(forName: nome, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.palco.descansar(dorme) } } }
+        painel.ignoresMouseEvents = true
+        if d.bool(forKey: "minimizada"), !central.demonstracao { minimizar(animado: false) } else { painel.orderFrontRegardless() }
+    }
+
+    // MARK: Aparência
+
+    private func aplicar(_ a: Ajustes) {
+        painel.level = a.sempreFrente ? .statusBar : .normal
+        painel.sharingType = a.ocultarNaTransmissao && !central.demonstracao ? .none : .readOnly
+        painel.alphaValue = a.opacidade
+        if abs(painel.frame.width - a.tamanho) > 1, !arrastando { redimensionar(a.tamanho, ancoraTopo: false) }
+        ritmo()
+    }
+    private func ritmo() {
+        let a = central.ajustes, economia = a.animacao == .economica || (a.economizarNaBateria && (ProcessInfo.processInfo.isLowPowerModeEnabled || Energia.naBateria))
+        palco.limiteQuadros = a.animacao == .parada || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : economia ? 15 : 60
+    }
+    private func descanso() { palco.descansar(!painel.occlusionState.contains(.visible) && !central.demonstracao) }
+    private var viuPedido = false
+    private func atualizar() {
+        palco.mudar(central.estado, lenco: central.temAutonomia, contagem: central.pedidos.count)
+        if !central.pedidos.isEmpty { viuPedido = true }
+        else if viuPedido { viuPedido = false
+            if voltarAEspiar || voltarAEsconder { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in guard let s = self, s.central.pedidos.isEmpty, s.voltarAEspiar || s.voltarAEsconder else { return }; s.minimizar() } } }
+        ritmo()
+    }
+
+    func redimensionar(_ largura: CGFloat, ancoraTopo: Bool) {
+        let w = max(90, min(640, largura)), h = w * PalcoChita.proporcao, f = painel.frame
+        // Pela alça, o canto superior esquerdo fica parado; pelos ajustes, a base e o centro.
+        let o = ancoraTopo ? NSPoint(x: f.minX, y: f.maxY - h) : NSPoint(x: f.midX - w / 2, y: f.minY)
+        painel.setFrame(NSRect(origin: o, size: NSSize(width: w, height: h)), display: true); arrumarControles(); mudouLugar?()
+    }
+    func ampliar(_ k: CGFloat) { arrastando = true; redimensionar(painel.frame.width * k, ancoraTopo: false); arrastando = false }
+    private func arrumarControles() {
+        let b = conteudo.bounds; palco.frame = b
+        botoes.frame = NSRect(x: 2, y: max(0, b.height * 0.52 - 41), width: 24, height: 82); alca.setFrameOrigin(NSPoint(x: b.width - 26, y: 2))
+    }
+
+    // MARK: Lugar na tela
+
+    private var tela: NSScreen { painel.screen ?? NSScreen.screens.first { $0.frame.intersects(painel.frame) } ?? NSScreen.main ?? NSScreen.screens[0] }
+    private func posicionarInicial() {
+        let s = painel.frame.size
+        if let t = d.string(forKey: "lugar"), !central.demonstracao { painel.setFrameOrigin(NSPointFromString(t)); trazerParaTela() }
+        else if let v = NSScreen.main?.visibleFrame { painel.setFrameOrigin(NSPoint(x: v.maxX - s.width - 24, y: v.minY + 8)) }
+    }
+    private func trazerParaTela() {
+        let f = painel.frame
+        if espiando { painel.setFrameOrigin(NSPoint(x: min(max(f.minX, tela.frame.minX), tela.frame.maxX - f.width), y: tela.visibleFrame.minY)); return }
+        guard !NSScreen.screens.contains(where: { $0.frame.insetBy(dx: -f.width * 0.4, dy: -f.height * 0.4).contains(f) }) else { return }
+        let v = (NSScreen.screens.first { $0.frame.intersects(f) } ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+        painel.setFrameOrigin(NSPoint(x: min(max(f.minX, v.minX), v.maxX - f.width), y: min(max(f.minY, v.minY), v.maxY - f.height))); mudouLugar?()
+    }
+    func moveu() { mudouLugar?() }
+    func soltou() {
+        trazerParaTela()
+        if !espiando { d.set(NSStringFromPoint(painel.frame.origin), forKey: "lugar") } else { painel.setFrameOrigin(NSPoint(x: painel.frame.minX, y: tela.visibleFrame.minY)) }
+        if central.ajustes.tamanho != Double(painel.frame.width) { central.ajustes.tamanho = Double(painel.frame.width) }
+        mudouLugar?()
+    }
+    func clicou() {
+        if espiando { restaurar(); return }
+        aoClicar?()
+        if central.pedidos.isEmpty { central.viver("carinho", por: 2.4) }
+    }
+
+    // MARK: Minimizar e reaparecer
+
+    func minimizar(animado: Bool = true) {
+        guard !espiando && !escondida else { return }
+        voltarAEspiar = false; voltarAEsconder = false
+        if !central.demonstracao { d.set(true, forKey: "minimizada") }
+        mostrarControles(false)
+        if central.ajustes.minimizar == .sumir { escondida = true; painel.orderOut(nil); mudouLugar?(); return }
+        espiando = true; origemAntes = painel.frame.origin
+        let alvo = NSPoint(x: painel.frame.minX, y: tela.visibleFrame.minY)
+        if animado { NSAnimationContext.runAnimationGroup { c in c.duration = 0.28; painel.animator().setFrameOrigin(alvo) } } else { painel.setFrameOrigin(alvo) }
+        palco.espiar(1, animado: animado); painel.orderFrontRegardless(); mudouLugar?()
+    }
+    func restaurar(definitivo: Bool = true) {
+        if definitivo { voltarAEspiar = false; voltarAEsconder = false; if !central.demonstracao { d.set(false, forKey: "minimizada") } }
+        if escondida { escondida = false; painel.orderFrontRegardless() }
+        if espiando { espiando = false; palco.espiar(0); if let o = origemAntes { NSAnimationContext.runAnimationGroup { c in c.duration = 0.28; painel.animator().setFrameOrigin(NSPoint(x: painel.frame.minX, y: o.y)) } } }
+        painel.orderFrontRegardless(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) { [weak self] in self?.mudouLugar?() }
+    }
+    /// Chegou um pedido: a Faísca sobe sozinha e, depois de respondido, volta para onde estava.
+    private func aparecer() {
+        let e = espiando, s = escondida
+        if e || s { restaurar(definitivo: false); voltarAEspiar = e; voltarAEsconder = s }
+        painel.orderFrontRegardless(); mudouLugar?()
+    }
+
+    // MARK: Cursor
+
+    private func cursor() {
+        let agora = CACurrentMediaTime(); guard agora - ultimoMovimento > 0.033 else { return }; ultimoMovimento = agora
+        guard painel.isVisible else { return }
+        let m = NSEvent.mouseLocation, p = painel.convertPoint(fromScreen: m), dentro = painel.frame.contains(m)
+        let nosControles = sobre && (botoes.frame.insetBy(dx: -6, dy: -6).contains(p) || alca.frame.insetBy(dx: -6, dy: -6).contains(p))
+        let corpo = dentro && (palco.sobreChita(p, espiando: espiando) || nosControles)
+        if NSEvent.pressedMouseButtons == 0 { if painel.ignoresMouseEvents == corpo { painel.ignoresMouseEvents = !corpo }; if sobre != corpo { mostrarControles(corpo && !espiando) } }
+        if central.ajustes.olhosSeguem && !corpo && palco.limiteQuadros > 0 { palco.olharPara(p) } else { palco.olharPara(nil) }
+    }
+    private func mostrarControles(_ sim: Bool) {
+        sobre = sim; if sim { botoes.isHidden = false; alca.isHidden = false }
+        NSAnimationContext.runAnimationGroup({ c in c.duration = 0.16; botoes.animator().alphaValue = sim ? 1 : 0; alca.animator().alphaValue = sim ? 1 : 0 }, completionHandler: { [weak self] in MainActor.assumeIsolated { guard let s = self, !s.sobre else { return }; s.botoes.isHidden = true; s.alca.isHidden = true } })
+    }
+    func controlesVisiveis() { mostrarControles(true) }
+}
+
+import IOKit.ps
+enum Energia {
+    static var naBateria: Bool {
+        guard let i = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(), let t = IOPSGetProvidingPowerSourceType(i)?.takeRetainedValue() as String? else { return false }
+        return t == kIOPSBatteryPowerValue
+    }
+}

@@ -1,0 +1,175 @@
+import AppKit
+
+/// O esqueleto gerado em arte/esqueleto.py: as mesmas peças e tabelas de movimento da prévia.
+struct Esqueleto: Decodable {
+    struct No: Decodable { let id: String; let pai: String?; let pivo: [CGFloat]; let visivel: Bool; let imagem: String?; let caixa: [CGFloat]? }
+    struct Trilha: Decodable { let no, prop: String; let dur: Double; let valores: [Double]; let tempos: [Double]; let atraso: Double; let curva: String }
+    struct Estado: Decodable { let olhos: String; let mostra: [String]; let lcd: String; let segueCursor: Bool; let quadros: Float; let trilhas: [Trilha] }
+    let tela: [CGFloat]; let lcdCaixa: [CGFloat]; let lcdPontos: [Int]; let nos: [No]; let estados: [String: Estado]; let lenco: [Trilha]; let lcd: [String: [[String]]]; let digitos: [String: [String]]; let olhos: [String: [CGFloat]]
+    static func carregar() -> Esqueleto? { Bundle.main.url(forResource: "esqueleto", withExtension: "json").flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(Esqueleto.self, from: $0) } }
+
+    /// Número de pedidos no visor da barriga.
+    func numero(_ n: Int) -> [String] {
+        var m = Array(repeating: Array(repeating: Character("."), count: lcdPontos[0]), count: lcdPontos[1])
+        var x = n > 9 ? 2 : 4
+        for c in n > 9 ? "9+" : "\(n)!" {
+            guard let dg = digitos[String(c)] else { continue }
+            for (j, l) in dg.enumerated() { for (i, v) in l.enumerated() where v == "#" && 1 + j < m.count && x + i < m[0].count { m[1 + j][x + i] = "#" } }
+            x += (dg.first?.count ?? 0) + 2
+        }
+        return m.map { String($0) }
+    }
+}
+
+/// A chita em camadas do Core Animation: quem anima é o sistema, sem laço de desenho no aplicativo.
+final class PalcoChita: NSView {
+    static let folga = (topo: CGFloat(46), lado: CGFloat(22), base: CGFloat(4))
+    static let total = CGSize(width: 400 + 2 * 22, height: 440 + 46 + 4)
+    static var proporcao: CGFloat { total.height / total.width }
+
+    private let esq: Esqueleto
+    private let mundo = CALayer(), desloca = CALayer()
+    private var nos: [String: CALayer] = [:], imagens: [String: CGImage] = [:]
+    private var olhos = CALayer(), visor = CALayer()
+    private(set) var estado = ""
+    private var lenco = false, contagem = 0, quadros: Float = 60, parada = false
+    var limiteQuadros: Float = 60 { didSet { if limiteQuadros != oldValue { refazer() } } }
+
+    init?(quadro: NSRect) {
+        guard let e = Esqueleto.carregar() else { return nil }
+        esq = e
+        super.init(frame: quadro)
+        let hospedeira = CALayer(); hospedeira.masksToBounds = true
+        layer = hospedeira; wantsLayer = true
+        mundo.isGeometryFlipped = true; mundo.anchorPoint = .zero
+        desloca.anchorPoint = .zero; desloca.bounds = CGRect(origin: .zero, size: Self.total)
+        hospedeira.addSublayer(mundo); mundo.addSublayer(desloca)
+        montar()
+    }
+    required init?(coder: NSCoder) { nil }
+
+    private func imagem(_ n: String) -> CGImage? {
+        if let i = imagens[n] { return i }
+        guard let u = Bundle.main.url(forResource: n, withExtension: "png", subdirectory: "pecas"), let s = CGImageSourceCreateWithURL(u as CFURL, nil), let i = CGImageSourceCreateImageAtIndex(s, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else { return nil }
+        imagens[n] = i; return i
+    }
+    private func camadaImagem(_ n: String, _ c: [CGFloat]) -> CALayer {
+        let l = CALayer(); l.frame = CGRect(x: c[0], y: c[1], width: c[2], height: c[3]); l.contents = imagem(n); l.minificationFilter = .trilinear; l.magnificationFilter = .linear; l.actions = ["contents": NSNull()]
+        return l
+    }
+    private func montar() {
+        let t = CGSize(width: esq.tela[0], height: esq.tela[1])
+        for n in esq.nos {
+            let l = CALayer(); l.bounds = CGRect(origin: .zero, size: t)
+            l.anchorPoint = CGPoint(x: n.pivo[0] / t.width, y: n.pivo[1] / t.height)
+            l.position = n.pai == nil ? CGPoint(x: n.pivo[0] + Self.folga.lado, y: n.pivo[1] + Self.folga.topo) : CGPoint(x: n.pivo[0], y: n.pivo[1])
+            l.isHidden = !n.visivel; l.actions = ["hidden": NSNull()]
+            if let i = n.imagem, let c = n.caixa { let f = camadaImagem(i, c); l.addSublayer(f); if n.id == "olhos" { olhos = f } }
+            (n.pai.flatMap { nos[$0] } ?? desloca).addSublayer(l); nos[n.id] = l
+        }
+        let c = esq.lcdCaixa; visor.frame = CGRect(x: c[0], y: c[1], width: c[2], height: c[3]); visor.magnificationFilter = .nearest; visor.minificationFilter = .trilinear; visor.actions = ["contents": NSNull()]
+        nos["lcd"]?.addSublayer(visor)
+    }
+
+    override func layout() { super.layout(); escalar() }
+    override func setFrameSize(_ s: NSSize) { super.setFrameSize(s); escalar() }
+    private func escalar() {
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        let k = bounds.width / Self.total.width
+        mundo.bounds = CGRect(origin: .zero, size: CGSize(width: bounds.width, height: bounds.height)); mundo.position = .zero
+        desloca.transform = CATransform3DMakeScale(k, k, 1)
+        let e = window?.backingScaleFactor ?? 2
+        visor.contentsScale = e
+        CATransaction.commit()
+    }
+
+    /// Desce a chita atrás da borda, deixando à vista as orelhas e os olhos. 0 = inteira, 1 = espiando.
+    func espiar(_ f: CGFloat, animado: Bool = true) {
+        let y = f * bounds.height * 0.56
+        let de = desloca.presentation()?.position.y ?? desloca.position.y
+        CATransaction.begin(); CATransaction.setDisableActions(true); desloca.position.y = y; CATransaction.commit()
+        guard animado else { return }
+        let a = CASpringAnimation(keyPath: "position.y"); a.fromValue = de; a.toValue = y; a.damping = 15; a.stiffness = 170; a.mass = 1; a.duration = a.settlingDuration
+        desloca.add(a, forKey: "espiar")
+    }
+
+    func mudar(_ novo: String, lenco l: Bool, contagem n: Int) {
+        guard novo != estado || l != lenco || n != contagem else { return }
+        estado = novo; lenco = l; contagem = n; refazer()
+    }
+
+    private func refazer() {
+        guard let e = esq.estados[estado] else { return }
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        for n in esq.nos { nos[n.id]?.removeAllAnimations(); if !n.visivel { nos[n.id]?.isHidden = !(e.mostra.contains(n.id) || (n.id == "lenco" && lenco)) } }
+        nos["gola"]?.isHidden = lenco
+        olhos.contents = imagem(e.olhos)
+        if !e.segueCursor { nos["olhar"]?.position = CGPoint(x: 200, y: 144) }
+        quadros = min(e.quadros, limiteQuadros)
+        let agora = CACurrentMediaTime()
+        // Com a animação parada, os corações e as letras ficam à vista; o resto permanece em repouso.
+        if limiteQuadros > 0 { for t in e.trilhas + (lenco ? esq.lenco : []) { if let l = nos[t.no], !l.isHidden { l.add(animacao(t, agora), forKey: t.prop) } } }
+        pintarVisor(e.lcd)
+        CATransaction.commit()
+    }
+
+    private func animacao(_ t: Esqueleto.Trilha, _ agora: CFTimeInterval) -> CAAnimation {
+        let chave = ["x": "transform.translation.x", "y": "transform.translation.y", "rotacao": "transform.rotation.z", "escalaX": "transform.scale.x", "escalaY": "transform.scale.y", "opacidade": "opacity"][t.prop]!
+        let a = CAKeyframeAnimation(keyPath: chave)
+        a.values = t.prop == "rotacao" ? t.valores.map { $0 * .pi / 180 } : t.valores
+        a.keyTimes = t.tempos.map { NSNumber(value: $0) }; a.duration = t.dur; a.repeatCount = .infinity; a.isRemovedOnCompletion = false
+        a.timingFunctions = Array(repeating: CAMediaTimingFunction(name: t.curva == "linear" ? .linear : .easeInEaseOut), count: t.valores.count - 1)
+        a.beginTime = agora + t.atraso; a.fillMode = .backwards
+        a.preferredFrameRateRange = CAFrameRateRange(minimum: min(10, quadros), maximum: quadros, preferred: quadros)
+        return a
+    }
+
+    // MARK: Visor da barriga
+
+    private var desenhos: [String: CGImage] = [:]
+    private func quadro(_ l: [String]) -> CGImage? {
+        let chave = l.joined(separator: "/"); if let i = desenhos[chave] { return i }
+        let s = 6, w = esq.lcdPontos[0] * s, h = esq.lcdPontos[1] * s
+        guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        for (j, linha) in l.enumerated() { for (i, ch) in linha.enumerated() {
+            c.setFillColor(CGColor(srgbRed: 42 / 255, green: 33 / 255, blue: 28 / 255, alpha: ch == "#" ? 1 : 0.06))
+            c.fill(CGRect(x: CGFloat(i * s) + 0.5, y: CGFloat(h - (j + 1) * s) + 0.5, width: CGFloat(s) - 1, height: CGFloat(s) - 1))
+        } }
+        if desenhos.count > 60 { desenhos.removeAll() }
+        desenhos[chave] = c.makeImage(); return desenhos[chave]
+    }
+    private func pintarVisor(_ nome: String) {
+        visor.removeAllAnimations()
+        let vazio = Array(repeating: String(repeating: ".", count: esq.lcdPontos[0]), count: esq.lcdPontos[1])
+        let q = nome == "contagem" ? [esq.numero(contagem), esq.numero(contagem), esq.numero(contagem), vazio] : (esq.lcd[nome] ?? [vazio])
+        let im = q.compactMap(quadro); visor.contents = im.first
+        guard im.count > 1, limiteQuadros > 0 else { return }
+        let a = CAKeyframeAnimation(keyPath: "contents"); a.values = im; a.calculationMode = .discrete; a.duration = Double(im.count) * (nome == "contagem" ? 0.28 : 0.65); a.repeatCount = .infinity; a.isRemovedOnCompletion = false
+        visor.add(a, forKey: "visor")
+    }
+
+    // MARK: Cursor, toque e descanso
+
+    var segueCursor: Bool { esq.estados[estado]?.segueCursor ?? false }
+    func olharPara(_ p: CGPoint?) {          // coordenadas da janela, origem embaixo
+        guard let l = nos["olhar"], segueCursor else { return }
+        var alvo = CGPoint(x: 200, y: 144)
+        if let p { let k = bounds.width / Self.total.width, dx = p.x - bounds.midX, dy = (bounds.height - p.y) - (144 + Self.folga.topo) * k, d = max(1, hypot(dx, dy)), f = min(1, d / 170); alvo.x += dx / d * f * 11; alvo.y += dy / d * f * 7 }
+        guard abs(alvo.x - l.position.x) + abs(alvo.y - l.position.y) > 0.6 else { return }
+        CATransaction.begin(); CATransaction.setAnimationDuration(0.16); l.position = alvo; CATransaction.commit()
+    }
+
+    /// O ponto está sobre o corpo da chita? Fora dele, o clique passa para o que estiver atrás.
+    func sobreChita(_ p: CGPoint, espiando: Bool) -> Bool {
+        let k = bounds.width / Self.total.width; guard k > 0 else { return false }
+        let x = p.x / k - Self.folga.lado, y = (bounds.height - p.y) / k - Self.folga.topo - (espiando ? 0.56 * Self.total.height : 0)
+        func el(_ cx: CGFloat, _ cy: CGFloat, _ rx: CGFloat, _ ry: CGFloat) -> Bool { pow((x - cx) / rx, 2) + pow((y - cy) / ry, 2) <= 1 }
+        return el(200, 148, 134, 100) || el(106, 66, 42, 42) || el(294, 66, 42, 42) || el(200, 325, 104, 104) || el(200, 400, 80, 28) || el(318, 330, 42, 80)
+    }
+
+    func descansar(_ sim: Bool) {
+        guard sim != parada else { return }; parada = sim
+        if sim { let t = mundo.convertTime(CACurrentMediaTime(), from: nil); mundo.speed = 0; mundo.timeOffset = t }
+        else { let t = mundo.timeOffset; mundo.speed = 1; mundo.timeOffset = 0; mundo.beginTime = 0; mundo.beginTime = mundo.convertTime(CACurrentMediaTime(), from: nil) - t }
+    }
+}
