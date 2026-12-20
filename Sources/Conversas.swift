@@ -100,7 +100,7 @@ struct Ordem: Equatable {
 
         if let m = achar(#"^(?:abr\w+|cri\w+|começ\w+|inici\w+) (?:uma? )?(?:nova conversa|conversa nova|novo chat|chat novo)\b[ ,:]*(.*)$"#, t) {
             var r = m[1]; for p in ["e ", "dizendo ", "pedindo ", "com ", "para ", "pra "] where r.lowercased().hasPrefix(p) { r = String(r.dropFirst(p.count)); break }
-            return Ordem(ia: ia, alvo: .nova, mensagem: maiuscula(aparar(r)))
+            return Ordem(ia: ia, alvo: .nova, mensagem: pedido(r))
         }
         if let m = achar(#"^(?:abr\w+|mostr\w+|procur\w+|entr\w+|v[aá]|continu\w+)(?: para| pra)? ?(?:n?[ao] )?(?:conversa|chat|tarefa)(?: (?:chamad[ao]|com o nome|sobre|d[aeo]))? (.+)$"#, t) ?? achar(#"^(?:na|para a|pra) conversa(?: (?:chamada|sobre|d[aeo]))? (.+)$"#, t) {
             let r = aparar(m[1]); if !r.isEmpty { return Ordem(ia: ia, alvo: .conversa(r), mensagem: "") }
@@ -108,6 +108,11 @@ struct Ordem: Equatable {
         return Ordem(ia: ia, alvo: .faisca, mensagem: maiuscula(t))
     }
     private static func porNome(_ n: String) -> IA { let l = n.lowercased(); return l.contains("gpt") ? Catalogo.gpt : l == "manus" ? Catalogo.manus : Catalogo.claude }
+    /// "pede um resumo" é recado para a Faísca; para a IA, o pedido é "Um resumo".
+    private static func pedido(_ t: String) -> String {
+        let r = aparar(t).replacingOccurrences(of: #"^(?:pede|peça|pedir|pedindo|diz|diga|manda|mande)(?: a ele| a ela| para ele| para ela)? (?:para |pra |que )?"#, with: "", options: [.regularExpression, .caseInsensitive])
+        return maiuscula(r)
+    }
     private static func maiuscula(_ t: String) -> String { t.prefix(1).uppercased() + t.dropFirst() }
 
     enum Achado: Equatable { case certa(ConversaIA, mensagem: String), duvida([ConversaIA], mensagem: String), nenhuma(nome: String, mensagem: String) }
@@ -122,8 +127,8 @@ struct Ordem: Equatable {
         }
         var r = melhores(lista.filter { $0.ia == (ia?.id ?? principal) })
         if r.isEmpty, ia == nil { r = melhores(lista) }
-        guard let a = r.first else { let c = cortes.dropFirst().first ?? cortes[0]; return .nenhuma(nome: aparar(c.0), mensagem: maiuscula(aparar(c.1))) }
-        let msg = maiuscula(aparar(a.msg)), perto = r.filter { a.nota - $0.nota < 0.1 }
+        guard let a = r.first else { let c = cortes.dropFirst().first ?? cortes[0]; return .nenhuma(nome: aparar(c.0), mensagem: pedido(c.1)) }
+        let msg = pedido(a.msg), perto = r.filter { a.nota - $0.nota < 0.1 }
         return perto.count > 1 && a.nota < 0.97 ? .duvida(perto.prefix(3).map(\.c), mensagem: msg) : .certa(a.c, mensagem: msg)
     }
 }

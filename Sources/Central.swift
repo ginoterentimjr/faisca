@@ -26,6 +26,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     @Published private(set) var situacaoDante: String?
     @Published private(set) var recadosQuietos: [RecadoDante] = []         // informes do Dante: guardados, sem chamar você
     @Published private(set) var enviando: Set<String> = []
+    @Published private(set) var vozCalada: String?                         // por que a última fala não saiu
     @Published private(set) var escolha: (pedido: String, texto: String)?  // o que ela entendeu, com tempo para desfazer
     @Published var rascunhos: [String: String] = [:]
 
@@ -133,7 +134,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     }
     /// Barulhinho e voz são recursos separados: cada um obedece à própria chave nos Ajustes.
     private func anunciar(_ p: Pedido) {
-        tocar("chamado"); notificar(p); pulsar.send(); falandoDe = p.id; falar(Fala.frase(p, inteira: ajustes.falaInteira), depoisDoSom: true)
+        tocar("chamado"); notificar(p); pulsar.send(); falandoDe = p.id; falar(Fala.frase(p, inteira: ajustes.falaInteira), sobre: AssuntoDeFala.de(p), depoisDoSom: true)
     }
 
     private func sair(_ id: String, _ desfecho: Registro.Desfecho?, festa: Bool = true) {
@@ -195,7 +196,10 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         if prontas.count > 4 { prontas.removeLast() }
         concluiu(t.ia, conversa: t.titulo)
     }
-    func diagnosticar(_ f: @escaping (String) -> Void) { if demonstracao { f("Demonstração") } else { telas.diagnosticar(f) } }
+    func diagnosticar(_ f: @escaping (String) -> Void) {
+        let v = "Voz: \(ajustes.voz ? "ligada" : "desligada"), \(NivelDeFala.de(ajustes.falas)?.nome.lowercased() ?? "personalizada"), microfone \(ajustes.vozMicrofone.nome.lowercased()). \(vozCalada ?? "Sem registro de silêncio.")"
+        if demonstracao { f(v) } else { telas.diagnosticar { f(v + "\n\n" + $0) } }
+    }
 
     private func receberManus(_ lista: [Pedido], ativas: [FonteManus.Tarefa]) {
         let chaves = Set(ativas.map { "manus:" + $0.id })
@@ -272,7 +276,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         ultimaConclusao[k] = Date()
         guard ajustes.avisarConclusao, !emSilencio else { return }
         dizer("\(ia.nome) concluiu: \(conversa.aparado(60))", por: 6)
-        falar("O \(ia.nome) concluiu" + (ajustes.falaInteira && !conversa.isEmpty ? ": " + Fala.limpar(conversa, 70) : "") + ".")
+        falar("O \(ia.nome) concluiu" + (ajustes.falaInteira && !conversa.isEmpty ? ": " + Fala.limpar(conversa, 70) : "") + ".", sobre: [.conclusao])
         if pedidos.isEmpty { viver("comemorando", por: 2.2) }
     }
 
@@ -287,7 +291,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         func falhar() {
             var q = p; q.canal = .aviso; q.respostas = ["Responder na conversa"]
             if let i = pedidos.firstIndex(where: { $0.id == p.id }) { pedidos[i] = q } else { pedidos.append(q); if !emSilencio { tocar("chamado"); notificar(q); pulsar.send() } }
-            viver("brava", por: 6)
+            viver("brava", por: 6); falar("A resposta não chegou ao \(p.ia.nome).", sobre: [.problema])
             dizer("A resposta não chegou ao \(p.ia.nome). Abra a conversa para responder por lá.")
         }
         if demonstracao { concluir(); return }
@@ -324,7 +328,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.conferirDante() }
     }
     private func guardar(_ r: RecadoDante) { recadosQuietos.insert(r, at: 0); if recadosQuietos.count > 30 { recadosQuietos.removeLast() } }
-    static func pedido(_ r: RecadoDante) -> Pedido {
+    nonisolated static func pedido(_ r: RecadoDante) -> Pedido {
         Pedido(id: "dante:" + r.id, ia: Catalogo.dante, conversaID: r.titulo, conversa: r.titulo, texto: r.texto, respostas: r.acoes.map(\.rotulo), canal: .dante(r), desde: r.quando, risco: Risco(), endereco: r.ver, app: nil)
     }
     /// Mostra no balão os informes guardados, sem som nem voz.
@@ -346,7 +350,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             switch r {
             case .enviada: sair(p.id, .respondido); dizer("Enviado ao Dante: \(rotulo.aparado(70))")
             case .jaRespondida: sair(p.id, .resolvido, festa: false); dizer("Esse assunto já tinha sido respondido.")
-            case .falhou: viver("brava", por: 6); dizer("A resposta não chegou ao Dante. Tente de novo ou abra a página.", por: 8)
+            case .falhou: viver("brava", por: 6); falar("A resposta não chegou ao Dante.", sobre: [.problema]); dizer("A resposta não chegou ao Dante. Tente de novo ou abra a página.", por: 8)
             }
         }
     }
@@ -363,8 +367,15 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     // MARK: Voz e microfone
 
     /// Em silêncio, com o microfone em uso ou enquanto ela ouve você, a voz não sai.
-    func falar(_ t: String, depoisDoSom: Bool = false, pedido: Bool = false) {
-        guard !demonstracao, pedido || (ajustes.voz && !emSilencio), !escuta.ouvindo, pedido || !ajustes.vozRespeitaMicrofone || !Microfone.emUso else { return }
+    func falar(_ t: String, sobre: Set<AssuntoDeFala> = [], depoisDoSom: Bool = false, pedido: Bool = false) {
+        guard !demonstracao, !escuta.ouvindo else { return }
+        if !pedido {
+            guard ajustes.voz, !emSilencio else { return }
+            func calada(_ m: String) { let f = DateFormatter(); f.dateFormat = "HH'h'mm"; vozCalada = "Às \(f.string(from: Date())), ela se calou: \(m)." }
+            if !sobre.isEmpty, sobre.isDisjoint(with: ajustes.falas) { calada("o assunto está fora do nível de fala escolhido"); return }
+            if let quem = Microfone.impede(ajustes.vozMicrofone) { calada("microfone em uso por \(quem)"); return }
+            vozCalada = nil
+        }
         guard depoisDoSom && ajustes.som else { voz.falar(t, ajustes); return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { [weak self] in guard let s = self, !depoisDoSom || s.falandoDe != nil else { return }; s.voz.falar(t, s.ajustes) }
     }
@@ -513,7 +524,8 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         // Respostas prontas e informes do Dante avisam uma vez só.
         let insistir = pedidos.filter { if case .dante(let r) = $0.canal { return r.natureza == .chama }; return true }
         if let p = insistir.last, !emSilencio, ajustes.repetirMinutos > 0, agora.timeIntervalSince(ultimoLembrete) > Double(ajustes.repetirMinutos * 60) {
-            ultimoLembrete = agora; tocar("chamado"); pulsar.send(); if !ajustes.som { falar("Gino, o \(p.ia.nome) ainda espera a sua resposta.") } }
+            ultimoLembrete = agora; tocar("chamado"); pulsar.send()
+            if ajustes.falas.contains(.lembrete) { falandoDe = p.id; falar("Gino, o \(p.ia.nome) ainda espera a sua resposta" + (ajustes.falaInteira && !p.conversa.isEmpty ? ", em \(Fala.limpar(p.conversa, 70))." : "."), sobre: AssuntoDeFala.de(p), depoisDoSom: true) } }
     }
 
     // MARK: Diário

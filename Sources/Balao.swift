@@ -285,7 +285,7 @@ struct BalaoView: View {
         }
     }
     private func novidades(_ l: [String]) -> some View {
-        ForEach(Array(l.prefix(5).enumerated()), id: \.offset) { _, t in HStack(alignment: .top, spacing: 8) { Circle().fill(GT.laranja).frame(width: 5, height: 5).padding(.top, 7); Text(t).font(GT.fonte(13)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true) } }
+        ForEach(Array(l.prefix(6).enumerated()), id: \.offset) { _, t in HStack(alignment: .top, spacing: 8) { Circle().fill(GT.laranja).frame(width: 5, height: 5).padding(.top, 7); Text(t).font(GT.fonte(13)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true) } }
     }
 
     private var falta: some View {

@@ -127,7 +127,8 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.addItem(grupo("Tamanho", icone: "arrow.up.left.and.arrow.down.right", [("Pequena", 120.0), ("Média", 200.0), ("Grande", 320.0), ("Muito grande", 480.0)].map { n, t in faz(n, marcado: abs(a.tamanho - t) < 12) { c.ajustes.tamanho = t } }))
         m.addItem(grupo("Animação", icone: "figure.run", Ajustes.Animacao.allCases.map { x in faz(x.nome, marcado: a.animacao == x) { c.ajustes.animacao = x } }))
         m.addItem(faz("Barulhinhos", icone: "bell.and.waves.left.and.right", marcado: a.som) { c.ajustes.som.toggle() })
-        m.addItem(faz("Voz", icone: "speaker.wave.2", marcado: a.voz) { c.ajustes.voz.toggle(); if !c.ajustes.voz { c.voz.calar() } })
+        let nivel = NivelDeFala.de(a.falas)
+        m.addItem(grupo("Voz", icone: a.voz ? "speaker.wave.2" : "speaker.slash", [faz("Voz ligada", marcado: a.voz) { c.ajustes.voz.toggle(); if !c.ajustes.voz { c.voz.calar() } }, .separator()] + NivelDeFala.allCases.map { n in faz(n.nome, marcado: a.voz && nivel == n) { c.ajustes.falas = n.assuntos; c.ajustes.voz = true } } + [.separator(), faz(nivel == nil ? "Personalizado…" : "Mais opções…", marcado: nivel == nil) { [weak self] in self?.abrirAjustes(.voz) }]))
         let comMac = SMAppService.mainApp.status == .enabled
         m.addItem(faz("Abrir ao iniciar o Mac", icone: "power.circle", marcado: comMac) { [weak self] in self?.abrirComOMac(!comMac) })
         m.addItem(faz("Mostrar no Dock", icone: "dock.rectangle", marcado: a.noDock) { c.ajustes.noDock.toggle() })

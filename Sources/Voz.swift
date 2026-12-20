@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import CoreAudio
 
@@ -69,12 +70,62 @@ enum Fala {
     }
 }
 
-/// Alguém está usando o microfone neste Mac? Em aula ou reunião, a Faísca não fala.
-enum Microfone {
-    static var emUso: Bool {
-        if #available(macOS 14.2, *), let p = processos() { return p }
-        return dispositivos().contains { numero($0, kAudioDevicePropertyDeviceIsRunningSomewhere) == 1 }
+/// Sobre o que a Faísca fala. A escolha é por assunto, e os níveis são combinações prontas.
+enum AssuntoDeFala: String, Codable, CaseIterable, Identifiable {
+    case critico, autorizacao, espera, conclusao, dantePrecisa, danteResposta, problema, lembrete
+    var id: String { rawValue }
+    var nome: String {
+        switch self {
+        case .critico: return "Críticos: pagamento, senha e exclusão"
+        case .autorizacao: return "Pedidos de autorização das IAs"
+        case .espera: return "Conversas que esperam a sua resposta"
+        case .conclusao: return "Trabalhos concluídos"
+        case .dantePrecisa: return "Dante precisa de você"
+        case .danteResposta: return "Respostas prontas e informes do Dante"
+        case .problema: return "Problemas e falhas"
+        case .lembrete: return "Lembretes do que continua em aberto"
+        }
     }
+    static func de(_ p: Pedido) -> Set<AssuntoDeFala> {
+        if case .dante(let r) = p.canal { return r.tipo == .erro ? [.problema, .dantePrecisa, .critico] : r.natureza == .chama ? (r.prioridade >= 5 ? [.dantePrecisa, .critico] : [.dantePrecisa]) : [.danteResposta] }
+        if p.ehEspera { return [.espera] }
+        return p.risco.assuntos.contains(where: Comando.porClique.contains) ? [.autorizacao, .critico] : [.autorizacao]
+    }
+}
+enum NivelDeFala: String, CaseIterable, Identifiable {
+    case tudo, meEspera, dante, criticos
+    var id: String { rawValue }
+    var nome: String { switch self { case .tudo: return "Todos os avisos"; case .meEspera: return "Só o que espera por mim"; case .dante: return "Só o Dante"; case .criticos: return "Só os críticos" } }
+    var assuntos: Set<AssuntoDeFala> {
+        switch self {
+        case .tudo: return Set(AssuntoDeFala.allCases)
+        case .meEspera: return [.critico, .autorizacao, .espera, .dantePrecisa, .problema, .lembrete]
+        case .dante: return [.dantePrecisa, .danteResposta]
+        case .criticos: return [.critico, .problema]
+        }
+    }
+    static func de(_ a: Set<AssuntoDeFala>) -> NivelDeFala? { allCases.first { $0.assuntos == a } }
+}
+
+/// Em aula, reunião ou gravação, a Faísca não fala. Programas de ditado não contam, a não ser que você peça.
+enum RegraDoMicrofone: String, Codable, CaseIterable {
+    case nunca, reuniao, sempre
+    var nome: String { self == .nunca ? "Não se cala" : self == .reuniao ? "Em reunião ou gravação" : "Com qualquer uso" }
+}
+enum Microfone {
+    private static let reunioes = ["zoom", "teams", "webex", "facetime", "skype", "discord", "slack", "whatsapp", "telegram", "gotomeeting", "quicktime", "obsproject", "screenflow", "camtasia", "loom", "riverside", "descript", "photobooth", "voicememos", "powerpoint", "keynote", "retrovisor",
+                                   "chrome", "safari", "edgemac", "brave", "firefox", "thebrowser", "opera", "vivaldi"]
+    static func ehReuniao(_ id: String) -> Bool { let l = id.lowercased(); return reunioes.contains { l.contains($0) } }
+
+    /// Quem está usando o microfone agora e conta para a regra. Nulo: a voz pode sair.
+    static func impede(_ regra: RegraDoMicrofone) -> String? {
+        guard regra != .nunca else { return nil }
+        if #available(macOS 14.2, *), let ids = processos() { return ids.first { regra == .sempre || ehReuniao($0) }.map(nome) }
+        guard dispositivos().contains(where: { numero($0, kAudioDevicePropertyDeviceIsRunningSomewhere) == 1 }) else { return nil }
+        if regra == .sempre { return "outro aplicativo" }
+        return NSWorkspace.shared.runningApplications.first { $0.activationPolicy == .regular && ehReuniao($0.bundleIdentifier ?? "") && !FonteTelas.navegadores.contains($0.bundleIdentifier ?? "") }?.localizedName
+    }
+    private static func nome(_ id: String) -> String { NSWorkspace.shared.runningApplications.first { a in a.bundleIdentifier.map { id == $0.lowercased() || id.hasPrefix($0.lowercased()) } ?? false }?.localizedName ?? (id.isEmpty ? "outro aplicativo" : id) }
     private static func endereco(_ s: AudioObjectPropertySelector, _ e: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress { AudioObjectPropertyAddress(mSelector: s, mScope: e, mElement: kAudioObjectPropertyElementMain) }
     private static func lista(_ o: AudioObjectID, _ s: AudioObjectPropertySelector) -> [AudioObjectID]? {
         var a = endereco(s), n: UInt32 = 0
@@ -87,21 +138,20 @@ enum Microfone {
         var a = endereco(s), v: UInt32 = 0, n = UInt32(MemoryLayout<UInt32>.size)
         return AudioObjectGetPropertyData(o, &a, 0, nil, &n, &v) == noErr ? v : 0
     }
-    /// Só dispositivos que têm entrada de áudio.
     private static func dispositivos() -> [AudioObjectID] {
         (lista(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDevices) ?? []).filter { d in
             var a = endereco(kAudioDevicePropertyStreams, kAudioObjectPropertyScopeInput), n: UInt32 = 0
             return AudioObjectGetPropertyDataSize(d, &a, 0, nil, &n) == noErr && n > 0 }
     }
     /// Pergunta por processo, para não confundir música tocando com microfone aberto. O "E aí, Siri" fica sempre na escuta e não conta.
-    @available(macOS 14.2, *) private static func processos() -> Bool? {
+    @available(macOS 14.2, *) private static func processos() -> [String]? {
         guard let l = lista(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList) else { return nil }
-        return l.contains { p in
-            guard numero(p, kAudioProcessPropertyIsRunningInput) == 1 else { return false }
+        return l.compactMap { p in
+            guard numero(p, kAudioProcessPropertyIsRunningInput) == 1 else { return nil }
             var a = endereco(kAudioProcessPropertyBundleID), n = UInt32(MemoryLayout<CFString?>.size), nome: Unmanaged<CFString>?
             let ok = withUnsafeMutablePointer(to: &nome) { AudioObjectGetPropertyData(p, &a, 0, nil, &n, $0) }
             let id = (ok == noErr ? nome?.takeRetainedValue() as String? : nil)?.lowercased() ?? ""
-            return !id.contains("speech") && !id.contains("siri") && id != (Bundle.main.bundleIdentifier ?? "").lowercased()
+            return !id.contains("speech") && !id.contains("siri") && id != (Bundle.main.bundleIdentifier ?? "").lowercased() ? id : nil
         }
     }
 }
@@ -161,7 +211,10 @@ final class Voz: NSObject, ObservableObject {
         do { try m.start() } catch { return false }
         motor = m; tocador = t
         t.scheduleBuffer(b, completionCallbackType: .dataPlayedBack) { [weak self] _ in Task { @MainActor in self?.terminou(v) } }
-        t.play(); return true
+        t.play()
+        // Se a saída de som mudar no meio da fala, o aviso de término pode não chegar: a voz se libera sozinha para a próxima.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(x.count) / taxa + 2.5) { [weak self] in self?.terminou(v) }
+        return true
     }
     /// Junta os pedaços da síntese, que chegam em outra fila, e responde uma única vez.
     private final class Coleta: @unchecked Sendable {
@@ -183,6 +236,7 @@ final class Voz: NSObject, ObservableObject {
         try? FileManager.default.createDirectory(atPath: pasta, withIntermediateDirectories: true)
         let frase = "Gino, o Dante precisa de você. Proposta da oficina. O cliente pediu a versão final até amanhã. Posso enviar?"
         print("Vozes em português do Brasil:", Self.vozes.map { "\(Self.nome($0)) [\($0.identifier)]" })
+        for i in 1...2 { falar("Teste número \(i).", Ajustes()); let t0 = Date(); while falando && Date().timeIntervalSince(t0) < 15 { try? await Task.sleep(nanoseconds: 100_000_000) }; print(falando ? "FALHA a voz ficou presa na fala \(i)" : String(format: "ok    Fala %d concluída e voz liberada em %.1f s", i, Date().timeIntervalSince(t0))) }
         for v in Self.vozes.prefix(6) { for t in Timbre.allCases {
             guard let (x, taxa) = await render(frase, voz: v.identifier, timbre: t) else { print("FALHA sem áudio:", v.name, t.nome); continue }
             let tudo = x

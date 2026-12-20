@@ -171,8 +171,16 @@ struct AjustesView: View {
                 Button("Baixar outras vozes") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?SpokenContent")!) }.buttonStyle(BotaoClaro()) }
             Text("O padrão é a voz Luciana com o timbre chita robô. Para experimentar outra: Conteúdo Falado, Voz do Sistema, Gerenciar Vozes, Português (Brasil), e escolha uma voz aprimorada ou premium.").font(GT.fonte(12.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
             Sobrancelha(texto: "Quando e quanto")
+            linha("Nível de fala") { Picker("", selection: Binding<NivelDeFala?>(get: { NivelDeFala.de(central.ajustes.falas) }, set: { if let n = $0 { central.ajustes.falas = n.assuntos } })) {
+                ForEach(NivelDeFala.allCases) { Text($0.nome).tag(NivelDeFala?.some($0)) }
+                if NivelDeFala.de(central.ajustes.falas) == nil { Divider(); Text("Personalizado").tag(NivelDeFala?.none) } }.labelsHidden().frame(width: 260) }
+            DisclosureGroup { VStack(alignment: .leading, spacing: 8) { ForEach(AssuntoDeFala.allCases) { a in
+                HStack(spacing: 10) { Toggle("", isOn: Binding(get: { central.ajustes.falas.contains(a) }, set: { if $0 { central.ajustes.falas.insert(a) } else { central.ajustes.falas.remove(a) } })).labelsHidden().toggleStyle(.switch).controlSize(.small); Text(a.nome).font(GT.fonte(13)).foregroundStyle(GT.tinta) } } }.padding(.top, 8) }
+                label: { Text("Escolher assunto por assunto").font(GT.fonte(13, .medio)).foregroundStyle(GT.tinta) }
             chave("Ler o pedido inteiro", "Desligado, ela diz só quem chama. Útil com outras pessoas por perto.", $central.ajustes.falaInteira)
-            chave("Calada com o microfone em uso", "Em aula, reunião ou gravação, a voz não sai.", $central.ajustes.vozRespeitaMicrofone)
+            linha("Ela se cala") { Picker("", selection: $central.ajustes.vozMicrofone) { ForEach(RegraDoMicrofone.allCases, id: \.self) { Text($0.nome) } }.labelsHidden().pickerStyle(.segmented).frame(width: 440) }
+            Text("Vale para quando o microfone está aberto. Em reunião ou gravação inclui Zoom, Teams, Meet e outras páginas no navegador, FaceTime, WhatsApp e gravadores. Programas de ditado não contam.").font(GT.fonte(12.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
+            if let m = central.vozCalada { HStack(alignment: .top, spacing: 8) { Image(systemName: "info.circle.fill").foregroundStyle(GT.laranja).padding(.top, 1); Text(m).font(GT.fonte(12.5, .medio)).foregroundStyle(GT.tinta).fixedSize(horizontal: false, vertical: true) } }
             Sobrancelha(texto: "Você responde falando")
             chave("Microfone no balão", "Toque no microfone e diga autorizar, recusar, abrir, depois ou repetir. Nos recados do Dante, diga uma das opções ou dite a resposta.", $central.ajustes.escuta)
             Text("Ela só ouve depois do seu toque, e o reconhecimento acontece neste Mac. A resposta falada espera três segundos, com a opção de desfazer. Pagamento, senha e exclusão pedem o clique, e os pedidos do Claude são abertos para você responder por lá.").font(GT.fonte(12.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)

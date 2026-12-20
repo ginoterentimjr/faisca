@@ -254,7 +254,8 @@ struct Ajustes: Codable, Equatable {
     var vozID: String?
     var volumeVoz = 0.8
     var falaInteira = true
-    var vozRespeitaMicrofone = true
+    var vozMicrofone = RegraDoMicrofone.reuniao
+    var falas = Set(AssuntoDeFala.allCases)
     var escuta = true
     var danteAvisa = AvisosDante.respostas
     var principal = "claude"           // para onde vão os pedidos feitos à Faísca
@@ -273,7 +274,7 @@ struct Ajustes: Codable, Equatable {
         animacao = v(.animacao, animacao); economizarNaBateria = v(.economizarNaBateria, economizarNaBateria); olhosSeguem = v(.olhosSeguem, olhosSeguem)
         minimizar = v(.minimizar, minimizar); som = v(.som, som); volume = v(.volume, volume); notificacao = v(.notificacao, notificacao)
         repetirMinutos = v(.repetirMinutos, repetirMinutos); horaManha = v(.horaManha, horaManha); sempre = v(.sempre, sempre); atualizacao = v(.atualizacao, atualizacao)
-        voz = v(.voz, voz); timbre = v(.timbre, timbre); volumeVoz = v(.volumeVoz, volumeVoz); falaInteira = v(.falaInteira, falaInteira); vozRespeitaMicrofone = v(.vozRespeitaMicrofone, vozRespeitaMicrofone)
+        voz = v(.voz, voz); timbre = v(.timbre, timbre); volumeVoz = v(.volumeVoz, volumeVoz); falaInteira = v(.falaInteira, falaInteira); vozMicrofone = v(.vozMicrofone, vozMicrofone); falas = v(.falas, falas)
         principal = v(.principal, principal); noDock = v(.noDock, noDock)
         escuta = v(.escuta, escuta); danteAvisa = v(.danteAvisa, danteAvisa); vozID = (try? c.decodeIfPresent(String.self, forKey: .vozID)) ?? nil
         if c.contains(.satelites) { satelites = Satelite.juntar(v(.satelites, satelites), conhecidos: v(.satelitesConhecidos, [])) }
