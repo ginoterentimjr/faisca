@@ -8,7 +8,12 @@ struct AjustesView: View {
     @ObservedObject var central: Central
     @ObservedObject var atualizador: Atualizador
     @State var aba = Aba.ias
-    @State private var chave = "", erro: String?, extra = "", iniciar = SMAppService.mainApp.status == .enabled
+    @State private var chaveManus = ""
+    @State private var erro: String?
+    @State private var extra = ""
+    @State private var iniciar = SMAppService.mainApp.status == .enabled
+
+    init(central: Central, atualizador: Atualizador, aba: Aba = .ias) { self.central = central; self.atualizador = atualizador; _aba = State(initialValue: aba) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -62,8 +67,8 @@ struct AjustesView: View {
                     Button(central.codexLigado ? "Desligar" : "Ligar") { erro = central.ganchos(.codex, ligar: !central.codexLigado) }.buttonStyle(BotaoClaro()) } }
             cartaoIA(Catalogo.manus, central.situacaoManus ?? (central.manusComChave ? "Conectado. Acompanha as suas tarefas pela API oficial, em qualquer aparelho." : "Com a chave de API, acompanha todas as tarefas, mesmo com o Manus fechado."), central.manusComChave && central.situacaoManus == nil) { EmptyView() }
             HStack(spacing: 8) {
-                SecureField(central.manusComChave ? "Chave guardada nas Chaves do macOS" : "Chave de API do Manus", text: $chave).textFieldStyle(.roundedBorder).font(GT.fonte(13)).frame(maxWidth: 330)
-                Button("Guardar") { central.guardarChaveManus(chave); chave = "" }.buttonStyle(BotaoPrincipal()).disabled(chave.isEmpty)
+                SecureField(central.manusComChave ? "Chave guardada nas Chaves do macOS" : "Chave de API do Manus", text: $chaveManus).textFieldStyle(.roundedBorder).font(GT.fonte(13)).frame(maxWidth: 330)
+                Button("Guardar") { central.guardarChaveManus(chaveManus); chaveManus = "" }.buttonStyle(BotaoPrincipal()).disabled(chaveManus.isEmpty)
                 if central.manusComChave { Button("Remover") { central.guardarChaveManus(nil) }.buttonStyle(BotaoClaro()) }
                 else { Button("Onde encontrar") { NSWorkspace.shared.open(URL(string: "https://open.manus.ai/docs/v2/introduction")!) }.buttonStyle(BotaoClaro()) }
             }.padding(.leading, 46)

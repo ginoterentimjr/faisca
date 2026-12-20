@@ -14,7 +14,8 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     @Published private(set) var recado: String?                            // faixa curta no balão
     @Published private(set) var situacaoManus: String?
     @Published private(set) var temAcessibilidade = false
-    @Published private(set) var codexLigado = false, claudeCodeLigado = false
+    @Published private(set) var codexLigado = false
+    @Published private(set) var claudeCodeLigado = false
     @Published private(set) var manusComChave = false
     @Published private(set) var notificacoesPermitidas = true
 

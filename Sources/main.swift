@@ -7,11 +7,9 @@ if let i = argumentos.firstIndex(of: "--gancho"), i + 1 < argumentos.count {
 }
 if argumentos.contains("--teste") { exit(Testes.executar()) }
 
+let pastaFotos: String? = argumentos.firstIndex(of: "--fotos").flatMap { $0 + 1 < argumentos.count ? argumentos[$0 + 1] : nil }
 let aplicativo = NSApplication.shared
-let delegado = Aplicativo(demonstracao: argumentos.contains("--demonstracao"), pastaFotos: {
-    guard let i = argumentos.firstIndex(of: "--fotos"), i + 1 < argumentos.count else { return nil }
-    return argumentos[i + 1]
-}())
+let delegado = MainActor.assumeIsolated { Aplicativo(demonstracao: argumentos.contains("--demonstracao"), pastaFotos: pastaFotos) }
 aplicativo.delegate = delegado
 aplicativo.setActivationPolicy(.accessory)
 aplicativo.run()
