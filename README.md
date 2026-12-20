@@ -62,6 +62,17 @@ A leitura é feita por palavras e pelo tipo do pedido. É um sinal de atenção,
 
 Meus Macs, Retrovisor, Caderno de Desenho, Dante nas reuniões, Timer, Pulso, Quiz ao vivo, Página de condução, Radar de editais e Sala de reuniões. Em Ajustes, Aplicativos, é possível ordenar, ocultar e acrescentar páginas ou aplicativos do Mac.
 
+## Conversas em andamento
+
+A Faísca percebe quando uma conversa do Claude, do GPT ou do Manus está trabalhando, terminou ou espera a sua resposta. Os sinais são o botão de parar, o texto de andamento, texto novo chegando, as marcas da lista lateral e, no Manus, a API. Passe o mouse na chita para ver quais são e abrir cada uma com um clique. Se alguma conversa não for percebida, use Diagnóstico das IAs, no botão direito: ele lista os rótulos que a Faísca enxerga, sem o texto das conversas.
+
+## Conversa com a Faísca
+
+No botão de balão, ao lado da chita, escreva ou fale o que precisa: "agenda uma reunião na terça, às 10h", "abre a conversa da proposta e pede um resumo", "cria uma nova conversa no GPT sobre o curso". A IA principal, escolhida em Ajustes, Conexões, recebe o que não citar outra IA, na conversa Faísca, criada na primeira vez.
+
+- **Manus:** envio direto pela API oficial, e a resposta volta para a Faísca.
+- **Claude e GPT:** a conversa se abre com o pedido escrito, e você envia com Enter. No Claude, essa conferência antes do envio é uma proteção do próprio aplicativo, e a Faísca a respeita.
+
 ## Recados do Dante
 
 Em Ajustes, Conexões, cole o canal de avisos do Dante (está no painel dele, na parte de avisos no celular). A Faísca mantém uma única conexão aberta com o ntfy e recebe os recados na hora. Cada tipo chega com um objeto e um movimento próprios: WhatsApp, e-mail, pergunta, agenda, lembrete, trabalho pronto e problema.
@@ -70,7 +81,7 @@ A importância vem do próprio aviso: prioridade 4 ou 5 chama você; resposta pr
 
 ## Voz e microfone
 
-A voz e os barulhinhos são independentes: ligue os dois, só um ou nenhum. A fala usa uma voz em português do macOS, com o timbre da chita robô aplicado no próprio Mac, e se cala no silêncio e com o microfone em uso por outro aplicativo.
+A voz e os barulhinhos são independentes: ligue os dois, só um ou nenhum. A fala usa uma voz em português do macOS, com o timbre da chita robô aplicado no próprio Mac, e se cala no silêncio e em reuniões e gravações. O nível de fala é seu: todos os avisos, só o que espera por você, só o Dante, só os críticos ou assunto por assunto.
 
 O microfone do balão só ouve depois do seu toque, e o reconhecimento acontece no Mac. A resposta falada espera três segundos, com a opção de desfazer. Pagamento, senha e exclusão pedem o clique. Nos pedidos do Claude, a voz avisa e abre a conversa, sem responder.
 
@@ -81,6 +92,7 @@ A Faísca procura versão nova no GitHub a cada duas horas, mostra as novidades,
 ## Privacidade
 
 - A Faísca lê o texto das janelas das IAs ligadas, sem capturar imagem da tela. Nada sai do seu Mac, exceto a consulta à API do Manus, com a sua chave, a conexão com o canal de avisos do Dante e as respostas que você envia a ele, e a busca de versões no GitHub. O canal e as chaves ficam nas Chaves do macOS. A voz e o reconhecimento de fala funcionam no próprio Mac.
+- Para achar conversas pelo nome, a Faísca guarda o título e o endereço delas na mesma pasta do Diário. Em Ajustes, Conexões, é possível apagar tudo.
 - O Diário fica em `~/Library/Application Support/Faisca`, legível só pelo seu usuário.
 - A permissão de Acessibilidade é associada ao identificador do aplicativo, para não se perder a cada atualização. Com um certificado próprio nos segredos do repositório (`MACOS_CERT_P12` e `MACOS_CERT_PASSWORD`), ela passa a ser associada ao certificado, o que é mais rigoroso.
 
