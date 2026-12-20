@@ -31,6 +31,8 @@ jobs:
         run: ./scripts/compilar.sh
       - name: Provar o caminho completo dos ganchos
         run: ./scripts/provar-ganchos.sh
+      - name: Provar o serviço de resposta
+        run: ./scripts/provar-servico-resposta.sh
       - name: Fotografar o aplicativo em funcionamento
         timeout-minutes: 5
         continue-on-error: true

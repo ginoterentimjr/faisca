@@ -29,13 +29,13 @@ Repita em cada Mac. Depois de instalada, a Faísca abre com o Mac e se mantém a
 
 | IA | Como a Faísca percebe | Resposta pelo balão | Auto por conversa |
 |---|---|---|---|
-| **Claude** | Janelas e notificações do Mac; gancho do Claude Code | Abre a conversa, e a resposta é dada no Claude | No próprio Claude, no seletor **Auto** da conversa |
+| **Claude** | Janelas e notificações do Mac; gancho oficial `PermissionRequest` do Claude Code | Sim | Sim |
 | **Codex (GPT)** | Gancho oficial `PermissionRequest` | Sim | Sim |
 | **ChatGPT** | Janelas e notificações do Mac | Sim, quando o pedido está à vista | Sim, quando o pedido está à vista |
 | **Manus** | API oficial, mesmo com o aplicativo fechado | Sim, nas confirmações de sim ou não | Sim |
 | **Demais** | Janelas e notificações do Mac | Quando o pedido está à vista | Quando o pedido está à vista |
 
-A Faísca nunca responde a um pedido de permissão do Claude. Ela avisa e abre a conversa.
+A política de resposta e autonomia dos ganchos fica isolada no serviço `Sources/ServicoResposta.swift`.
 
 ## Autorizar, Recusar ou Auto
 

@@ -9,18 +9,11 @@ enum Testes {
 
     static func executar() -> Int32 {
         let todos = Set(Risco.Assunto.allCases)
-        let gpt = Catalogo.gpt, manus = Catalogo.manus, claude = Catalogo.claude
+        let gpt = Catalogo.gpt, manus = Catalogo.manus
         let c1 = [Autonomia(iaID: "gpt", conversaID: "c1", titulo: "c1", ate: nil)], geral = [Autonomia(iaID: "gpt", conversaID: nil, titulo: "todas", ate: nil)]
         func d(_ p: Pedido, _ l: [Autonomia], _ s: Set<Risco.Assunto>? = nil) -> Autonomias.Decisao { Autonomias.decidir(p, lista: l, sempre: s ?? todos) }
 
-        // Claude: nunca respondido pela Faísca, qualquer que seja a configuração
-        let livre = [Autonomia(iaID: "claude", conversaID: nil, titulo: "", ate: nil), Autonomia(iaID: "claude", conversaID: "c1", titulo: "", ate: nil)]
-        prova("Claude: autonomia nunca se aplica", d(pedido(claude, "Ler o arquivo notas.txt"), livre, []) == .perguntar)
-        prova("Claude: pedido não oferece Autorizar nem Recusar", !pedido(claude, "x", canal: .tela(0, permite: true, nega: true)).podeAutorizar && !pedido(claude, "x").podeRecusar)
-        prova("Claude: gancho não devolve decisão", ["allow", "deny", nil].allSatisfy { GanchoCliente.saida(origem: "claude", evento: "PermissionRequest", decisao: $0) == nil })
-        prova("Claude: aplicativo acrescentado com esse nome só observa", Catalogo.extra("Claude Beta").soObserva)
-        let gc = GanchoInstalador.mesclar([:], destino: .claude, programa: "/A/F", ligar: true)["hooks"] as? [String: Any] ?? [:]
-        prova("Claude: todos os ganchos são assíncronos", gc.count == 5 && gc.values.allSatisfy { (($0 as? [[String: Any]])?.first?["hooks"] as? [[String: Any]])?.first?["async"] as? Bool == true })
+        ServicoResposta.provar(prova)
 
         // Autonomia por conversa, por IA e com prazo
         prova("Conversa com autonomia é autorizada", d(pedido(gpt, "Executar no terminal: ls -la relatorios"), c1) == .autorizar)

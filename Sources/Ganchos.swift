@@ -1,8 +1,7 @@
 import Foundation
 
 // Ganchos oficiais: o Codex e o Claude Code chamam este mesmo programa quando vão pedir uma autorização.
-// Codex: a resposta volta pelo gancho (allow/deny), como a OpenAI documenta em "Hooks".
-// Claude Code: o gancho só informa. Este programa nunca devolve uma decisão ao Claude.
+// A política de espera, saída e configuração dos ganchos fica isolada em ServicoResposta.swift.
 
 enum GanchoCliente {
     static let espera = 570            // segundos; abaixo do limite de 600 do gancho
@@ -12,7 +11,7 @@ enum GanchoCliente {
         let entrada = FileHandle.standardInput.readDataToEndOfFile()
         guard let obj = try? JSONSerialization.jsonObject(with: entrada) as? [String: Any] else { exit(0) }
         let evento = obj["hook_event_name"] as? String ?? ""
-        let aguarda = origem == "codex" && evento == "PermissionRequest"
+        let aguarda = ServicoResposta.aguardaDecisao(origem: origem, evento: evento, entrada: obj)
         var resposta: String?
         if let fd = conectar() {
             if var linha = try? JSONSerialization.data(withJSONObject: ["origem": origem, "aguarda": aguarda, "evento": obj]) {
@@ -26,16 +25,9 @@ enum GanchoCliente {
         exit(0)
     }
 
-    /// O texto devolvido à IA. Para o Claude, sempre vazio: o pedido segue o caminho normal dele.
+    /// O texto devolvido à IA, formatado pelo serviço de resposta.
     static func saida(origem: String, evento: String, decisao: String?) -> String? {
-        guard origem == "codex" else { return nil }
-        if evento == "Stop" { return "{}" }
-        guard evento == "PermissionRequest" else { return nil }
-        switch decisao {
-        case "allow": return #"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}"#
-        case "deny": return #"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"Pedido recusado pelo usuário na Faísca."}}}"#
-        default: return nil
-        }
+        ServicoResposta.formatarSaida(origem: origem, evento: evento, decisao: decisao)
     }
 
     static func endereco() -> sockaddr_un {
@@ -148,8 +140,7 @@ enum GanchoInstalador {
         if ligar {
             for ev in d.eventos {
                 var item: [String: Any] = ["type": "command", "command": comando(d, programa: programa)]
-                if d == .codex { item["timeout"] = ev == "PermissionRequest" ? 600 : 10; if ev == "PermissionRequest" { item["statusMessage"] = "Aguardando a sua resposta na Faísca" } }
-                else { item["async"] = true; item["timeout"] = 10 }       // assíncrono: só informa, sem poder de decisão
+                ServicoResposta.configurarGancho(&item, destino: d, evento: ev)
                 g[ev] = (g[ev] as? [[String: Any]] ?? []) + [["hooks": [item]]]
             }
         }

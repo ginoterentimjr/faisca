@@ -100,7 +100,7 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var aut: [NSMenuItem] = []
         for x in c.autonomias.filter({ $0.vale() }) { aut.append(faz("Desligar: \(Catalogo.porID(x.iaID, extras: a.extras)?.nome ?? x.iaID), \(x.titulo.aparado(34))", marcado: true) { c.tirarAutonomia(x) }) }
         if !aut.isEmpty { aut.append(faz("Desligar todas") { c.tirarTodas() }); aut.append(.separator()) }
-        for ia in [Catalogo.gpt, Catalogo.manus] where a.ligada(ia) {
+        for ia in ServicoResposta.iasComAutonomiaTotal where a.ligada(ia) {
             func dar(_ ate: Date?) -> () -> Void { { c.darAutonomia(ia: ia, conversaID: nil, titulo: "Todas as conversas", ate: ate) } }
             aut.append(grupo("Todo o \(ia.nome)", [faz("Por 1 hora", dar(Date().addingTimeInterval(3600))), faz("Até as \(a.horaManha)h da manhã", dar(c.manha)), faz("Até eu desligar", dar(nil))]))
         }
@@ -209,8 +209,7 @@ final class Fotos {
         prova("Botão direito na chita abre o menu", abriu); NotificationCenter.default.removeObserver(o)
         let m = menu(), nomes = m.items.map(\.title)
         prova("Menu: \(nomes.filter { !$0.isEmpty }.count) opções, com atualização, silêncio, autonomia e tamanho", ["Procurar atualização", "Silêncio", "Auto", "Meus aplicativos", "Tamanho", "Animação", "Diário", "Encerrar a Faísca"].allSatisfy(nomes.contains))
-        let claude = m.items.first { $0.title.hasPrefix("Claude") }?.submenu?.items.map(\.title) ?? []
-        prova("Menu: pedido do Claude só oferece abrir e dispensar", claude == ["Abrir a conversa", "Dispensar"])
+        ServicoResposta.provarMenu(m, prova: prova)
         try? r.joined(separator: "\n").write(toFile: pasta + "/cliques.txt", atomically: true, encoding: .utf8)
     }
 }

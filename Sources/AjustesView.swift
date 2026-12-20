@@ -59,9 +59,9 @@ struct AjustesView: View {
             cartao("accessibility", "Acessibilidade", central.temAcessibilidade ? "Liberada. A Faísca lê o texto das janelas e das notificações das suas IAs, sem capturar imagem da tela." : "Necessária para perceber os pedidos do Claude, do GPT e do Manus nas janelas e nas notificações do Mac. A Faísca lê apenas o texto das IAs ligadas abaixo.", central.temAcessibilidade) {
                 if !central.temAcessibilidade { Button("Liberar") { FonteTelas.pedirPermissao(); Self.painelSistema("Privacy_Accessibility") }.buttonStyle(BotaoPrincipal()) } }
             Sobrancelha(texto: "As suas IAs")
-            cartaoIA(Catalogo.claude, "Avisa, mostra o pedido e abre a conversa. O Auto se liga no próprio Claude, conversa a conversa, no seletor da caixa de mensagem.", central.temAcessibilidade) { EmptyView() }
+            cartaoIA(Catalogo.claude, ServicoResposta.descricaoIA(Catalogo.claude), central.temAcessibilidade) { EmptyView() }
             if GanchoInstalador.existe(.claude) || central.claudeCodeLigado {
-                cartao("terminal", "Claude Code neste Mac", central.claudeCodeLigado ? "Aviso imediato ligado, com o comando completo do pedido. O gancho apenas informa." : "Liga o aviso imediato do Claude Code, pelo gancho oficial. O gancho apenas informa.", central.claudeCodeLigado) {
+                cartao("terminal", "Claude Code neste Mac", ServicoResposta.descricaoGancho(.claude, ligado: central.claudeCodeLigado), central.claudeCodeLigado) {
                     Button(central.claudeCodeLigado ? "Desligar" : "Ligar") { erro = central.ganchos(.claude, ligar: !central.claudeCodeLigado) }.buttonStyle(BotaoClaro()) } }
             cartaoIA(Catalogo.gpt, "Pedidos nas janelas do ChatGPT e do Codex, com resposta pela Faísca.", central.temAcessibilidade) { EmptyView() }
             if GanchoInstalador.existe(.codex) || central.codexLigado {
@@ -89,7 +89,7 @@ struct AjustesView: View {
 
     private var autonomia: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Com o Auto ligado, a Faísca autoriza os pedidos daquela conversa sem interromper você e registra cada um no Diário. Vale para o GPT, o Codex, o Manus e as demais IAs que aceitam resposta pela Faísca.").font(GT.fonte(13.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
+            Text("Com o Auto ligado, a Faísca autoriza os pedidos daquela conversa sem interromper você e registra cada um no Diário. Vale para todas as IAs que aceitam resposta pela Faísca.").font(GT.fonte(13.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
             Sobrancelha(texto: "Conversas no Auto")
             if central.autonomias.isEmpty { Text("Nenhuma conversa no Auto. Para ligar, use o botão Auto no balão de um pedido, ou escolha uma IA inteira abaixo.").font(GT.fonte(13)).foregroundStyle(GT.suave).fixedSize(horizontal: false, vertical: true) }
             ForEach(central.autonomias) { a in
@@ -100,7 +100,7 @@ struct AjustesView: View {
                     Button("Desligar") { central.tirarAutonomia(a) }.buttonStyle(BotaoClaro())
                 }.padding(12).background(RoundedRectangle(cornerRadius: 12).fill(GT.cartao)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(GT.fio)) }
             HStack(spacing: 8) {
-                ForEach([Catalogo.gpt, Catalogo.manus]) { ia in Menu("Todo o \(ia.nome)") {
+                ForEach(ServicoResposta.iasComAutonomiaTotal) { ia in Menu("Todo o \(ia.nome)") {
                     Button("Por 1 hora") { central.darAutonomia(ia: ia, conversaID: nil, titulo: "Todas as conversas", ate: Date().addingTimeInterval(3600)) }
                     Button("Até as \(central.ajustes.horaManha)h da manhã") { central.darAutonomia(ia: ia, conversaID: nil, titulo: "Todas as conversas", ate: central.manha) }
                     Button("Até eu desligar") { central.darAutonomia(ia: ia, conversaID: nil, titulo: "Todas as conversas", ate: nil) } }.fixedSize().font(GT.fonte(13)) }

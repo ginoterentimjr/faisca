@@ -8,9 +8,8 @@ struct IA: Codable, Hashable, Identifiable {
     var apps: [String]
     var sites: [String]
 
-    /// O Claude é sempre apenas observado: a Faísca avisa e abre a conversa, e nunca responde por você.
-    /// A autonomia do Claude se liga no próprio Claude, no seletor Auto de cada conversa.
-    var soObserva: Bool { (id + " " + nome + " " + apps.joined(separator: " ")).lowercased().contains("claude") }
+    /// Política de resposta delegada ao serviço independente (Sources/ServicoResposta.swift).
+    var soObserva: Bool { ServicoResposta.somenteObservacao(self) }
 }
 
 enum Catalogo {
@@ -41,7 +40,7 @@ enum Catalogo {
 
 /// Por onde a resposta chega à IA.
 enum Canal: Equatable {
-    case gancho(Int)                                   // Codex, aguardando a decisão pelo gancho oficial
+    case gancho(Int)                                   // aguardando a decisão pelo gancho oficial
     case manus(tarefa: String, evento: String, aceita: Bool, recusa: Bool)
     case tela(Int, permite: Bool, nega: Bool)          // janela lida pela Acessibilidade
     case aviso                                         // só informação: responder na própria IA
@@ -93,7 +92,7 @@ struct Autonomia: Codable, Identifiable, Equatable {
 }
 
 enum Autonomias {
-    /// Procura primeiro a regra da conversa; depois, a da IA inteira. O Claude nunca entra.
+    /// Procura primeiro a regra da conversa; depois, a da IA inteira.
     static func regra(para p: Pedido, em lista: [Autonomia], agora: Date = Date()) -> Autonomia? {
         guard !p.ia.soObserva else { return nil }
         let validas = lista.filter { $0.iaID == p.ia.id && $0.vale(em: agora) }

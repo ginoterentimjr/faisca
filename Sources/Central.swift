@@ -47,6 +47,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
 
     func ligar() {
         guard !demonstracao else { return }
+        ServicoResposta.preparar()
         ganchos.chegou = { [weak self] m in MainActor.assumeIsolated { self?.receber(m) } }
         ganchos.desligou = { [weak self] fd in MainActor.assumeIsolated { self?.ganchoCaiu(fd) } }
         ganchos.ligar()
@@ -74,7 +75,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         if !pedidos.isEmpty { return emSilencio ? "dormindo" : "chamando" }
         if emSilencio { return "dormindo" }
         if atualizando { return "atualizando" }
-        if !temAcessibilidade && !codexLigado && !manusComChave && !demonstracao { return "confusa" }
+        if !temAcessibilidade && !codexLigado && !claudeCodeLigado && !manusComChave && !demonstracao { return "confusa" }
         return trabalhando.isEmpty ? "tranquila" : "trabalhando"
     }
     private var fimMomento: DispatchWorkItem?
@@ -131,7 +132,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             let id = "gancho:" + ia.id + ":" + sessao + ":" + (m.aguarda ? String(m.fd) : t)
             chegou(Pedido(id: id, ia: ia, conversaID: sessao, conversa: GanchoLeitor.titulo(ev, guardado: titulos[chaveTitulo]), texto: t,
                           respostas: m.aguarda ? ["Autorizar", "Recusar"] : ["Permitir uma vez", "Permitir sempre", "Negar"],
-                          canal: m.aguarda && !ia.soObserva ? .gancho(m.fd) : .aviso, risco: Risco.ler(t + " " + entrada), endereco: nil, app: ia.soObserva ? "Claude" : "Codex"))
+                          canal: m.aguarda && !ia.soObserva ? .gancho(m.fd) : .aviso, risco: Risco.ler(t + " " + entrada), endereco: nil, app: ServicoResposta.nomeApp(origem: m.origem)))
         case "PostToolUse": trabalhando[chaveTitulo] = Date(); resolver(sessao: sessao, ia: ia)
         case "Stop", "SessionEnd":
             let ativa = trabalhando.removeValue(forKey: chaveTitulo) != nil
@@ -143,7 +144,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     private func resolver(sessao: String, ia: IA) { for p in pedidos where p.ia == ia && p.conversaID == sessao && p.canal == .aviso { sair(p.id, .resolvido) } }
     private func ganchoCaiu(_ fd: Int) {
         guard let i = pedidos.firstIndex(where: { $0.canal == .gancho(fd) }) else { return }
-        pedidos[i].canal = .aviso; pedidos[i].respostas = ["Responder no Codex"]      // o prazo do gancho terminou: o Codex mostra a pergunta dele
+        pedidos[i].canal = .aviso; pedidos[i].respostas = ["Responder no \(pedidos[i].app ?? pedidos[i].ia.nome)"]
     }
 
     private func receberManus(_ lista: [Pedido], ativas: Int) {
@@ -221,7 +222,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
 
     /// Abre a conversa na própria IA. No Codex, devolve a pergunta para ele mostrar.
     func abrir(_ p: Pedido) {
-        if case .gancho(let fd) = p.canal, let i = pedidos.firstIndex(where: { $0.id == p.id }) { ganchos.responder(fd, "nenhuma"); pedidos[i].canal = .aviso; pedidos[i].respostas = ["Responder no Codex"] }
+        if case .gancho(let fd) = p.canal, let i = pedidos.firstIndex(where: { $0.id == p.id }) { ganchos.responder(fd, "nenhuma"); pedidos[i].canal = .aviso; pedidos[i].respostas = ["Responder no \(pedidos[i].app ?? pedidos[i].ia.nome)"] }
         guard !demonstracao else { return }
         FonteTelas.abrir(app: p.app, ia: p.ia, titulo: p.conversa, url: p.endereco)
     }
@@ -348,7 +349,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         func p(_ ia: IA, _ conv: String, _ t: String, _ canal: Canal, _ r: [String], min: Double, tipo: String? = nil) -> Pedido {
             Pedido(id: conv, ia: ia, conversaID: conv, conversa: conv, texto: t, respostas: r, canal: canal, desde: Date().addingTimeInterval(-min * 60), risco: Risco.ler(t, tipo: tipo), endereco: nil, app: ia.nome) }
         let m = p(Catalogo.manus, "Agenda de janeiro", "Criar compromisso no Google Agenda: três reuniões na primeira semana de janeiro.", .manus(tarefa: "t", evento: "e", aceita: true, recusa: true), ["Autorizar", "Recusar"], min: 2)
-        let k = p(Catalogo.claude, "Relatório do trimestre", "Claude quer usar o Gmail: enviar mensagem para a equipe.", .aviso, ["Permitir uma vez", "Permitir sempre", "Negar"], min: 1)
+        let k = p(Catalogo.claude, "Relatório do trimestre", "Claude quer usar o Gmail: enviar mensagem para a equipe.", .gancho(10), ["Autorizar", "Recusar"], min: 1)
         let g = p(Catalogo.gpt, "Organização das planilhas", "Executar no terminal: python3 consolidar.py --ano 2026", .gancho(9), ["Autorizar", "Recusar"], min: 4)
         switch cena {
         case "manus": pedidos = [m]
