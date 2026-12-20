@@ -71,6 +71,7 @@ final class PalcoChita: NSView {
         nos["lcd"]?.addSublayer(visor)
     }
 
+    override func hitTest(_ p: NSPoint) -> NSView? { nil }          // os cliques são do conteúdo da janela
     override func layout() { super.layout(); escalar() }
     override func setFrameSize(_ s: NSSize) { super.setFrameSize(s); escalar() }
     private func escalar() {

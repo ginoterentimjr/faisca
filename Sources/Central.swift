@@ -18,6 +18,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     @Published private(set) var claudeCodeLigado = false
     @Published private(set) var manusComChave = false
     @Published private(set) var notificacoesPermitidas = true
+    @Published var atualizando = false
 
     /// Momento passageiro da chita (comemorando, carinho).
     @Published private(set) var momento: String?
@@ -72,6 +73,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         if let momento { return momento }
         if !pedidos.isEmpty { return emSilencio ? "dormindo" : "chamando" }
         if emSilencio { return "dormindo" }
+        if atualizando { return "atualizando" }
         if !temAcessibilidade && !codexLigado && !manusComChave && !demonstracao { return "confusa" }
         return trabalhando.isEmpty ? "tranquila" : "trabalhando"
     }
@@ -257,6 +259,11 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         c.body = p.texto + (p.risco.assuntos.isEmpty ? "" : "\n" + p.risco.frase)
         c.categoryIdentifier = p.podeAutorizar && p.podeRecusar ? "responde" : "observa"; c.threadIdentifier = p.ia.id
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: p.id, content: c, trigger: nil))
+    }
+    func notificarAtualizacao(_ v: String) {
+        guard ajustes.notificacao, !demonstracao else { return }
+        let c = UNMutableNotificationContent(); c.title = "Versão \(v) da Faísca disponível"; c.body = "Veja as novidades no balão da Faísca."
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "atualizacao", content: c, trigger: nil))
     }
     nonisolated func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .list] }
     nonisolated func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse) async {

@@ -18,9 +18,9 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         GT.registrarFontes()
         guard let c = JanelaChita(central: central) else { NSLog("Faísca: recursos ausentes"); NSApp.terminate(nil); return }
         chita = c; c.menu = { [weak self] in self?.montarMenu() ?? NSMenu() }; c.abrirAjustes = { [weak self] in self?.abrirAjustes() }
-        balao = JanelaBalao(central: central, chita: c) { [weak self] in self?.abrirAjustes() }
+        balao = JanelaBalao(central: central, atualizador: atualizador, chita: c) { [weak self] in self?.abrirAjustes() }
         barra(); menuPrincipal()
-        if let p = pastaFotos { Fotos(central: central, chita: c, balao: balao!, pasta: p) { [weak self] a in self?.janelaAjustes(a) }.tirar(); return }
+        if let p = pastaFotos { Fotos(central: central, atualizador: atualizador, chita: c, balao: balao!, pasta: p, menu: { [weak self] in self?.montarMenu() ?? NSMenu() }) { [weak self] a in self?.janelaAjustes(a) }.tirar(); return }
         if demonstracao { central.demonstrar("varios"); return }
         central.ligar(); atualizador.ligar()
         if !UserDefaults.standard.bool(forKey: "jaAbriu") {
@@ -41,33 +41,79 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     func menuNeedsUpdate(_ m: NSMenu) { m.removeAllItems(); for x in montarMenu().items { x.menu?.removeItem(x); m.addItem(x) } }
 
-    private func it(_ t: String, _ s: Selector?, _ k: String = "", obj: Any? = nil) -> NSMenuItem { let i = NSMenuItem(title: t, action: s, keyEquivalent: k); i.target = self; i.representedObject = obj; return i }
-    private func montarMenu() -> NSMenu {
-        let m = NSMenu()
-        if central.pedidos.isEmpty { m.addItem(it("Nenhum pedido pendente", nil)) }
-        for p in central.pedidos { m.addItem(it("\(p.ia.nome): \(p.texto.aparado(56))", #selector(abrirPedido(_:)), obj: p.id)) }
+    // MARK: Menu do botão direito e da barra de menus
+
+    private func it(_ t: String, _ s: Selector?, _ k: String = "", icone: String? = nil, marcado: Bool = false, obj: Any? = nil) -> NSMenuItem {
+        let i = NSMenuItem(title: t, action: s, keyEquivalent: k); i.target = self; i.representedObject = obj; i.state = marcado ? .on : .off
+        if let icone { i.image = NSImage(systemSymbolName: icone, accessibilityDescription: nil) }
+        return i
+    }
+    /// Item que executa um bloco: mantém cada opção do menu ao lado do que ela faz.
+    private func faz(_ t: String, icone: String? = nil, marcado: Bool = false, _ acao: @escaping () -> Void) -> NSMenuItem { it(t, #selector(executar(_:)), icone: icone, marcado: marcado, obj: Acao(acao)) }
+    private func grupo(_ t: String, icone: String? = nil, _ itens: [NSMenuItem]) -> NSMenuItem { let i = it(t, nil, icone: icone), m = NSMenu(); itens.forEach(m.addItem); i.submenu = m; return i }
+    private final class Acao { let f: () -> Void; init(_ f: @escaping () -> Void) { self.f = f } }
+    @objc private func executar(_ s: NSMenuItem) { (s.representedObject as? Acao)?.f() }
+
+    private func itensDoPedido(_ p: Pedido) -> [NSMenuItem] {
+        let c = central; var l: [NSMenuItem] = []
+        if p.podeAutorizar { l.append(faz("Autorizar", icone: "checkmark.circle") { c.responder(p, aceitar: true) }) }
+        if p.podeRecusar { l.append(faz("Recusar", icone: "xmark.circle") { c.responder(p, aceitar: false) }) }
+        l.append(faz("Abrir a conversa", icone: "arrow.up.forward.app") { c.abrir(p) })
+        if p.podeAutorizar {
+            func dar(_ ate: Date?) { c.darAutonomia(ia: p.ia, conversaID: p.conversaID, titulo: p.conversa, ate: ate) }
+            l.append(grupo("Dar autonomia a esta conversa", icone: "key", [faz("Por 1 hora") { dar(Date().addingTimeInterval(3600)) }, faz("Até as \(c.ajustes.horaManha)h da manhã") { dar(c.manha) }, faz("Até eu desligar") { dar(nil) }]))
+        }
+        l.append(faz("Dispensar", icone: "eye.slash") { c.dispensar(p) })
+        return l
+    }
+
+    func montarMenu() -> NSMenu {
+        let m = NSMenu(), c = central, a = c.ajustes
+        m.autoenablesItems = true
+        if c.pedidos.isEmpty { m.addItem(it("Nenhum pedido pendente", nil, icone: "checkmark.seal")) }
+        for p in c.pedidos { m.addItem(grupo("\(p.ia.nome): \(p.texto.aparado(52))", icone: "exclamationmark.bubble", itensDoPedido(p))) }
         m.addItem(.separator())
-        m.addItem(chita?.espiando == true || chita?.escondida == true ? it("Mostrar a Faísca", #selector(mostrar)) : it("Minimizar a Faísca", #selector(minimizar)))
-        m.addItem(central.emSilencio ? it("Encerrar o silêncio", #selector(silencio(_:)), obj: 0) : it("Silêncio por 1 hora", #selector(silencio(_:)), obj: 1))
-        if !central.emSilencio { m.addItem(it("Silêncio até as \(central.ajustes.horaManha)h da manhã", #selector(silencio(_:)), obj: 2)) }
-        if central.temAutonomia { m.addItem(it("Desligar toda a autonomia", #selector(semAutonomia))) }
-        m.addItem(.separator()); m.addItem(it("Ajustes…", #selector(abrirAjustes), ",")); m.addItem(it("Procurar versão nova", #selector(procurar)))
-        m.addItem(.separator()); m.addItem(it("Encerrar a Faísca", #selector(encerrar), "q"))
+
+        if let n = atualizador.disponivel { m.addItem(faz("Instalar a versão \(n.versao)", icone: "arrow.down.circle.fill") { [weak self] in self?.atualizador.instalarAgora() }) }
+        m.addItem(faz("Procurar atualização", icone: "arrow.triangle.2.circlepath") { [weak self] in guard let s = self else { return }; if s.chita?.escondida == true { s.abrirAjustes(.aparencia) }; Task { await s.atualizador.conferir(manual: true) } })
+        m.addItem(.separator())
+
+        m.addItem(chita?.espiando == true || chita?.escondida == true ? faz("Mostrar a Faísca", icone: "eye") { [weak self] in self?.chita?.restaurar() } : faz("Minimizar a Faísca", icone: "minus.circle") { [weak self] in self?.chita?.minimizar() })
+        func calar(_ d: Date) -> () -> Void { { c.silenciar(ate: d) } }
+        m.addItem(c.emSilencio ? faz("Encerrar o silêncio", icone: "bell") { c.silenciar(ate: nil) }
+            : grupo("Silêncio", icone: "moon", [faz("Por 1 hora", calar(Date().addingTimeInterval(3600))), faz("Por 3 horas", calar(Date().addingTimeInterval(10800))), faz("Até as \(a.horaManha)h da manhã", calar(c.manha))]))
+
+        var aut: [NSMenuItem] = []
+        for x in c.autonomias.filter({ $0.vale() }) { aut.append(faz("Desligar: \(Catalogo.porID(x.iaID, extras: a.extras)?.nome ?? x.iaID), \(x.titulo.aparado(34))", marcado: true) { c.tirarAutonomia(x) }) }
+        if !aut.isEmpty { aut.append(faz("Desligar todas") { c.tirarTodas() }); aut.append(.separator()) }
+        for ia in [Catalogo.gpt, Catalogo.manus] where a.ligada(ia) {
+            func dar(_ ate: Date?) -> () -> Void { { c.darAutonomia(ia: ia, conversaID: nil, titulo: "Todas as conversas", ate: ate) } }
+            aut.append(grupo("Todo o \(ia.nome)", [faz("Por 1 hora", dar(Date().addingTimeInterval(3600))), faz("Até as \(a.horaManha)h da manhã", dar(c.manha)), faz("Até eu desligar", dar(nil))]))
+        }
+        m.addItem(grupo("Autonomia", icone: "key", aut))
+        m.addItem(.separator())
+
+        m.addItem(grupo("Tamanho", icone: "arrow.up.left.and.arrow.down.right", [("Pequena", 120.0), ("Média", 200.0), ("Grande", 320.0), ("Muito grande", 480.0)].map { n, t in faz(n, marcado: abs(a.tamanho - t) < 12) { c.ajustes.tamanho = t } }))
+        m.addItem(grupo("Animação", icone: "figure.run", Ajustes.Animacao.allCases.map { x in faz(x.nome, marcado: a.animacao == x) { c.ajustes.animacao = x } }))
+        m.addItem(faz("Som", icone: "speaker.wave.2", marcado: a.som) { c.ajustes.som.toggle() })
+        m.addItem(faz("Sempre na frente", icone: "square.stack.3d.up", marcado: a.sempreFrente) { c.ajustes.sempreFrente.toggle() })
+        m.addItem(.separator())
+
+        m.addItem(faz("Diário", icone: "list.bullet.rectangle") { [weak self] in self?.abrirAjustes(.diario) })
+        m.addItem(faz("Conexões com as IAs", icone: "point.3.connected.trianglepath.dotted") { [weak self] in self?.abrirAjustes(.ias) })
+        m.addItem(it("Ajustes…", #selector(abrirAjustes as () -> Void), ",", icone: "gearshape"))
+        m.addItem(.separator())
+        m.addItem(it("Versão \(atualizador.versao)", nil)); m.addItem(it("Encerrar a Faísca", #selector(encerrar), "q", icone: "power"))
         return m
     }
     private func menuPrincipal() {          // necessário para copiar e colar nos campos dos ajustes
         let b = NSMenu(), a = NSMenuItem(), am = NSMenu(), e = NSMenuItem(), em = NSMenu(title: "Editar")
-        am.addItem(it("Ajustes…", #selector(abrirAjustes), ",")); am.addItem(NSMenuItem(title: "Fechar", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")); am.addItem(it("Encerrar a Faísca", #selector(encerrar), "q")); a.submenu = am
+        am.addItem(it("Ajustes…", #selector(abrirAjustes as () -> Void), ",")); am.addItem(NSMenuItem(title: "Fechar", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")); am.addItem(it("Encerrar a Faísca", #selector(encerrar), "q")); a.submenu = am
         for (t, s, k) in [("Recortar", #selector(NSText.cut(_:)), "x"), ("Copiar", #selector(NSText.copy(_:)), "c"), ("Colar", #selector(NSText.paste(_:)), "v"), ("Selecionar tudo", #selector(NSText.selectAll(_:)), "a")] { em.addItem(NSMenuItem(title: t, action: s, keyEquivalent: k)) }
         e.submenu = em; b.addItem(a); b.addItem(e); NSApp.mainMenu = b
     }
-    @objc private func abrirPedido(_ s: NSMenuItem) { if let id = s.representedObject as? String, let p = central.pedidos.first(where: { $0.id == id }) { central.abrir(p) } }
-    @objc private func mostrar() { chita?.restaurar() }
-    @objc private func minimizar() { chita?.minimizar() }
-    @objc private func silencio(_ s: NSMenuItem) { switch s.representedObject as? Int { case 1: central.silenciar(ate: Date().addingTimeInterval(3600)); case 2: central.silenciar(ate: central.manha); default: central.silenciar(ate: nil) } }
-    @objc private func semAutonomia() { central.tirarTodas() }
-    @objc private func procurar() { abrirAjustes(); Task { await atualizador.conferir(manual: true) } }
     @objc private func encerrar() { NSApp.terminate(nil) }
+    func abrirAjustes(_ aba: AjustesView.Aba) { _ = janelaAjustes(aba); NSApp.activate(ignoringOtherApps: true); ajustes?.makeKeyAndOrderFront(nil) }
     @objc func abrirAjustes() { _ = janelaAjustes(nil); NSApp.activate(ignoringOtherApps: true); ajustes?.makeKeyAndOrderFront(nil) }
 
     @discardableResult func janelaAjustes(_ aba: AjustesView.Aba?) -> NSWindow? {
@@ -84,9 +130,9 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
 /// Capturas para conferência durante a compilação: cada cena é montada na tela e fotografada pelo sistema.
 @MainActor
 final class Fotos {
-    private let central: Central, chita: JanelaChita, balao: JanelaBalao, pasta: String, ajustes: (AjustesView.Aba) -> NSWindow?
+    private let central: Central, chita: JanelaChita, balao: JanelaBalao, pasta: String, ajustes: (AjustesView.Aba) -> NSWindow?, atualizador: Atualizador, menu: () -> NSMenu
     private static var viva: Fotos?
-    init(central: Central, chita: JanelaChita, balao: JanelaBalao, pasta: String, ajustes: @escaping (AjustesView.Aba) -> NSWindow?) { self.central = central; self.chita = chita; self.balao = balao; self.pasta = pasta; self.ajustes = ajustes }
+    init(central: Central, atualizador: Atualizador, chita: JanelaChita, balao: JanelaBalao, pasta: String, menu: @escaping () -> NSMenu, ajustes: @escaping (AjustesView.Aba) -> NSWindow?) { self.central = central; self.chita = chita; self.balao = balao; self.pasta = pasta; self.ajustes = ajustes; self.atualizador = atualizador; self.menu = menu }
     private func foto(_ nome: String) { let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture"); p.arguments = ["-x", pasta + "/" + nome + ".png"]; try? p.run(); p.waitUntilExit() }
     func tirar() {
         Self.viva = self
@@ -98,6 +144,10 @@ final class Fotos {
             central.demonstrar("tranquila"); chita.controlesVisiveis(); await esperar(0.6); foto("controles")
             central.demonstrar("tranquila"); chita.minimizar(); await esperar(1.6); foto("espiando"); chita.restaurar(); await esperar(0.8)
             chita.redimensionar(360, ancoraTopo: false); central.demonstrar("manus"); central.pulsar.send(); balao.abrir(); await esperar(1.2); foto("grande"); chita.redimensionar(110, ancoraTopo: false); balao.arrumar(); await esperar(1); foto("pequena")
+            chita.redimensionar(200, ancoraTopo: false); central.demonstrar("tranquila")
+            let n = Atualizador.Nova(versao: "1.0.9", itens: ["Aviso de versão nova, com instalação automática.", "Menu completo no botão direito."])
+            for (nome, f, c) in [("atualizacao-1", Atualizador.Fase.disponivel(n), Optional(24)), ("atualizacao-2", .baixando("1.0.9"), nil), ("atualizacao-3", .concluida(n), nil), ("atualizacao-4", .falhou("O GitHub não respondeu. Confira a internet e tente novamente."), nil)] { atualizador.demonstrar(f, contagem: c); await esperar(0.9); foto(nome) }
+            atualizador.demonstrar(.nenhuma); await cliques(esperar)
             central.demonstrar("ajustes")
             for a in AjustesView.Aba.allCases { let w = ajustes(a); NSApp.activate(ignoringOtherApps: true); w?.makeKeyAndOrderFront(nil); await esperar(1); foto("ajustes-" + String(describing: a)) }
             // Consumo em repouso: memória e processador depois de 12 segundos animando.
@@ -106,5 +156,39 @@ final class Fotos {
             let pid = ProcessInfo.processInfo.processIdentifier, p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/bash"); p.arguments = ["-c", "top -l 3 -s 3 -pid \(pid) -stats pid,command,cpu,mem | tail -1 > '\(pasta)/consumo.txt'"]; try? p.run(); p.waitUntilExit()
             NSApp.terminate(nil)
         }
+    }
+
+    /// Cliques de verdade, enviados pelo sistema com outro aplicativo em uso, como no dia a dia.
+    private func cliques(_ esperar: (Double) async -> Void) async {
+        var r: [String] = []
+        func prova(_ n: String, _ ok: Bool) { r.append((ok ? "ok    " : "FALHA ") + n) }
+        func evento(_ t: CGEventType, _ p: NSPoint, _ b: CGMouseButton = .left) { let h = NSScreen.screens[0].frame.height; CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: CGPoint(x: p.x, y: h - p.y), mouseButton: b)?.post(tap: .cghidEventTap) }
+        func clicar(_ p: NSPoint) async { evento(.mouseMoved, p); await esperar(0.35); evento(.mouseMoved, NSPoint(x: p.x + 1, y: p.y)); await esperar(0.25); evento(.leftMouseDown, p); await esperar(0.08); evento(.leftMouseUp, p); await esperar(0.7) }
+        NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate(); await esperar(0.8)
+        let f = chita.painel.frame, barriga = NSPoint(x: f.midX - f.width * 0.02, y: f.minY + f.height * 0.25)
+        evento(.mouseMoved, NSPoint(x: 200, y: 400)); await esperar(0.4)
+        prova("Longe da chita, o clique passa para a janela de trás", chita.painel.ignoresMouseEvents)
+        central.demonstrar("tranquila"); balao.recolher(); await clicar(barriga)
+        prova("Clique na chita: ela reage e abre o balão", balao.painel.isVisible && central.momento == "carinho"); foto("clique-chita")
+        central.demonstrar("manus"); central.pulsar.send(); await esperar(0.8)
+        let b = balao.painel.frame
+        await clicar(NSPoint(x: b.minX + 68, y: b.minY + 66)); prova("Clique em Autorizar no balão resolve o pedido", central.pedidos.isEmpty); foto("clique-autorizar")
+        central.demonstrar("tranquila"); balao.recolher()
+        let antes = chita.painel.frame.origin
+        evento(.mouseMoved, barriga); await esperar(0.4); evento(.leftMouseDown, barriga); for i in 1...12 { await esperar(0.04); evento(.leftMouseDragged, NSPoint(x: barriga.x - CGFloat(i) * 12, y: barriga.y + CGFloat(i) * 6)) }
+        evento(.leftMouseUp, NSPoint(x: barriga.x - 144, y: barriga.y + 72)); await esperar(0.5)
+        prova("Arrastar a chita muda o lugar dela", hypot(chita.painel.frame.minX - antes.x + 144, chita.painel.frame.minY - antes.y - 72) < 6); chita.painel.setFrameOrigin(antes)
+        // Botão direito: o menu abre num laço próprio; a foto é tirada com ele aberto.
+        var abriu = false
+        let o = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { _ in abriu = true }
+        let t = Timer(timeInterval: 1.6, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.foto("menu") }; let e = CGEvent(keyboardEventSource: nil, virtualKey: 53, keyDown: true); e?.post(tap: .cghidEventTap); CGEvent(keyboardEventSource: nil, virtualKey: 53, keyDown: false)?.post(tap: .cghidEventTap) }
+        RunLoop.main.add(t, forMode: .common)
+        central.demonstrar("varios"); evento(.mouseMoved, barriga); await esperar(0.4); evento(.rightMouseDown, barriga, .right); await esperar(0.05); evento(.rightMouseUp, barriga, .right); await esperar(2.6)
+        prova("Botão direito na chita abre o menu", abriu); NotificationCenter.default.removeObserver(o)
+        let m = menu(), nomes = m.items.map(\.title)
+        prova("Menu: \(nomes.filter { !$0.isEmpty }.count) opções, com atualização, silêncio, autonomia e tamanho", ["Procurar atualização", "Silêncio", "Autonomia", "Tamanho", "Animação", "Diário", "Encerrar a Faísca"].allSatisfy(nomes.contains))
+        let claude = m.items.first { $0.title.hasPrefix("Claude") }?.submenu?.items.map(\.title) ?? []
+        prova("Menu: pedido do Claude só oferece abrir e dispensar", claude == ["Abrir a conversa", "Dispensar"])
+        try? r.joined(separator: "\n").write(toFile: pasta + "/cliques.txt", atomically: true, encoding: .utf8)
     }
 }

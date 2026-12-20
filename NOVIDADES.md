@@ -1,0 +1,4 @@
+- Aviso de versão nova, com as novidades no balão e instalação automática em 30 segundos.
+- Opção de instalar na hora, deixar para mais tarde ou esperar o seu clique.
+- Menu completo no botão direito: pedidos, atualização, silêncio, autonomia, tamanho, animação e som.
+- Um toque basta na chita e no balão, mesmo com outro aplicativo em uso.

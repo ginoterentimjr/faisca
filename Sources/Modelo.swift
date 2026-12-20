@@ -207,6 +207,13 @@ struct Ajustes: Codable, Equatable {
     enum Minimizar: String, Codable, CaseIterable { case espiar, sumir
         var nome: String { self == .espiar ? "Espiar pela borda" : "Só na barra de menus" } }
 
+    enum Atualizacao: String, Codable, CaseIterable { case instalar, avisar, manual
+        var nome: String { self == .instalar ? "Avisar e instalar" : self == .avisar ? "Avisar e esperar" : "Só quando eu pedir" }
+        var explica: String { switch self {
+            case .instalar: return "A Faísca avisa, baixa e instala em 30 segundos, com a opção de deixar para mais tarde."
+            case .avisar: return "A Faísca avisa e só instala depois do seu clique."
+            case .manual: return "Nenhuma busca automática. Use Procurar atualização, no botão direito." } } }
+
     var ligadas: [String: Bool] = ["claude": true, "gpt": true, "manus": true]
     var extras: [String] = []
     var vigiarNavegador = false
@@ -225,7 +232,7 @@ struct Ajustes: Codable, Equatable {
     var repetirMinutos = 5
     var horaManha = 9
     var sempre: Set<Risco.Assunto> = Set(Risco.Assunto.allCases)
-    var atualizarSozinha = true
+    var atualizacao = Atualizacao.instalar
 
     func ligada(_ ia: IA) -> Bool { ligadas[ia.id] ?? true }
 
@@ -239,7 +246,7 @@ struct Ajustes: Codable, Equatable {
         ocultarNaTransmissao = v(.ocultarNaTransmissao, ocultarNaTransmissao); opacidade = v(.opacidade, opacidade); tamanho = v(.tamanho, tamanho)
         animacao = v(.animacao, animacao); economizarNaBateria = v(.economizarNaBateria, economizarNaBateria); olhosSeguem = v(.olhosSeguem, olhosSeguem)
         minimizar = v(.minimizar, minimizar); som = v(.som, som); volume = v(.volume, volume); notificacao = v(.notificacao, notificacao)
-        repetirMinutos = v(.repetirMinutos, repetirMinutos); horaManha = v(.horaManha, horaManha); sempre = v(.sempre, sempre); atualizarSozinha = v(.atualizarSozinha, atualizarSozinha)
+        repetirMinutos = v(.repetirMinutos, repetirMinutos); horaManha = v(.horaManha, horaManha); sempre = v(.sempre, sempre); atualizacao = v(.atualizacao, atualizacao)
     }
 }
 

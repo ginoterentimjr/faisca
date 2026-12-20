@@ -83,11 +83,15 @@ enum Testes {
 
         // Ajustes e versões
         prova("Ajustes: versão antiga não perde dados", (try? JSONDecoder().decode(Ajustes.self, from: Data(#"{"tamanho":321}"#.utf8)))?.tamanho == 321)
+        let pub = #"{"tag_name":"v1.0.12","body":"- Primeira\n- Segunda\n\n**Para instalar:** baixe\n- outra","assets":[{"name":"Faisca.zip","digest":"sha256:AB12","browser_download_url":"https://github.com/ginoterentimjr/faisca/releases/download/v1.0.12/Faisca.zip"}]}"#
+        let lida = Atualizador.ler(Data(pub.utf8))
+        prova("Atualização: lê versão, novidades e código de conferência", lida?.numero == 12 && lida?.nova.versao == "1.0.12" && lida?.nova.itens == ["Primeira", "Segunda"] && lida?.nova.digital == "AB12")
+        prova("Atualização: recusa endereço de outro lugar", Atualizador.ler(Data(pub.replacingOccurrences(of: "github.com/ginoterentimjr", with: "github.com/outro").utf8)) == nil && Atualizador.ler(Data(pub.replacingOccurrences(of: "https://github.com", with: "https://exemplo.com").utf8)) == nil)
         prova("Atualização: lê o número da versão", Atualizador.numero("v1.0.42") == 42)
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
         let noite = cal.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 23))!
         prova("Autonomia da noite termina na manhã seguinte", cal.dateComponents([.day, .hour], from: Autonomias.proximaHora(9, depoisDe: noite, calendario: cal)) == DateComponents(day: 21, hour: 9))
-        prova("Recursos: esqueleto da chita completo", Esqueleto.carregar().map { e in ["tranquila", "trabalhando", "chamando", "comemorando", "carinho", "dormindo", "confusa"].allSatisfy { e.estados[$0] != nil } && e.numero(12).count == 12 } ?? false)
+        prova("Recursos: esqueleto da chita completo", Esqueleto.carregar().map { e in ["tranquila", "trabalhando", "chamando", "comemorando", "carinho", "dormindo", "confusa", "atualizando"].allSatisfy { e.estados[$0] != nil } && e.numero(12).count == 12 } ?? false)
         print("\(total - falhas) de \(total) provas corretas"); return falhas == 0 ? 0 : 1
     }
 }

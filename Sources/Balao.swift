@@ -15,19 +15,20 @@ final class LugarDoBalao: ObservableObject {
 @MainActor
 final class JanelaBalao {
     let painel = PainelLivre(NSRect(x: 0, y: 0, width: 360, height: 100))
-    private let central: Central, lugar = LugarDoBalao(), hospedeira: NSHostingView<BalaoView>
+    private let central: Central, lugar = LugarDoBalao(), hospedeira: HospedeiraDeToque<BalaoView>, atualizador: Atualizador
     private weak var chita: JanelaChita?
     private var assinaturas = Set<AnyCancellable>(), fechar: DispatchWorkItem?, tinhaPedido = false
     static let largura: CGFloat = 372
 
-    init(central: Central, chita: JanelaChita, abrirAjustes: @escaping () -> Void) {
-        self.central = central; self.chita = chita
-        hospedeira = NSHostingView(rootView: BalaoView(central: central, lugar: lugar, abrirAjustes: abrirAjustes))
+    init(central: Central, atualizador: Atualizador, chita: JanelaChita, abrirAjustes: @escaping () -> Void) {
+        self.central = central; self.chita = chita; self.atualizador = atualizador
+        hospedeira = HospedeiraDeToque(rootView: BalaoView(central: central, atualizador: atualizador, lugar: lugar, abrirAjustes: abrirAjustes))
         hospedeira.sizingOptions = [.intrinsicContentSize]
         painel.contentView = hospedeira; painel.hasShadow = true
         chita.mudouLugar = { [weak self] in self?.arrumar() }
         chita.aoClicar = { [weak self] in self?.alternar() }
         central.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in DispatchQueue.main.async { self?.arrumar() } }.store(in: &assinaturas)
+        atualizador.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in DispatchQueue.main.async { self?.arrumar() } }.store(in: &assinaturas)
         lugar.$indice.receive(on: RunLoop.main).sink { [weak self] _ in DispatchQueue.main.async { self?.arrumar() } }.store(in: &assinaturas)
         central.pulsar.sink { [weak self] in self?.lugar.aberto = true; if let n = self?.central.pedidos.count { self?.lugar.indice = max(0, n - 1) } }.store(in: &assinaturas)
         if !central.pedidos.isEmpty { lugar.aberto = true }
@@ -38,6 +39,7 @@ final class JanelaBalao {
         if lugar.aberto && central.pedidos.isEmpty { let w = DispatchWorkItem { [weak self] in guard let s = self, s.central.pedidos.isEmpty else { return }; s.lugar.aberto = false; s.arrumar() }; fechar = w; DispatchQueue.main.asyncAfter(deadline: .now() + 9, execute: w) }
         arrumar()
     }
+    func recolher() { lugar.aberto = false; arrumar() }
     func abrir() { if !lugar.aberto { lugar.aberto = true }; arrumar() }
 
     func arrumar() {
@@ -46,10 +48,10 @@ final class JanelaBalao {
         if central.pedidos.isEmpty { if tinhaPedido { tinhaPedido = false; lugar.aberto = false } } else { tinhaPedido = true }
         let a = central.ajustes
         painel.level = a.sempreFrente ? .statusBar : .normal; painel.sharingType = a.ocultarNaTransmissao && !central.demonstracao ? .none : .readOnly
-        let falta = central.estado == "confusa"
-        let mostrar = (lugar.aberto && !central.emSilencio) || (lugar.aberto && central.pedidos.isEmpty) || central.recado != nil || falta
+        let falta = central.estado == "confusa", atualizacao = atualizador.noBalao && !central.emSilencio
+        let mostrar = (lugar.aberto && !central.emSilencio) || (lugar.aberto && central.pedidos.isEmpty) || central.recado != nil || falta || atualizacao
         if central.pedidos.isEmpty && lugar.indice != 0 { lugar.indice = 0 }
-        guard mostrar, !chita.escondida, !(chita.espiando && central.recado == nil) else { painel.orderOut(nil); return }
+        guard mostrar, !chita.escondida, !(chita.espiando && central.recado == nil && !atualizacao) else { painel.orderOut(nil); return }
         hospedeira.layoutSubtreeIfNeeded()
         let t = hospedeira.fittingSize, c = chita.painel.frame, v = (chita.painel.screen ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
         let topo = c.maxY - c.height * (chita.espiando ? 0.5 : 0.015), meio = c.midX
@@ -63,6 +65,11 @@ final class JanelaBalao {
         if lugar.ponta != ponta { lugar.ponta = ponta }; if abs(lugar.desvio - desvio) > 0.5 { lugar.desvio = desvio }
         painel.setFrame(NSRect(origin: o, size: t), display: true); painel.invalidateShadow(); if !painel.isVisible || !central.pedidos.isEmpty { painel.orderFrontRegardless() }
     }
+}
+
+/// Aceita o clique mesmo quando outro aplicativo está em uso: um toque basta.
+final class HospedeiraDeToque<V: View>: NSHostingView<V> {
+    override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true }
 }
 
 private struct FormaBalao: Shape {
@@ -83,6 +90,7 @@ private struct FormaBalao: Shape {
 
 struct BalaoView: View {
     @ObservedObject var central: Central
+    @ObservedObject var atualizador: Atualizador
     @ObservedObject var lugar: LugarDoBalao
     let abrirAjustes: () -> Void
 
@@ -91,6 +99,7 @@ struct BalaoView: View {
         VStack(alignment: .leading, spacing: 10) {
             if let r = central.recado { faixa(r) }
             if !central.pedidos.isEmpty && lugar.aberto && !central.emSilencio { pedido(central.pedidos[min(lugar.indice, central.pedidos.count - 1)]) }
+            else if atualizador.noBalao { atualizacao }
             else if central.estado == "confusa" { falta }
             else if lugar.aberto { situacao }
         }
@@ -161,6 +170,34 @@ struct BalaoView: View {
             Button { lugar.indice = (min(lugar.indice, central.pedidos.count - 1) + 1) % central.pedidos.count } label: { Image(systemName: "chevron.right") }.buttonStyle(.plain)
             Spacer()
         }.foregroundStyle(GT.corpo).padding(.top, 2)
+    }
+
+    private var atualizacao: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            switch atualizador.fase {
+            case .disponivel(let n):
+                Text("Versão \(n.versao) disponível").font(GT.fonte(14.5, .forte)).foregroundStyle(GT.tinta)
+                novidades(n.itens)
+                if let s = atualizador.contagem { Text(s > 0 ? "A instalação começa em \(s) segundos." : "A instalação começa assim que não houver pedido em aberto.").font(GT.fonte(12.5)).foregroundStyle(GT.corpo).monospacedDigit() }
+                HStack(spacing: 8) { Button("Instalar agora") { atualizador.instalarAgora() }.buttonStyle(BotaoPrincipal()); Button("Mais tarde") { atualizador.adiar() }.buttonStyle(BotaoClaro()) }
+            case .baixando(let v), .instalando(let v):
+                HStack(spacing: 10) { ProgressView().controlSize(.small); Text(atualizador.baixando ? "Baixando a versão \(v)…" : "Instalando a versão \(v). A Faísca volta em instantes.").font(GT.fonte(13.5, .medio)).foregroundStyle(GT.tinta).fixedSize(horizontal: false, vertical: true) }
+            case .falhou(let m):
+                Text("A atualização não foi concluída").font(GT.fonte(14.5, .forte)).foregroundStyle(GT.tinta)
+                Text(m).font(GT.fonte(13)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) { Button("Tentar de novo") { Task { await atualizador.conferir(manual: true) } }.buttonStyle(BotaoPrincipal()); Button("Fechar") { atualizador.fecharAviso() }.buttonStyle(BotaoClaro()) }
+            case .concluida(let n):
+                Text("Faísca atualizada: versão \(n.versao)").font(GT.fonte(14.5, .forte)).foregroundStyle(GT.tinta)
+                novidades(n.itens)
+                Button("Fechar") { atualizador.fecharAviso() }.buttonStyle(BotaoClaro())
+            case .emDia:
+                Text("Você já está na versão mais nova (\(atualizador.versao)).").font(GT.fonte(13.5, .medio)).foregroundStyle(GT.tinta).fixedSize(horizontal: false, vertical: true)
+            case .nenhuma: EmptyView()
+            }
+        }
+    }
+    private func novidades(_ l: [String]) -> some View {
+        ForEach(Array(l.prefix(5).enumerated()), id: \.offset) { _, t in HStack(alignment: .top, spacing: 8) { Circle().fill(GT.laranja).frame(width: 5, height: 5).padding(.top, 7); Text(t).font(GT.fonte(13)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true) } }
     }
 
     private var falta: some View {

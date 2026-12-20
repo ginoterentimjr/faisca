@@ -149,8 +149,9 @@ struct AjustesView: View {
             chave("Economizar na bateria", "Menos quadros por segundo quando o Mac estiver fora da tomada.", $central.ajustes.economizarNaBateria)
             chave("Os olhos acompanham o cursor", "", $central.ajustes.olhosSeguem)
             Sobrancelha(texto: "Atualização")
-            chave("Atualizar sozinha", atualizador.recado ?? "Confere o GitHub a cada seis horas e instala a versão nova.", $central.ajustes.atualizarSozinha)
-            Button("Procurar versão nova agora") { Task { await atualizador.conferir(manual: true) } }.buttonStyle(BotaoClaro()).disabled(atualizador.ocupado)
+            linha("Versão nova") { Picker("", selection: $central.ajustes.atualizacao) { ForEach(Ajustes.Atualizacao.allCases, id: \.self) { Text($0.nome) } }.labelsHidden().pickerStyle(.segmented).frame(width: 430) }
+            Text(central.ajustes.atualizacao.explica + (central.ajustes.atualizacao == .manual ? "" : " A busca no GitHub acontece a cada duas horas.")).font(GT.fonte(12.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 12) { Button("Procurar atualização") { Task { await atualizador.conferir(manual: true) } }.buttonStyle(BotaoClaro()).disabled(atualizador.ocupado); Text(atualizador.resumo).font(GT.fonte(12.5)).foregroundStyle(GT.corpo) }
         }
     }
 
