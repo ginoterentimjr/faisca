@@ -124,7 +124,7 @@ final class Atualizador: ObservableObject {
                 fase = .instalando(n.versao); Suporte.anotar("Arquivo conferido; instalando \(n.versao)")
                 try await Task.sleep(nanoseconds: 1_200_000_000)
                 try trocar(arq, n)
-            } catch let f as Falha { Suporte.anotar("Falha: \(f.m)"); fase = .falhou(f.m); central.viver("brava", por: 6) } catch { Suporte.anotar("Falha: \(error)"); fase = .falhou(error.localizedDescription); central.viver("brava", por: 6) }
+            } catch let f as Falha { Suporte.anotar("Falha: \(f.m)"); fase = .falhou(f.m); central?.viver("brava", por: 6) } catch { Suporte.anotar("Falha: \(error)"); fase = .falhou(error.localizedDescription); central?.viver("brava", por: 6) }
         }
     }
 
