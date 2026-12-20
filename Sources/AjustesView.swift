@@ -160,11 +160,11 @@ struct AjustesView: View {
             chave("Voz da Faísca", "Diz quem chama, em qual conversa e o que precisa de você. Sem internet e sem custo: a voz é do próprio Mac.", $central.ajustes.voz)
             chave("Barulhinhos da Faísca", "Os sons curtos de chamado e de resolvido.", $central.ajustes.som)
             linha("Timbre") { Picker("", selection: $central.ajustes.timbre) { ForEach(Timbre.allCases, id: \.self) { Text($0.nome) } }.labelsHidden().pickerStyle(.segmented).frame(width: 330) }
-            linha("Voz de base") { Picker("", selection: $central.ajustes.vozID) { Text("Automática, a melhor deste Mac").tag(String?.none); ForEach(Voz.vozes, id: \.identifier) { v in Text(Voz.nome(v)).tag(String?.some(v.identifier)) } }.labelsHidden().frame(width: 330) }
+            linha("Voz de base") { Picker("", selection: $central.ajustes.vozID) { Text("Padrão da Faísca").tag(String?.none); ForEach(Voz.vozes, id: \.identifier) { v in Text(Voz.nome(v)).tag(String?.some(v.identifier)) } }.labelsHidden().frame(width: 330) }
             linha("Volume") { Slider(value: $central.ajustes.volumeVoz, in: 0.1...1).frame(width: 240) }
             HStack(spacing: 8) { Button(central.voz.falando ? "Parar" : "Ouvir a voz") { if central.voz.falando { central.voz.calar() } else { central.falar("Gino, aqui é a Faísca. O Dante precisa de você: o cliente pediu a versão final até amanhã. Posso enviar?", pedido: true) } }.buttonStyle(BotaoPrincipal())
-                Button("Baixar vozes melhores") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?SpokenContent")!) }.buttonStyle(BotaoClaro()) }
-            Text("Para uma voz mais natural: Conteúdo Falado, Voz do Sistema, Gerenciar Vozes, Português (Brasil), e escolha uma voz aprimorada ou premium.").font(GT.fonte(12.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
+                Button("Baixar outras vozes") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?SpokenContent")!) }.buttonStyle(BotaoClaro()) }
+            Text("O padrão é a voz Luciana com o timbre chita robô. Para experimentar outra: Conteúdo Falado, Voz do Sistema, Gerenciar Vozes, Português (Brasil), e escolha uma voz aprimorada ou premium.").font(GT.fonte(12.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
             Sobrancelha(texto: "Quando e quanto")
             chave("Ler o pedido inteiro", "Desligado, ela diz só quem chama. Útil com outras pessoas por perto.", $central.ajustes.falaInteira)
             chave("Calada com o microfone em uso", "Em aula, reunião ou gravação, a voz não sai.", $central.ajustes.vozRespeitaMicrofone)

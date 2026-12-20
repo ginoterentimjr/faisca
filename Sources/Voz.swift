@@ -112,11 +112,14 @@ final class Voz: NSObject, ObservableObject {
     private var motor: AVAudioEngine?, tocador: AVAudioPlayerNode?, vez = 0, fila: [(String, Ajustes)] = []
 
     /// As vozes em português do Brasil deste Mac, da melhor para a mais simples.
-    static var vozes: [AVSpeechSynthesisVoice] {
+    nonisolated static var vozes: [AVSpeechSynthesisVoice] {
         func nota(_ v: AVSpeechSynthesisVoice) -> Int { (v.quality == .premium ? 0 : v.quality == .enhanced ? 1 : 2) * 10 + (v.identifier.contains("eloquence") ? 5 : 0) + (v.name.hasPrefix("Luciana") ? 0 : 1) }
         return AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "pt-BR" }.sorted { (nota($0), $0.name) < (nota($1), $1.name) }
     }
-    static func nome(_ v: AVSpeechSynthesisVoice) -> String { v.name + (v.quality == .premium ? " (premium)" : v.quality == .enhanced ? " (aprimorada)" : "") }
+    /// A voz aprovada pelo Gino é fixa: instalar outra voz no Mac não muda o jeito de a Faísca falar.
+    nonisolated static let aprovada = "com.apple.voice.compact.pt-BR.Luciana"
+    nonisolated static var padrao: AVSpeechSynthesisVoice? { let l = vozes; return l.first { $0.identifier == aprovada } ?? l.first { $0.name.hasPrefix("Luciana") } ?? l.first }
+    nonisolated static func nome(_ v: AVSpeechSynthesisVoice) -> String { v.name + (v.quality == .premium ? " (premium)" : v.quality == .enhanced ? " (aprimorada)" : "") }
 
     func falar(_ frase: String, _ a: Ajustes) {
         if falando { if fila.count < 3 { fila.append((frase, a)) }; return }
@@ -137,7 +140,7 @@ final class Voz: NSObject, ObservableObject {
     /// Sintetiza com a voz do macOS e aplica o timbre. Devolve as amostras prontas para tocar ou gravar.
     func render(_ frase: String, voz: String?, timbre: Timbre) async -> ([Float], Double)? {
         let u = AVSpeechUtterance(string: frase)
-        u.voice = voz.flatMap { AVSpeechSynthesisVoice(identifier: $0) } ?? Self.vozes.first ?? AVSpeechSynthesisVoice(language: "pt-BR")
+        u.voice = voz.flatMap { AVSpeechSynthesisVoice(identifier: $0) } ?? Self.padrao ?? AVSpeechSynthesisVoice(language: "pt-BR")
         u.rate = timbre.receita.ritmo; u.pitchMultiplier = 1.06
         let bruto: ([Float], Double)? = await withCheckedContinuation { c in
             let caixa = Coleta(c)

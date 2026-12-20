@@ -101,6 +101,7 @@ enum Testes {
         prova("Voz: não lê comando, caminho nem endereço", fala.contains("Consolida as planilhas") && !fala.contains("python3") && Fala.limpar("Veja https://x.com/a e fale com fulano@exemplo.com ou 5561999999999 🙂", 200) == "Veja um link e fale com um endereço de e-mail ou um número")
         prova("Voz: versão curta diz só quem chama", Fala.frase(pedido(gpt, "Ler o arquivo notas.txt"), inteira: false) == "Gino, o GPT precisa da sua autorização.")
         prova("Voz e barulhinhos são independentes", { var a = Ajustes(); a.som = false; let ida = (try? JSONEncoder().encode(a)).flatMap { try? JSONDecoder().decode(Ajustes.self, from: $0) }; var b = Ajustes(); b.voz = false; let volta = (try? JSONEncoder().encode(b)).flatMap { try? JSONDecoder().decode(Ajustes.self, from: $0) }; return ida?.som == false && ida?.voz == true && volta?.voz == false && volta?.som == true }())
+        prova("Voz: o padrão é a voz aprovada, com o timbre chita robô", Voz.padrao?.identifier == Voz.aprovada && Ajustes().vozID == nil && Ajustes().timbre == .robo)
         prova("Timbre: mantém o som dentro do limite e sem silêncio", Timbre.allCases.allSatisfy { t in let y = t.aplicar((0..<22050).map { sin(Float($0) * 0.06) * 0.5 }, taxa: 22050); let p = y.map(abs).max() ?? 0; return p <= 1 && p > 0.3 && y.allSatisfy(\.isFinite) })
 
         // Aplicativos em órbita
