@@ -29,6 +29,8 @@ jobs:
           echo "IDENTIDADE=$(security find-identity -p codesigning "$KC" | awk '/[0-9A-F]{40}/{print $2; exit}')" >> "$GITHUB_ENV"
       - name: Compilar e testar
         run: ./scripts/compilar.sh
+      - name: Provar o caminho completo dos ganchos
+        run: ./scripts/provar-ganchos.sh
       - name: Fotografar o aplicativo em funcionamento
         timeout-minutes: 5
         continue-on-error: true

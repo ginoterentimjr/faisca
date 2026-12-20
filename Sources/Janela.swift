@@ -26,7 +26,6 @@ private final class BotaoRedondo: NSButton {
         layer?.backgroundColor = CGColor(srgbRed: 0.106, green: 0.082, blue: 0.071, alpha: 0.88); layer?.cornerRadius = 12
         layer?.borderWidth = 1; layer?.borderColor = CGColor(srgbRed: 0.788, green: 0.635, blue: 0.302, alpha: 0.6)
         toolTip = dica; setAccessibilityLabel(dica); target = self; action = #selector(tocar)
-        widthAnchor.constraint(equalToConstant: 24).isActive = true; heightAnchor.constraint(equalToConstant: 24).isActive = true
     }
     required init?(coder: NSCoder) { nil }
     override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true }
@@ -68,7 +67,7 @@ private final class Conteudo: NSView {
 @MainActor
 final class JanelaChita {
     let painel: PainelLivre, palco: PalcoChita
-    private let central: Central, conteudo = Conteudo(), botoes = NSStackView(), alca = Alca(frame: NSRect(x: 0, y: 0, width: 24, height: 24))
+    private let central: Central, conteudo = Conteudo(), botoes = NSView(frame: NSRect(x: 0, y: 0, width: 24, height: 82)), alca = Alca(frame: NSRect(x: 0, y: 0, width: 24, height: 24))
     private var monitores: [Any] = [], assinaturas = Set<AnyCancellable>(), ultimoMovimento = 0.0, sobre = false, arrastando = false
     private(set) var espiando = false, escondida = false
     private var voltarAEspiar = false, voltarAEsconder = false
@@ -83,10 +82,11 @@ final class JanelaChita {
         palco = p; painel = PainelLivre(NSRect(origin: .zero, size: t))
         conteudo.frame = NSRect(origin: .zero, size: t); conteudo.dona = self; conteudo.autoresizesSubviews = true
         palco.autoresizingMask = [.width, .height]; conteudo.addSubview(palco)
-        botoes.orientation = .vertical; botoes.spacing = 5; botoes.alphaValue = 0; botoes.isHidden = true
-        botoes.addArrangedSubview(BotaoRedondo("minus", "Minimizar a Faísca") { [weak self] in self?.minimizar() })
-        botoes.addArrangedSubview(BotaoRedondo("moon.fill", "Silêncio por 1 hora, ou voltar") { [weak central] in guard let c = central else { return }; c.silenciar(ate: c.emSilencio ? nil : Date().addingTimeInterval(3600)) })
-        botoes.addArrangedSubview(BotaoRedondo("gearshape.fill", "Ajustes") { [weak self] in self?.abrirAjustes?() })
+        botoes.alphaValue = 0; botoes.isHidden = true
+        let lista = [BotaoRedondo("minus", "Minimizar a Faísca") { [weak self] in self?.minimizar() },
+            BotaoRedondo("moon.fill", "Silêncio por 1 hora, ou voltar") { [weak central] in guard let c = central else { return }; c.silenciar(ate: c.emSilencio ? nil : Date().addingTimeInterval(3600)) },
+            BotaoRedondo("gearshape.fill", "Ajustes") { [weak self] in self?.abrirAjustes?() }]
+        for (i, b) in lista.enumerated() { b.frame = NSRect(x: 0, y: 58 - CGFloat(i) * 29, width: 24, height: 24); botoes.addSubview(b) }
         conteudo.addSubview(botoes); alca.alphaValue = 0; alca.isHidden = true; conteudo.addSubview(alca)
         alca.arrastou = { [weak self] dx in self?.arrastando = true; self?.redimensionar((self?.painel.frame.width ?? 200) + dx, ancoraTopo: true) }
         alca.soltou = { [weak self] in self?.arrastando = false; self?.soltou() }
@@ -120,7 +120,7 @@ final class JanelaChita {
     }
     private func ritmo() {
         let a = central.ajustes, economia = a.animacao == .economica || (a.economizarNaBateria && (ProcessInfo.processInfo.isLowPowerModeEnabled || Energia.naBateria))
-        palco.limiteQuadros = a.animacao == .parada || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : economia ? 15 : 60
+        palco.limiteQuadros = a.animacao == .parada || (NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && !central.demonstracao) ? 0 : economia ? 15 : 60
     }
     private func descanso() { palco.descansar(!painel.occlusionState.contains(.visible) && !central.demonstracao) }
     private var viuPedido = false

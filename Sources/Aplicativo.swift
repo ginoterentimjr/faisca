@@ -94,7 +94,7 @@ final class Fotos {
         Task { @MainActor in
             func esperar(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
             await esperar(1.5)
-            for c in ["tranquila", "manus", "claude", "varios", "trabalhando", "dormindo", "comemorando", "carinho"] { central.demonstrar(c); if ["manus", "claude", "varios"].contains(c) { central.pulsar.send(); balao.abrir() }; await esperar(1.3); foto(c) }
+            for c in ["tranquila", "manus", "claude", "varios", "trabalhando", "dormindo", "comemorando", "carinho"] { central.demonstrar(c); if ["manus", "claude", "varios"].contains(c) { central.pulsar.send(); balao.abrir() }; await esperar(1.3); foto(c); if ["chamando", "manus", "comemorando", "dormindo"].contains(c) { for q in 2...4 { await esperar(0.35); foto("\(c)-\(q)") } } }
             central.demonstrar("tranquila"); chita.controlesVisiveis(); await esperar(0.6); foto("controles")
             central.demonstrar("tranquila"); chita.minimizar(); await esperar(1.6); foto("espiando"); chita.restaurar(); await esperar(0.8)
             chita.redimensionar(360, ancoraTopo: false); central.demonstrar("manus"); central.pulsar.send(); balao.abrir(); await esperar(1.2); foto("grande"); chita.redimensionar(110, ancoraTopo: false); balao.arrumar(); await esperar(1); foto("pequena")
@@ -102,6 +102,7 @@ final class Fotos {
             for a in AjustesView.Aba.allCases { let w = ajustes(a); NSApp.activate(ignoringOtherApps: true); w?.makeKeyAndOrderFront(nil); await esperar(1); foto("ajustes-" + String(describing: a)) }
             // Consumo em repouso: memória e processador depois de 12 segundos animando.
             ajustes(.ias)?.close(); central.demonstrar("tranquila"); chita.redimensionar(200, ancoraTopo: false); await esperar(12)
+            foto("repouso")
             let pid = ProcessInfo.processInfo.processIdentifier, p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/bash"); p.arguments = ["-c", "top -l 3 -s 3 -pid \(pid) -stats pid,command,cpu,mem | tail -1 > '\(pasta)/consumo.txt'"]; try? p.run(); p.waitUntilExit()
             NSApp.terminate(nil)
         }

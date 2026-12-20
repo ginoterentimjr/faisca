@@ -145,7 +145,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     }
 
     private func receberManus(_ lista: [Pedido], ativas: Int) {
-        trabalhando["manus"] = ativas > 0 ? Date() : nil
+        if ativas == 0 { if trabalhando["manus"] != nil { trabalhando["manus"] = nil } } else if trabalhando["manus"] == nil { trabalhando["manus"] = Date() }
         let vivos = Set(lista.map(\.id))
         for p in pedidos where p.id.hasPrefix("manus:") && !vivos.contains(p.id) { sair(p.id, .resolvido) }
         lista.forEach(chegou)
@@ -155,7 +155,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         var vistos = Set<String>()
         let ativos = Set(visoes.filter(\.trabalhando).map { "tela:" + $0.ia.id })
         for k in trabalhando.keys where k.hasPrefix("tela:") && !ativos.contains(k) { trabalhando[k] = nil }
-        for k in ativos { trabalhando[k] = Date() }
+        for k in ativos where trabalhando[k] == nil { trabalhando[k] = Date() }
         for v in visoes {
             guard let a = v.achado else { continue }
             // Codex e Claude Code já chegam pelo gancho oficial: não duplicar pela janela.

@@ -17,14 +17,14 @@ final class JanelaBalao {
     let painel = PainelLivre(NSRect(x: 0, y: 0, width: 360, height: 100))
     private let central: Central, lugar = LugarDoBalao(), hospedeira: NSHostingView<BalaoView>
     private weak var chita: JanelaChita?
-    private var assinaturas = Set<AnyCancellable>(), fechar: DispatchWorkItem?
+    private var assinaturas = Set<AnyCancellable>(), fechar: DispatchWorkItem?, tinhaPedido = false
     static let largura: CGFloat = 372
 
     init(central: Central, chita: JanelaChita, abrirAjustes: @escaping () -> Void) {
         self.central = central; self.chita = chita
         hospedeira = NSHostingView(rootView: BalaoView(central: central, lugar: lugar, abrirAjustes: abrirAjustes))
         hospedeira.sizingOptions = [.intrinsicContentSize]
-        painel.contentView = hospedeira
+        painel.contentView = hospedeira; painel.hasShadow = true
         chita.mudouLugar = { [weak self] in self?.arrumar() }
         chita.aoClicar = { [weak self] in self?.alternar() }
         central.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in DispatchQueue.main.async { self?.arrumar() } }.store(in: &assinaturas)
@@ -42,6 +42,8 @@ final class JanelaBalao {
 
     func arrumar() {
         guard let chita else { return }
+        // Tudo respondido: o balão se recolhe. Ele volta com um clique na chita ou com o próximo pedido.
+        if central.pedidos.isEmpty { if tinhaPedido { tinhaPedido = false; lugar.aberto = false } } else { tinhaPedido = true }
         let a = central.ajustes
         painel.level = a.sempreFrente ? .statusBar : .normal; painel.sharingType = a.ocultarNaTransmissao && !central.demonstracao ? .none : .readOnly
         let falta = central.estado == "confusa"
@@ -59,7 +61,7 @@ final class JanelaBalao {
         o.x = min(max(o.x, v.minX + 6), v.maxX - t.width - 6); o.y = min(max(o.y, v.minY + 4), v.maxY - t.height - 2)
         let desvio = ponta == .baixo || ponta == .cima ? min(max(meio - o.x, 40), t.width - 40) : min(max(o.y + t.height - (c.maxY - c.height * 0.32), 34), t.height - 34)
         if lugar.ponta != ponta { lugar.ponta = ponta }; if abs(lugar.desvio - desvio) > 0.5 { lugar.desvio = desvio }
-        painel.setFrame(NSRect(origin: o, size: t), display: true); if !painel.isVisible || !central.pedidos.isEmpty { painel.orderFrontRegardless() }
+        painel.setFrame(NSRect(origin: o, size: t), display: true); painel.invalidateShadow(); if !painel.isVisible || !central.pedidos.isEmpty { painel.orderFrontRegardless() }
     }
 }
 
@@ -175,7 +177,7 @@ struct BalaoView: View {
             Text(central.emSilencio ? "Em silêncio" : "Nenhum pedido pendente").font(GT.fonte(14.5, .forte)).foregroundStyle(GT.tinta)
             if let s = central.silencioAte, central.emSilencio { Text("Até as \(Self.hora(s)). " + (central.pedidos.isEmpty ? "Nenhum pedido chegou." : "Pedidos à espera: \(central.pedidos.count).")).font(GT.fonte(13)).foregroundStyle(GT.corpo) }
             ForEach([Catalogo.claude, Catalogo.gpt, Catalogo.manus].filter { central.ajustes.ligada($0) }) { ia in
-                HStack(spacing: 8) { SeloIA(ia: ia); Text(ativas.contains(ia.id) ? "Trabalhando" : "Sem atividade percebida").font(GT.fonte(13)).foregroundStyle(GT.corpo)
+                HStack(spacing: 8) { SeloIA(ia: ia); Text(ativas.contains(ia.id) ? "Trabalhando" : "Sem atividade").font(GT.fonte(13)).foregroundStyle(GT.corpo).fixedSize()
                     if central.autonomias.contains(where: { $0.iaID == ia.id && $0.vale() }) { Spacer(); Text("Autonomia ligada").font(GT.fonte(12, .medio)).foregroundStyle(GT.terra) } }
             }
             HStack(spacing: 8) {

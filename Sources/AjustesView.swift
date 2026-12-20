@@ -26,7 +26,7 @@ struct AjustesView: View {
                 switch aba { case .ias: ias; case .autonomia: autonomia; case .avisos: avisos; case .aparencia: aparencia; case .diario: diario }
             }.padding(24).frame(maxWidth: .infinity, alignment: .leading) }
         }
-        .background(GT.papel).frame(minWidth: 700, minHeight: 560).environment(\.colorScheme, .light).tint(GT.laranja)
+        .background(GT.papel).frame(minWidth: 700, minHeight: 560).environment(\.colorScheme, .light).tint(GT.laranja).ignoresSafeArea(.container, edges: .top)
         .onAppear { central.conferirLigacoes(); iniciar = SMAppService.mainApp.status == .enabled }
     }
 
@@ -45,8 +45,8 @@ struct AjustesView: View {
                     Text("Faísca").font(GT.fonte(25, .forte)).foregroundStyle(GT.laranja)
                     Text("versão \(atualizador.versao)").font(GT.fonte(12)).foregroundStyle(GT.creme)
                 }
-            }.padding(.horizontal, 24).padding(.top, 22)
-        }.frame(height: 100).clipped()
+            }.padding(.horizontal, 24).padding(.top, 26)
+        }.frame(height: 112).clipped()
     }
 
     // MARK: Conexões
@@ -130,7 +130,7 @@ struct AjustesView: View {
             HStack(spacing: 8) {
                 if central.emSilencio { Button("Encerrar o silêncio") { central.silenciar(ate: nil) }.buttonStyle(BotaoPrincipal()) }
                 Button("1 hora") { central.silenciar(ate: Date().addingTimeInterval(3600)) }.buttonStyle(BotaoClaro()); Button("3 horas") { central.silenciar(ate: Date().addingTimeInterval(10800)) }.buttonStyle(BotaoClaro()); Button("Até as \(central.ajustes.horaManha)h da manhã") { central.silenciar(ate: central.manha) }.buttonStyle(BotaoClaro()) }
-            chave("Ocultar ao transmitir a tela", "A chita e o balão ficam fora do Zoom, do Teams e das gravações. Numa projeção por cabo, use o silêncio.", $central.ajustes.ocultarNaTransmissao)
+            chave("Ocultar ao transmitir a tela", "Pede ao macOS que deixe a chita e o balão fora do Zoom, do Teams e das gravações. Nem todo aplicativo respeita: antes de uma aula, prefira o silêncio e a Faísca minimizada.", $central.ajustes.ocultarNaTransmissao)
         }
     }
 
