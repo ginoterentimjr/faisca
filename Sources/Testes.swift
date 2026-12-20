@@ -101,12 +101,12 @@ enum Testes {
         prova("Voz: não lê comando, caminho nem endereço", fala.contains("Consolida as planilhas") && !fala.contains("python3") && Fala.limpar("Veja https://x.com/a e fale com fulano@exemplo.com ou 5561999999999 🙂", 200) == "Veja um link e fale com um endereço de e-mail ou um número")
         prova("Voz: versão curta diz só quem chama", Fala.frase(pedido(gpt, "Ler o arquivo notas.txt"), inteira: false) == "Gino, o GPT precisa da sua autorização.")
         let caro = pedido(gpt, "Pagar o boleto"), simples = pedido(gpt, "Ler o arquivo notas.txt")
-        func fala(_ p: Pedido, _ n: NivelDeFala) -> Bool { !AssuntoDeFala.de(p).isDisjoint(with: n.assuntos) }
+        func diz(_ p: Pedido, _ n: NivelDeFala) -> Bool { !AssuntoDeFala.de(p).isDisjoint(with: n.assuntos) }
         let dPerg = Central.pedido(.exemplo(.pergunta)), dPronto = Central.pedido(.exemplo(.pronto)), dErro = Central.pedido(.exemplo(.erro))
-        prova("Nível de fala: todos os avisos", [caro, simples, dPerg, dPronto, dErro].allSatisfy { fala($0, .tudo) })
-        prova("Nível de fala: só o Dante", fala(dPerg, .dante) && fala(dPronto, .dante) && !fala(caro, .dante) && !fala(simples, .dante))
-        prova("Nível de fala: só os críticos", fala(caro, .criticos) && fala(dErro, .criticos) && !fala(simples, .criticos) && !fala(dPronto, .criticos))
-        prova("Nível de fala: só o que espera por você", fala(simples, .meEspera) && fala(dPerg, .meEspera) && !fala(dPronto, .meEspera) && NivelDeFala.de(NivelDeFala.meEspera.assuntos) == .meEspera && NivelDeFala.de([.lembrete]) == nil)
+        prova("Nível de fala: todos os avisos", [caro, simples, dPerg, dPronto, dErro].allSatisfy { diz($0, .tudo) })
+        prova("Nível de fala: só o Dante", diz(dPerg, .dante) && diz(dPronto, .dante) && !diz(caro, .dante) && !diz(simples, .dante))
+        prova("Nível de fala: só os críticos", diz(caro, .criticos) && diz(dErro, .criticos) && !diz(simples, .criticos) && !diz(dPronto, .criticos))
+        prova("Nível de fala: só o que espera por você", diz(simples, .meEspera) && diz(dPerg, .meEspera) && !diz(dPronto, .meEspera) && NivelDeFala.de(NivelDeFala.meEspera.assuntos) == .meEspera && NivelDeFala.de([.lembrete]) == nil)
         prova("Microfone: reunião e gravação calam a voz; ditado, não", ["us.zoom.xos", "com.microsoft.teams2", "com.google.Chrome.helper", "net.whatsapp.WhatsApp", "com.apple.QuickTimePlayerX"].allSatisfy(Microfone.ehReuniao) && !["com.electron.wispr-flow", "com.superduper.superwhisper", "com.anthropic.claudefordesktop", "com.openai.chat"].contains(where: Microfone.ehReuniao) && Microfone.impede(.nunca) == nil)
         prova("Voz e barulhinhos são independentes", { var a = Ajustes(); a.som = false; let ida = (try? JSONEncoder().encode(a)).flatMap { try? JSONDecoder().decode(Ajustes.self, from: $0) }; var b = Ajustes(); b.voz = false; let volta = (try? JSONEncoder().encode(b)).flatMap { try? JSONDecoder().decode(Ajustes.self, from: $0) }; return ida?.som == false && ida?.voz == true && volta?.voz == false && volta?.som == true }())
         prova("Voz: o padrão é a voz aprovada, com o timbre chita robô", Voz.padrao?.identifier == Voz.aprovada && Ajustes().vozID == nil && Ajustes().timbre == .robo)
