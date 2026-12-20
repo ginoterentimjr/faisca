@@ -1,6 +1,6 @@
-- Mais atenta às IAs: percebe conversas trabalhando, terminadas ou à espera da sua resposta. Passe o mouse na chita para ver quais são e abri-las.
-- Conversa com a Faísca, por texto ou voz: "abre a conversa da proposta e pede um resumo". Escolha a sua IA principal em Ajustes, Conexões.
-- Voz corrigida: fala também com programas de ditado abertos e nos lembretes. Escolha o nível em Ajustes, Voz: todos os avisos, só o que espera por você, só o Dante, só os críticos ou por assunto.
-- Pedidos gerais seguem para a conversa Faísca. No Manus, o envio é direto; no Claude e no GPT, fica escrito para você enviar com Enter.
-- No botão direito: verificar atualizações, abrir ao iniciar o Mac, mostrar no Dock e diagnóstico das IAs.
+- Pedidos das IAs em português claro: "O Claude quer apagar o arquivo proposta.docx, na pasta Documentos". O texto original continua no balão, para você conferir.
+- Silenciar uma conversa: no balão do pedido ou no botão direito. Para voltar a avisar, use o botão direito ou Ajustes, Avisos.
+- Avisos assunto por assunto, já com a sua regra: resposta do Dante e agenda sempre com voz; e-mail e WhatsApp, só os importantes. Com o microfone em reunião, a voz vem depois.
+- Pedidos ao Dante pela Faísca: "Dante, marca uma reunião com a equipe na terça". Cole a chave da Faísca em Ajustes, Conexões.
+- Compromissos da agenda avisados 10 minutos antes e na hora, com o botão para entrar na reunião. Notificações das IAs percebidas duas vezes mais depressa.
 - Autorizar, Recusar e Auto também para o Claude e o Claude Code, isolados em serviço dedicado.

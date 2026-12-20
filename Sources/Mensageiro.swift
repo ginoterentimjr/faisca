@@ -15,8 +15,12 @@ final class Mensageiro {
 
     func entregar(_ texto: String, ia: IA, destino: Destino) async -> Entrega {
         let t = texto.trimmingCharacters(in: .whitespacesAndNewlines)
-        if central.demonstracao { return ia == Catalogo.manus ? .enviada(tarefa: "t", pagina: nil) : .pronta }
+        if central.demonstracao { return ia == Catalogo.manus ? .enviada(tarefa: "t", pagina: nil) : ia == Catalogo.dante ? .enviada(tarefa: "dante:1", pagina: nil) : .pronta }
         if ia == Catalogo.manus { return await peloManus(t, destino) }
+        if ia == Catalogo.dante {
+            guard !t.isEmpty else { return .falhou("Diga o que devo pedir ao Dante.") }
+            switch await central.pedirAoDante(t) { case .aceito(let id): return .enviada(tarefa: "dante:\(id)", pagina: nil); case .falhou(let m): return .falhou(m) }
+        }
         var alvo: ConversaIA?
         switch destino { case .conversa(let c): alvo = c; case .faisca: alvo = central.caderno.daFaisca(ia.id); case .nova: break }
         if let c = alvo {

@@ -129,7 +129,7 @@ final class FonteTelas {
     func ligar() {
         guard relogio == nil else { return }
         let r = DispatchSource.makeTimerSource(queue: fila)
-        r.schedule(deadline: .now() + 1, repeating: 2.5, leeway: .milliseconds(600))
+        r.schedule(deadline: .now() + 1, repeating: 1.25, leeway: .milliseconds(300))
         r.setEventHandler { [weak self] in self?.volta() }
         r.resume(); relogio = r
     }
@@ -137,9 +137,12 @@ final class FonteTelas {
     private var conta = 0
     private func volta() {
         guard Self.permitido else { if let f = querRelatorio { querRelatorio = nil; DispatchQueue.main.async { f("A Acessibilidade não está liberada para a Faísca neste Mac. Sem ela, não é possível ver as janelas das IAs.\n\nLibere em Ajustes do Sistema, Privacidade e Segurança, Acessibilidade.") } }; return }
-        conta += 1; relatorio = []
+        conta += 1
+        // As notificações são lidas a cada volta (1,25 s); as janelas, a cada duas, e três vezes menos com o Mac em economia de energia.
         lerNotificacoes()
-        if ProcessInfo.processInfo.isLowPowerModeEnabled && conta % 3 != 0 { return }
+        guard conta % 2 == 1 || querRelatorio != nil else { return }
+        let vez = (conta + 1) / 2; relatorio = []
+        if ProcessInfo.processInfo.isLowPowerModeEnabled && vez % 3 != 0 && querRelatorio == nil { return }
         var visoes: [Visao] = []
         let vivos = NSWorkspace.shared.runningApplications
         preparados.formIntersection(vivos.map(\.processIdentifier))
@@ -147,21 +150,21 @@ final class FonteTelas {
             let nome = app.localizedName ?? "", pid = app.processIdentifier
             if let ia = Catalogo.porApp(nome, extras: ajustes.extras), ajustes.ligada(ia) {
                 let raiz = preparar(pid, navegador: false)
-                let funda = conta % 6 == 1 || querRelatorio != nil
+                let funda = vez % 6 == 1 || querRelatorio != nil
                 for j in (Self.lista(raiz, kAXWindowsAttribute)).prefix(5) {
                     let nos = colher(j, limite: funda ? 9000 : 3500, tempo: funda ? 0.9 : 0.35)
                     let web = nos.first { $0.papel == "AXWebArea" && !$0.texto.isEmpty }?.texto
                     var t = web ?? (Self.texto(j, kAXTitleAttribute) ?? nome)
                     for s in [" - " + ia.nome, " | " + ia.nome, " – " + ia.nome, " \\ " + ia.nome] where t.hasSuffix(s) { t = String(t.dropLast(s.count)) }
                     visoes.append(visao(nos, titulo: t, ia: ia, app: nome, pid: pid, url: nil, funda: funda))
-                    if funda && conta % 18 == 1 { colherConversas(nos, ia) }
+                    if funda && vez % 18 == 1 { colherConversas(nos, ia) }
                 }
             } else if ajustes.vigiarNavegador, let b = app.bundleIdentifier, Self.navegadores.contains(b) {
                 let raiz = preparar(pid, navegador: true)
                 for j in (Self.lista(raiz, kAXWindowsAttribute)).prefix(8) {
                     guard let (area, url) = areaWeb(j), let host = url.host, let ia = Catalogo.porSite(host), ajustes.ligada(ia) else { continue }
                     let t = (Self.texto(area, kAXTitleAttribute) ?? Self.texto(area, kAXDescriptionAttribute) ?? ia.nome)
-                    let nos = colher(area); visoes.append(visao(nos, titulo: t, ia: ia, app: nome, pid: pid, url: url, funda: true)); if conta % 18 == 1 { colherConversas(nos, ia) }
+                    let nos = colher(area); visoes.append(visao(nos, titulo: t, ia: ia, app: nome, pid: pid, url: url, funda: true)); if vez % 18 == 1 { colherConversas(nos, ia) }
                 }
             }
         }

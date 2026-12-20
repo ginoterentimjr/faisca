@@ -86,6 +86,7 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
             func dar(_ ate: Date?) { c.darAutonomia(ia: p.ia, conversaID: p.conversaID, titulo: p.conversa, ate: ate) }
             l.append(grupo("Auto nesta conversa", icone: "bolt", [faz("Por 1 hora") { dar(Date().addingTimeInterval(3600)) }, faz("Até as \(c.ajustes.horaManha)h da manhã") { dar(c.manha) }, faz("Até eu desligar") { dar(nil) }]))
         }
+        l.append(grupo("Silenciar esta conversa", icone: "bell.slash", [faz("Por 1 hora") { c.silenciarConversa(p, ate: Date().addingTimeInterval(3600)) }, faz("Até as \(c.ajustes.horaManha)h da manhã") { c.silenciarConversa(p, ate: c.manha) }, faz("Até eu voltar a ligar") { c.silenciarConversa(p, ate: nil) }]))
         l.append(faz("Dispensar", icone: "eye.slash") { c.dispensar(p) })
         return l
     }
@@ -105,6 +106,8 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         m.addItem(grupo("Meus aplicativos", icone: "circle.grid.cross", a.satelites.filter(\.ativo).map { s in
             let i = faz(s.rotulo) { s.abrir() }; let im = s.imagem.copy() as? NSImage; im?.size = NSSize(width: 18, height: 18); i.image = im; return i } + [.separator(), faz("Organizar…") { [weak self] in self?.abrirAjustes(.satelites) }]))
+        let caladas = a.silenciadas.filter { $0.vale() }
+        if !caladas.isEmpty { m.addItem(grupo("Conversas silenciadas (\(caladas.count))", icone: "bell.slash", caladas.map { x in faz("Voltar a avisar: \(Catalogo.porID(x.iaID, extras: a.extras)?.nome ?? x.iaID), \(x.titulo.aparado(40))", icone: "bell") { c.voltarAAvisar(x) } })) }
         if !c.recadosQuietos.isEmpty { m.addItem(grupo("Recados do Dante (\(c.recadosQuietos.count))", icone: "tray", c.recadosQuietos.prefix(12).map { r in faz("\(r.tipo.nome): \(r.titulo.aparado(48))", icone: r.tipo.simbolo) { [weak self] in self?.chita?.restaurar(); c.verRecados(r) } } + [.separator(), faz("Ver todos") { [weak self] in self?.chita?.restaurar(); c.verRecados() }])) }
         m.addItem(faz("Situação das IAs", icone: "waveform.path.ecg") { [weak self] in self?.chita?.restaurar(); self?.balao?.abrirSituacao() })
         m.addItem(.separator())
@@ -127,8 +130,9 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.addItem(grupo("Tamanho", icone: "arrow.up.left.and.arrow.down.right", [("Pequena", 120.0), ("Média", 200.0), ("Grande", 320.0), ("Muito grande", 480.0)].map { n, t in faz(n, marcado: abs(a.tamanho - t) < 12) { c.ajustes.tamanho = t } }))
         m.addItem(grupo("Animação", icone: "figure.run", Ajustes.Animacao.allCases.map { x in faz(x.nome, marcado: a.animacao == x) { c.ajustes.animacao = x } }))
         m.addItem(faz("Barulhinhos", icone: "bell.and.waves.left.and.right", marcado: a.som) { c.ajustes.som.toggle() })
-        let nivel = NivelDeFala.de(a.falas)
-        m.addItem(grupo("Voz", icone: a.voz ? "speaker.wave.2" : "speaker.slash", [faz("Voz ligada", marcado: a.voz) { c.ajustes.voz.toggle(); if !c.ajustes.voz { c.voz.calar() } }, .separator()] + NivelDeFala.allCases.map { n in faz(n.nome, marcado: a.voz && nivel == n) { c.ajustes.falas = n.assuntos; c.ajustes.voz = true } } + [.separator(), faz(nivel == nil ? "Personalizado…" : "Mais opções…", marcado: nivel == nil) { [weak self] in self?.abrirAjustes(.voz) }]))
+        m.addItem(faz("Voz da Faísca", icone: a.voz ? "speaker.wave.2" : "speaker.slash", marcado: a.voz) { c.ajustes.voz.toggle(); if !c.ajustes.voz { c.voz.calar() } })
+        let perfil = PerfilDeAvisos.de(a.avisos)
+        m.addItem(grupo("Avisos", icone: "bell.badge", PerfilDeAvisos.allCases.map { p in faz(p.nome, marcado: perfil == p) { c.ajustes.avisos = PerfilDeAvisos.guardar(p) } } + [.separator(), faz(perfil == nil ? "Personalizada…" : "Assunto por assunto…", marcado: perfil == nil) { [weak self] in self?.abrirAjustes(.avisos) }]))
         let comMac = SMAppService.mainApp.status == .enabled
         m.addItem(faz("Abrir ao iniciar o Mac", icone: "power.circle", marcado: comMac) { [weak self] in self?.abrirComOMac(!comMac) })
         m.addItem(faz("Mostrar no Dock", icone: "dock.rectangle", marcado: a.noDock) { c.ajustes.noDock.toggle() })
@@ -190,7 +194,7 @@ final class Fotos {
             func esperar(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
             await esperar(1.5)
             for c in ["tranquila", "manus", "claude", "varios", "trabalhando", "dormindo", "comemorando", "carinho"] { central.demonstrar(c); if ["manus", "claude", "varios"].contains(c) { central.pulsar.send(); balao.abrir() }; await esperar(1.3); foto(c); if ["chamando", "manus", "comemorando", "dormindo"].contains(c) { for q in 2...4 { await esperar(0.35); foto("\(c)-\(q)") } } }
-            for c in ["brava", "espera"] + RecadoDante.Tipo.allCases.map({ "dante-" + $0.rawValue }) { balao.recolher(); central.demonstrar(c); if c != "brava" { central.pulsar.send(); balao.abrir() }; await esperar(1.6); foto(c) }
+            for c in ["brava", "espera", "compromisso", "traducao"] + RecadoDante.Tipo.allCases.map({ "dante-" + $0.rawValue }) { balao.recolher(); central.demonstrar(c); if c != "brava" { central.pulsar.send(); balao.abrir() }; await esperar(1.6); foto(c) }
             balao.recolher(); central.demonstrar("tranquila"); chita.controlesVisiveis(); await esperar(0.6); foto("controles")
             central.demonstrar("tranquila"); chita.minimizar(); await esperar(1.6); foto("espiando"); chita.restaurar(); await esperar(0.8)
             chita.redimensionar(360, ancoraTopo: false); central.demonstrar("manus"); central.pulsar.send(); balao.abrir(); await esperar(1.2); foto("grande"); chita.redimensionar(110, ancoraTopo: false); balao.arrumar(); await esperar(1); foto("pequena")

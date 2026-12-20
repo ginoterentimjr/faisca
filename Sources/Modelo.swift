@@ -37,7 +37,7 @@ enum Catalogo {
         let h = host.lowercased()
         return todas.first { $0.sites.contains { h == $0 || h.hasSuffix("." + $0) } }
     }
-    static func porID(_ id: String, extras: [String] = []) -> IA? { (todas + extras.map(extra)).first { $0.id == id } }
+    static func porID(_ id: String, extras: [String] = []) -> IA? { id == dante.id ? dante : (todas + extras.map(extra)).first { $0.id == id } }
 }
 
 /// Por onde a resposta chega à IA.
@@ -186,7 +186,7 @@ struct Risco: Equatable {
 
 struct Registro: Codable, Identifiable {
     enum Desfecho: String, Codable {
-        case autonomia, autorizado, recusado, resolvido, dispensado, terminou, respondido, visto
+        case autonomia, autorizado, recusado, resolvido, dispensado, terminou, respondido, visto, silenciado
         var nome: String {
             switch self {
             case .autonomia: return "Autorizado no Auto"
@@ -197,6 +197,7 @@ struct Registro: Codable, Identifiable {
             case .terminou: return "Trabalho concluído"
             case .respondido: return "Respondido ao Dante"
             case .visto: return "Visto por você"
+            case .silenciado: return "Conversa silenciada"
             }
         }
     }
@@ -221,17 +222,9 @@ struct Ajustes: Codable, Equatable {
             case .avisar: return "A Faísca avisa e só instala depois do seu clique."
             case .manual: return "Nenhuma busca automática. Use Verificar atualizações, no botão direito." } } }
 
-    enum AvisosDante: String, Codable, CaseIterable { case precisa, respostas, tudo
-        var nome: String { self == .precisa ? "Só o que espera por mim" : self == .respostas ? "Também as respostas prontas" : "Tudo" }
-        var explica: String { switch self {
-            case .precisa: return "Perguntas, aprovações, lembretes e problemas chamam você. O restante fica guardado no botão direito, em Recados do Dante."
-            case .respostas: return "Além do que espera por você, a Faísca chama quando o Dante termina um pedido seu. Os informes ficam guardados em Recados do Dante."
-            case .tudo: return "Todo aviso do Dante chama você, inclusive os informes." } } }
-
     var ligadas: [String: Bool] = ["claude": true, "gpt": true, "manus": true]
     var extras: [String] = []
     var vigiarNavegador = false
-    var avisarConclusao = true
     var sempreFrente = true
     var ocultarNaTransmissao = true
     var opacidade = 1.0
@@ -255,13 +248,18 @@ struct Ajustes: Codable, Equatable {
     var volumeVoz = 0.8
     var falaInteira = true
     var vozMicrofone = RegraDoMicrofone.reuniao
-    var falas = Set(AssuntoDeFala.allCases)
+    /// O que chama você e o que fala, assunto por assunto (Ajustes, Avisos).
+    var avisos = PerfilDeAvisos.guardar(.recomendado)
+    var agendaAntes = 10                // minutos antes de cada compromisso; 0 desliga
+    var agendaNaHora = true
+    var silenciadas: [Silenciada] = []
     var escuta = true
-    var danteAvisa = AvisosDante.respostas
     var principal = "claude"           // para onde vão os pedidos feitos à Faísca
     var noDock = false
 
     func ligada(_ ia: IA) -> Bool { ligadas[ia.id] ?? true }
+    func regra(_ t: TipoDeAviso) -> RegraDeAviso { avisos[t.rawValue] ?? PerfilDeAvisos.recomendado.regras[t]! }
+    func silenciada(_ p: Pedido, agora: Date = Date()) -> Silenciada? { silenciadas.first { $0.cobre(p, agora: agora) } }
 
     init() {}
     // Campos novos em versões futuras não apagam os ajustes já feitos.
@@ -269,14 +267,14 @@ struct Ajustes: Codable, Equatable {
         let c = try d.container(keyedBy: CodingKeys.self)
         func v<T: Decodable>(_ k: CodingKeys, _ p: T) -> T { ((try? c.decodeIfPresent(T.self, forKey: k)) ?? nil) ?? p }
         ligadas = v(.ligadas, ligadas); extras = v(.extras, extras); vigiarNavegador = v(.vigiarNavegador, vigiarNavegador)
-        avisarConclusao = v(.avisarConclusao, avisarConclusao); sempreFrente = v(.sempreFrente, sempreFrente)
+        sempreFrente = v(.sempreFrente, sempreFrente)
         ocultarNaTransmissao = v(.ocultarNaTransmissao, ocultarNaTransmissao); opacidade = v(.opacidade, opacidade); tamanho = v(.tamanho, tamanho)
         animacao = v(.animacao, animacao); economizarNaBateria = v(.economizarNaBateria, economizarNaBateria); olhosSeguem = v(.olhosSeguem, olhosSeguem)
         minimizar = v(.minimizar, minimizar); som = v(.som, som); volume = v(.volume, volume); notificacao = v(.notificacao, notificacao)
         repetirMinutos = v(.repetirMinutos, repetirMinutos); horaManha = v(.horaManha, horaManha); sempre = v(.sempre, sempre); atualizacao = v(.atualizacao, atualizacao)
-        voz = v(.voz, voz); timbre = v(.timbre, timbre); volumeVoz = v(.volumeVoz, volumeVoz); falaInteira = v(.falaInteira, falaInteira); vozMicrofone = v(.vozMicrofone, vozMicrofone); falas = v(.falas, falas)
+        voz = v(.voz, voz); timbre = v(.timbre, timbre); volumeVoz = v(.volumeVoz, volumeVoz); falaInteira = v(.falaInteira, falaInteira); vozMicrofone = v(.vozMicrofone, vozMicrofone)
         principal = v(.principal, principal); noDock = v(.noDock, noDock)
-        escuta = v(.escuta, escuta); danteAvisa = v(.danteAvisa, danteAvisa); vozID = (try? c.decodeIfPresent(String.self, forKey: .vozID)) ?? nil
+        escuta = v(.escuta, escuta); avisos = v(.avisos, avisos); agendaAntes = v(.agendaAntes, agendaAntes); agendaNaHora = v(.agendaNaHora, agendaNaHora); silenciadas = v(.silenciadas, silenciadas); vozID = (try? c.decodeIfPresent(String.self, forKey: .vozID)) ?? nil
         if c.contains(.satelites) { satelites = Satelite.juntar(v(.satelites, satelites), conhecidos: v(.satelitesConhecidos, [])) }
     }
 }

@@ -178,7 +178,7 @@ enum GanchoLeitor {
         func com(_ t: String) -> String { desc.isEmpty ? t : t + " (" + desc + ")" }
         if let c = e["command"] as? String { return com("Executar no terminal: " + c.aparado(240)) }
         if let c = e["command"] as? [String] { return com("Executar no terminal: " + c.joined(separator: " ").aparado(240)) }
-        if let a = e["file_path"] as? String { return com((f == "Read" ? "Ler o arquivo " : "Alterar o arquivo ") + (a as NSString).abbreviatingWithTildeInPath) }
+        if let a = e["file_path"] as? String { return com((f == "Read" ? "Ler o arquivo " : f == "Write" ? "Criar ou substituir o arquivo " : "Alterar o arquivo ") + (a as NSString).abbreviatingWithTildeInPath) }
         if let u = e["url"] as? String { return com("Acessar " + u.aparado(180)) }
         let nome = f.hasPrefix("mcp__") ? f.dropFirst(5).replacingOccurrences(of: "__", with: ": ").replacingOccurrences(of: "_", with: " ") : f
         let extra = e.filter { $0.key != "description" }.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: "; ").aparado(200)

@@ -48,6 +48,8 @@ final class Prosa: ObservableObject {
         for i in linhas.indices { linhas[i].opcoes = [] }
         linhas.append(Linha(minha: true, texto: t))
         let o = Ordem.ler(t), ia = o.ia ?? principal
+        // O Dante não tem conversas: tudo o que é dito a ele vira um pedido.
+        if ia == Catalogo.dante { entregar(o.mensagem.isEmpty ? t : o.mensagem, ia, .faisca); return }
         switch o.alvo {
         case .faisca: entregar(o.mensagem, ia, .faisca)
         case .nova:
@@ -74,6 +76,9 @@ final class Prosa: ObservableObject {
         Task {
             let r = await mensageiro.entregar(t, ia: ia, destino: destino); ocupada = false
             switch r {
+            case .enviada(let tarefa, _) where tarefa.hasPrefix("dante:"):
+                dizer("Pedido entregue ao Dante. A resposta chega aqui e no balão, com a voz da Faísca.", ia: ia)
+                if !central.demonstracao, let id = Int(tarefa.dropFirst(6)) { acompanharDante(id) }
             case .enviada(let tarefa, let pagina):
                 dizer("Enviado ao \(ia.nome), \(onde). A resposta chega aqui.", ia: ia, pagina.map { p in [Opcao("Abrir") { NSWorkspace.shared.open(p) }] } ?? [])
                 if !central.demonstracao { acompanhar(tarefa, pagina) }
@@ -96,6 +101,25 @@ final class Prosa: ObservableObject {
                 guard let r = await s.central.manus.resposta(tarefa, depoisDe: inicio) else { continue }
                 s.dizer(r.aparadoEmLinhas(900), ia: Catalogo.manus, pagina.map { p in [Opcao("Abrir no Manus") { NSWorkspace.shared.open(p) }] } ?? [])
                 s.central.tocar("resolvido"); s.falar("O Manus respondeu. " + Fala.limpar(r, 160)); return
+            }
+        }
+    }
+
+    /// Acompanha o pedido no serviço do Dante por até meia hora. A voz fica com o aviso que chega ao balão.
+    private func acompanharDante(_ id: Int) {
+        Task { [weak self] in
+            var perguntou = ""
+            for i in 0..<230 {
+                try? await Task.sleep(nanoseconds: UInt64(i < 10 ? 4_000_000_000 : 8_000_000_000))
+                guard let s = self else { return }
+                guard let a = await s.central.andamentoDante(id) else { continue }
+                switch a.status {
+                case "concluida": s.dizer(a.relato.isEmpty ? "O Dante concluiu o pedido." : a.relato.aparadoEmLinhas(900), ia: Catalogo.dante); return
+                case "erro": s.dizer("O Dante não concluiu o pedido" + (a.erro.isEmpty ? "." : ": \(a.erro)."), ia: Catalogo.dante); return
+                case "na_sessao": s.dizer("O Dante mandou o pedido para a sessão completa do Claude. Quando ficar pronto, o aviso chega ao balão e ao seu e-mail.", ia: Catalogo.dante); return
+                case "aguardando_gino" where a.pergunta != perguntou: perguntou = a.pergunta; s.dizer("O Dante perguntou: \(a.pergunta) Responda pelo balão da Faísca.", ia: Catalogo.dante)
+                default: break
+                }
             }
         }
     }
@@ -154,7 +178,7 @@ struct ProsaView: View {
             HStack(spacing: 8) {
                 Text("Faísca").font(GT.fonte(15, .forte)).foregroundStyle(.primary)
                 Spacer()
-                Menu { ForEach([Catalogo.claude, Catalogo.gpt, Catalogo.manus]) { ia in Button { prosa.escolherPrincipal(ia) } label: { if ia == prosa.principal { Label(ia.nome, systemImage: "checkmark") } else { Text(ia.nome) } } } } label: {
+                Menu { ForEach([Catalogo.claude, Catalogo.gpt, Catalogo.manus] + (central.danteComChave ? [Catalogo.dante] : [])) { ia in Button { prosa.escolherPrincipal(ia) } label: { if ia == prosa.principal { Label(ia.nome, systemImage: "checkmark") } else { Text(ia.nome) } } } } label: {
                     HStack(spacing: 5) { Circle().fill(Color(hex: prosa.principal.cor)).frame(width: 8, height: 8); Text(prosa.principal.nome).font(GT.fonte(12.5, .medio)); Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .bold)) }
                         .foregroundStyle(.primary).padding(.horizontal, 11).padding(.vertical, 5).background(Capsule().fill(Color.primary.opacity(0.07))).contentShape(Capsule())
                 }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("A sua IA principal")
@@ -177,7 +201,7 @@ struct ProsaView: View {
     private var boasVindas: some View {
         VStack(alignment: .leading, spacing: 9) {
             Text("O que você precisa?").font(GT.fonte(15, .medio)).foregroundStyle(.primary)
-            Text("Escreva ou fale. Sem dizer a conversa, o pedido segue para a conversa Faísca, no \(prosa.principal.nome).").font(GT.fonte(13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(prosa.principal == Catalogo.dante ? "Escreva ou fale. O pedido segue para o Dante, e a resposta chega aqui e no balão." : "Escreva ou fale. Sem dizer a conversa, o pedido segue para a conversa Faísca, no \(prosa.principal.nome). Para o Dante, comece por \u{201C}Dante,\u{201D}.").font(GT.fonte(13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ForEach(["Agenda uma reunião com a equipe na terça, às 10h", "Abre a conversa da proposta e pede um resumo", "Cria uma nova conversa no GPT sobre o curso"], id: \.self) { e in
                 Button { prosa.rascunho = e; foco = true } label: { Text(e).font(GT.fonte(12.5)).foregroundStyle(.primary).multilineTextAlignment(.leading).padding(.horizontal, 12).padding(.vertical, 8).background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Color.primary.opacity(0.06))).contentShape(Rectangle()) }.buttonStyle(.plain) }
         }.padding(.top, 4)

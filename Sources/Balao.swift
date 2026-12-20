@@ -132,7 +132,16 @@ struct BalaoView: View {
                 Spacer(minLength: 4)
                 TimelineView(.periodic(from: .now, by: 30)) { _ in Text(Self.ha(p.desde)).font(GT.fonte(12)).foregroundStyle(GT.suave).fixedSize() }
             }
-            Text(p.texto).font(GT.fonte(14.5, .medio)).foregroundStyle(GT.tinta).lineLimit(7).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            // Em português claro, com o texto da IA logo abaixo para conferir.
+            if !p.ehEspera, let h = Traducao.frase(p.texto, ia: p.ia) {
+                Text(h).font(GT.fonte(14.5, .medio)).foregroundStyle(GT.tinta).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("TEXTO DA IA").font(GT.fonte(10.5, .forte)).tracking(1).foregroundStyle(GT.suave)
+                    Text(p.texto).font(GT.fonte(12.5)).foregroundStyle(GT.corpo).lineLimit(5).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                }.padding(.leading, 9).overlay(alignment: .leading) { Rectangle().fill(GT.fio).frame(width: 2) }
+            } else {
+                Text(p.texto).font(GT.fonte(14.5, .medio)).foregroundStyle(GT.tinta).lineLimit(7).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            }
             if !p.ehEspera { HStack(alignment: .top, spacing: 7) {
                 Image(systemName: p.risco.assuntos.isEmpty ? "info.circle" : "exclamationmark.triangle.fill").font(.system(size: 12)).foregroundStyle(p.risco.assuntos.isEmpty ? GT.suave : GT.terra).padding(.top, 2)
                 Text(p.risco.frase).font(GT.fonte(12.5, p.risco.assuntos.isEmpty ? .regular : .medio)).foregroundStyle(p.risco.assuntos.isEmpty ? GT.corpo : GT.terra).fixedSize(horizontal: false, vertical: true)
@@ -163,9 +172,23 @@ struct BalaoView: View {
                     .padding(.horizontal, 14).padding(.vertical, 6).background(Capsule().fill(GT.pessego)).overlay(Capsule().strokeBorder(GT.laranja.opacity(0.45))).contentShape(Capsule()) }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Autorizar os próximos pedidos sem perguntar")
             }
-            Button { central.abrir(p) } label: { HStack(spacing: 4) { Text("Abrir a conversa").font(GT.fonte(12.5, .medio)); Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .bold)) }.foregroundStyle(GT.corpo).contentShape(Rectangle()) }.buttonStyle(.plain)
-                .frame(maxWidth: .infinity, alignment: .leading).overlay(alignment: .trailing) { conversaPorVoz(p) }
+            HStack(spacing: 16) {
+                Button { central.abrir(p) } label: { HStack(spacing: 4) { Text("Abrir a conversa").font(GT.fonte(12.5, .medio)); Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .bold)) }.foregroundStyle(GT.corpo).contentShape(Rectangle()) }.buttonStyle(.plain)
+                silenciar(p)
+                Spacer(minLength: 0)
+            }.overlay(alignment: .trailing) { conversaPorVoz(p) }
         }
+    }
+    /// Esta conversa deixa de chamar você, por um tempo ou até você voltar a ligar.
+    private func silenciar(_ p: Pedido) -> some View {
+        Menu {
+            Section("Silenciar esta conversa") {
+                Button("Por 1 hora") { central.silenciarConversa(p, ate: Date().addingTimeInterval(3600)) }
+                Button("Até as \(central.ajustes.horaManha)h da manhã") { central.silenciarConversa(p, ate: central.manha) }
+                Button("Até eu voltar a ligar") { central.silenciarConversa(p, ate: nil) }
+            }
+        } label: { HStack(spacing: 4) { Image(systemName: "bell.slash").font(.system(size: 10.5)); Text("Silenciar").font(GT.fonte(12.5, .medio)) }.foregroundStyle(GT.corpo).contentShape(Rectangle()) }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Silenciar esta conversa: a Faísca deixa de avisar os pedidos dela")
     }
     private func dar(_ p: Pedido, _ conversa: String?, _ ate: Date?) { central.darAutonomia(ia: p.ia, conversaID: conversa, titulo: conversa == nil ? "Todas as conversas" : p.conversa, ate: ate) }
 
@@ -175,6 +198,7 @@ struct BalaoView: View {
             HStack(spacing: 8) {
                 Button("Abrir a conversa") { central.abrir(p) }.buttonStyle(BotaoPrincipal())
                 Button("Dispensar") { central.dispensar(p) }.buttonStyle(BotaoClaro())
+                silenciar(p)
                 Spacer(minLength: 0); conversaPorVoz(p)
             }
             if p.ia.soObserva { Text("Para o Auto nesta conversa, use o seletor de permissão do próprio Claude, na caixa de mensagem.").font(GT.fonte(12)).foregroundStyle(GT.suave).fixedSize(horizontal: false, vertical: true) }
@@ -190,7 +214,7 @@ struct BalaoView: View {
                 Image(systemName: r.tipo.simbolo).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).frame(width: 36, height: 36).background(Circle().fill(cor))
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
-                        Text("DANTE · " + r.tipo.nome.uppercased()).font(GT.fonte(11, .forte)).tracking(1.1).foregroundStyle(cor).fixedSize()
+                        Text(r.compromisso ? "AGENDA" : "DANTE · " + r.tipo.nome.uppercased()).font(GT.fonte(11, .forte)).tracking(1.1).foregroundStyle(cor).fixedSize()
                         Spacer(minLength: 4)
                         TimelineView(.periodic(from: .now, by: 30)) { _ in Text(Self.ha(p.desde)).font(GT.fonte(12)).foregroundStyle(GT.suave).fixedSize() }
                     }
@@ -198,7 +222,7 @@ struct BalaoView: View {
                 }
             }
             if !p.texto.isEmpty { Text(p.texto).font(GT.fonte(13.5)).foregroundStyle(GT.tinta).lineLimit(11).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
-            if r.natureza == .chama && !r.acoes.isEmpty { HStack(spacing: 6) { Image(systemName: "hand.raised.fill").font(.system(size: 11)); Text("Importante: espera a sua resposta").font(GT.fonte(12.5, .medio)) }.foregroundStyle(cor) }
+            if r.aviso == .dantePergunta && !r.acoes.isEmpty { HStack(spacing: 6) { Image(systemName: "hand.raised.fill").font(.system(size: 11)); Text("Importante: espera a sua resposta").font(GT.fonte(12.5, .medio)) }.foregroundStyle(cor) }
             if !r.botoes.isEmpty {
                 ViewThatFits(in: .horizontal) { HStack(spacing: 8) { opcoes(p, r) }; VStack(alignment: .leading, spacing: 7) { opcoes(p, r) } }.disabled(envio)
             }
@@ -206,7 +230,7 @@ struct BalaoView: View {
             HStack(spacing: 10) {
                 if r.acoes.isEmpty { Button("Entendi") { central.visto(p) }.buttonStyle(BotaoPrincipal()) }
                 if r.ver != nil && r.respostaLivre == nil {
-                    if r.botoes.isEmpty && !r.acoes.isEmpty { Button("Abrir a página") { central.abrir(p) }.buttonStyle(BotaoPrincipal()) } else { discreto("Abrir a página") { central.abrir(p) } }
+                    if r.botoes.isEmpty && !r.acoes.isEmpty { Button(r.compromisso ? r.acoes[0].rotulo : "Abrir a página") { central.abrir(p) }.buttonStyle(BotaoPrincipal()) } else { discreto("Abrir a página") { central.abrir(p) } }
                 }
                 if !r.botoes.isEmpty { discreto("Depois") { central.recolher.send() } }
                 if !r.acoes.isEmpty { discreto("Dispensar") { central.visto(p) } }

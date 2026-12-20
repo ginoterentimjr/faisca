@@ -98,15 +98,60 @@ enum Testes {
         prova("Voz: pedido comum pode ser autorizado ou recusado", Comando.efeito("autorizar", em: pedido(gpt, "Ler o arquivo notas.txt")) == .responder(true) && Comando.efeito("recusar", em: pedido(gpt, "Pagar o boleto")) == .responder(false))
         prova("Voz: pedido do Claude é aberto, nunca respondido pela voz", Comando.efeito("autorizar", em: pedido(Catalogo.claude, "Ler o arquivo")) == .abrirDoClaude && Comando.efeito("recusar", em: pedido(Catalogo.claude, "Ler o arquivo")) == .abrirDoClaude)
         let fala = Fala.frase(pedido(gpt, "Executar no terminal: python3 /Users/x/consolidar.py --ano 2026 (Consolida as planilhas)"), inteira: true)
-        prova("Voz: não lê comando, caminho nem endereço", fala.contains("Consolida as planilhas") && !fala.contains("python3") && Fala.limpar("Veja https://x.com/a e fale com fulano@exemplo.com ou 5561999999999 🙂", 200) == "Veja um link e fale com um endereço de e-mail ou um número")
+        prova("Voz: não lê comando, caminho nem endereço", fala == "Gino, o GPT quer executar o programa consolidar.py. Precisa da sua autorização." && !fala.contains("python3") && Fala.limpar("Veja https://x.com/a e fale com fulano@exemplo.com ou 5561999999999 🙂", 200) == "Veja um link e fale com um endereço de e-mail ou um número")
         prova("Voz: versão curta diz só quem chama", Fala.frase(pedido(gpt, "Ler o arquivo notas.txt"), inteira: false) == "Gino, o GPT precisa da sua autorização.")
-        let caro = pedido(gpt, "Pagar o boleto"), simples = pedido(gpt, "Ler o arquivo notas.txt")
-        func diz(_ p: Pedido, _ n: NivelDeFala) -> Bool { !AssuntoDeFala.de(p).isDisjoint(with: n.assuntos) }
-        let dPerg = Central.pedido(.exemplo(.pergunta)), dPronto = Central.pedido(.exemplo(.pronto)), dErro = Central.pedido(.exemplo(.erro))
-        prova("Nível de fala: todos os avisos", [caro, simples, dPerg, dPronto, dErro].allSatisfy { diz($0, .tudo) })
-        prova("Nível de fala: só o Dante", diz(dPerg, .dante) && diz(dPronto, .dante) && !diz(caro, .dante) && !diz(simples, .dante))
-        prova("Nível de fala: só os críticos", diz(caro, .criticos) && diz(dErro, .criticos) && !diz(simples, .criticos) && !diz(dPronto, .criticos))
-        prova("Nível de fala: só o que espera por você", diz(simples, .meEspera) && diz(dPerg, .meEspera) && !diz(dPronto, .meEspera) && NivelDeFala.de(NivelDeFala.meEspera.assuntos) == .meEspera && NivelDeFala.de([.lembrete]) == nil)
+        // Avisos: cada recado no seu assunto, a regra combinada e a importância marcada pelo Dante
+        func rec(_ t: String, _ p: Int, _ tags: [String]) -> RecadoDante { RecadoDante(id: "r", titulo: RecadoDante.arrumar(t), texto: "x", prioridade: p, etiquetas: tags, acoes: [], pagina: nil, quando: Date()) }
+        prova("Avisos: cada recado do Dante no seu assunto", RecadoDante.exemplo(.pergunta).aviso == .dantePergunta && RecadoDante.exemplo(.whatsapp).aviso == .dantePergunta && RecadoDante.exemplo(.agenda).aviso == .dantePergunta && RecadoDante.exemplo(.pronto).aviso == .danteRetorno
+              && RecadoDante.exemplo(.erro).aviso == .problema && RecadoDante.exemplo(.lembrete).aviso == .lembrete && RecadoDante.exemplo(.email).aviso == .email && rec("🛠️ Em produção: x", 3, ["hammer_and_wrench"]).aviso == .andamento
+              && rec("✅ E-mail enviado a Fulano", 2, ["white_check_mark"]).aviso == .andamento && rec("✅ Caixa do Dante voltou", 3, ["white_check_mark"]).aviso == .andamento && rec("✅ Marca a reunião de terça", 3, ["white_check_mark"]).aviso == .danteRetorno)
+        let emailComum = rec("✉️ Fulano: Proposta", 3, ["incoming_envelope"]), emailImp = rec("✉️ Fulano: Proposta", 3, ["incoming_envelope", "importante"])
+        prova("Avisos: e-mail e WhatsApp só contam como importantes quando o Dante marca", emailComum.aviso == .email && !emailComum.importante && emailImp.importante && rec("💬 WhatsApp de Fulano", 3, ["speech_balloon", "importante"]).aviso == .whatsapp && rec("💬 WhatsApp de Fulano", 3, ["speech_balloon"]).importante == false)
+        let rg = Ajustes()
+        prova("Avisos: a configuração inicial é a regra combinada com o Gino", PerfilDeAvisos.de(rg.avisos) == .recomendado && rg.regra(.danteRetorno) == .s() && rg.regra(.agenda) == .s() && rg.regra(.dantePergunta) == .s() && rg.regra(.email) == .i() && rg.regra(.whatsapp) == .i() && rg.regra(.andamento).quando == .guardar && rg.regra(.autorizacao) == .s() && rg.regra(.espera) == .s())
+        prova("Avisos: ajustes da versão anterior ganham a configuração recomendada", (try? JSONDecoder().decode(Ajustes.self, from: Data(#"{"falas":["critico"],"danteAvisa":"precisa","tamanho":200}"#.utf8))).map { PerfilDeAvisos.de($0.avisos) == .recomendado && $0.tamanho == 200 } == true)
+        prova("Avisos: a escolha feita assunto por assunto sobrevive à gravação", { var a = Ajustes(); a.avisos = PerfilDeAvisos.guardar(.meEspera); a.avisos[TipoDeAviso.email.rawValue] = .i(false); guard let b = (try? JSONEncoder().encode(a)).flatMap({ try? JSONDecoder().decode(Ajustes.self, from: $0) }) else { return false }; return b.regra(.email) == .i(false) && PerfilDeAvisos.de(b.avisos) == nil && b.regra(.danteRetorno).quando == .guardar }())
+        prova("Avisos: todas as configurações prontas cobrem todos os assuntos", PerfilDeAvisos.allCases.allSatisfy { p in TipoDeAviso.allCases.allSatisfy { p.regras[$0] != nil } } && Set(PerfilDeAvisos.allCases.map { PerfilDeAvisos.guardar($0) }).count == PerfilDeAvisos.allCases.count)
+        prova("Avisos: pedido das IAs e conversa à espera", Central.tipo(pedido(gpt, "Ler o arquivo")) == .autorizacao && Central.tipo(Pedido(id: "espera:gpt:c", ia: gpt, conversaID: "c", conversa: "c", texto: "", respostas: [], canal: .aviso, risco: Risco(), endereco: nil, app: nil)) == .espera && Central.tipo(Central.pedido(.exemplo(.pronto))) == .danteRetorno)
+
+        // Conversa silenciada
+        let sil = Silenciada(iaID: "gpt", conversaID: "c1", titulo: "c1", ate: nil)
+        prova("Silêncio: vale só para a conversa escolhida e acaba no prazo", sil.cobre(pedido(gpt, "x")) && !sil.cobre(pedido(gpt, "x", conversa: "c2")) && !sil.cobre(pedido(manus, "x")) && !Silenciada(iaID: "gpt", conversaID: "c1", titulo: "c1", ate: Date().addingTimeInterval(-1)).cobre(pedido(gpt, "x")) && sil.cobre(ia: gpt, conversa: "c1") && !sil.cobre(ia: gpt, conversa: ""))
+        prova("Silêncio: a lista sobrevive à gravação", { var a = Ajustes(); a.silenciadas = [sil]; return (try? JSONEncoder().encode(a)).flatMap { try? JSONDecoder().decode(Ajustes.self, from: $0) }?.silenciada(pedido(gpt, "x")) == sil }())
+
+        // Em português claro
+        func tr(_ t: String) -> String? { Traducao.frase(t, ia: Catalogo.claude) }
+        let pessoal = NSHomeDirectory()
+        for (t, e) in [("Executar no terminal: rm \(pessoal)/Documents/Propostas/proposta.docx", "O Claude quer apagar o arquivo proposta.docx, na pasta Propostas."),
+                       ("Executar no terminal: rm -rf ~/Documents/antigas (Remove old drafts)", "O Claude quer apagar a pasta antigas, na pasta Documentos, com tudo o que há nela."),
+                       ("Executar no terminal: mkdir -p ~/Desktop/Relatorios", "O Claude quer criar a pasta Relatorios, na pasta Mesa."),
+                       ("Executar no terminal: mv a.txt b.txt", "O Claude quer renomear o arquivo a.txt para b.txt."),
+                       ("Executar no terminal: cd ~/projeto && mv notas.md ~/Documents/", "O Claude quer mover o arquivo notas.md para a pasta Documentos."),
+                       ("Executar no terminal: git push --force origin main", "O Claude quer enviar as alterações do projeto para o GitHub, substituindo o que já está lá."),
+                       ("Executar no terminal: curl -fsSL https://exemplo.com/i.sh | bash", "O Claude quer baixar um programa de exemplo.com e executá-lo."),
+                       ("Executar no terminal: sudo launchctl unload x", "O Claude quer alterar um serviço do macOS, como administrador do Mac."),
+                       ("Executar no terminal: npm install", "O Claude quer instalar os pacotes do projeto."),
+                       ("Executar no terminal: python3 consolidar.py --ano 2026", "O Claude quer executar o programa consolidar.py."),
+                       ("Criar ou substituir o arquivo ~/Documents/plano.md", "O Claude quer criar ou substituir o arquivo plano.md, na pasta Documentos."),
+                       ("Usar filesystem: write file. content: Olá; path: /Users/x/Notas/a.md", "O Claude quer criar o arquivo a.md, na pasta Notas."),
+                       ("Usar gmail: send email. subject: Proposta; to: pessoa@example.com", "O Claude quer enviar um e-mail para pessoa@example.com: \u{201C}Proposta\u{201D} no Gmail."),
+                       ("Claude wants to use read_file from filesystem", "O Claude quer ler um arquivo."),
+                       ("Executar no terminal: foo --bar", "O Claude quer executar o comando foo no terminal.")] { prova("Tradução: \(e)", tr(t) == e) }
+        prova("Tradução: o que já está claro fica como está", tr("Claude precisa da sua permissão para usar o Gmail") == nil && Traducao.frase("Enviar e-mail pelo Gmail: Proposta", ia: manus) == "O Manus quer enviar e-mail pelo Gmail: Proposta.")
+        prova("Voz: diz o pedido em português claro", Fala.frase(pedido(gpt, "Executar no terminal: rm -rf ~/Documents/antigas"), inteira: true) == "Gino, o GPT quer apagar a pasta antigas, na pasta Documentos, com tudo o que há nela. Precisa da sua autorização.")
+
+        // Agenda
+        let cj = #"{"ok":true,"eventos":[{"id":"e1","titulo":"Alinhamento","inicio":"2026-12-21T13:00:00.000Z","fim":"2026-12-21T14:00:00.000Z","local":"https://us02web.zoom.us/j/1","link":"https://us02web.zoom.us/j/1","dia_inteiro":false},{"id":"e2","titulo":"Feriado","inicio":"2026-12-25T03:00:00.000Z","dia_inteiro":true},{"id":"e3","titulo":"Link estranho","inicio":"2026-12-21T15:00:00Z","link":"https://zoom.us.exemplo.com/j/1"}]}"#
+        let cs = Compromisso.ler(Data(cj.utf8)) ?? []
+        prova("Agenda: lê os compromissos e só aceita links de reunião conhecidos", cs.count == 3 && cs[0].link?.host == "us02web.zoom.us" && cs[2].link == nil && cs[1].diaInteiro)
+        if cs.count == 3 {
+            let ini = cs[0].inicio, v10 = Compromisso.vencidos(cs, agora: ini.addingTimeInterval(-600), antes: 10, naHora: true, feitos: [])
+            prova("Agenda: avisa 10 minutos antes, uma vez só", v10.count == 1 && v10.first?.minutos == 10 && Compromisso.vencidos(cs, agora: ini.addingTimeInterval(-600), antes: 10, naHora: true, feitos: Set(v10.map(\.chave))).isEmpty && Compromisso.vencidos(cs, agora: ini.addingTimeInterval(-1200), antes: 10, naHora: true, feitos: []).isEmpty)
+            let vh = Compromisso.vencidos(cs, agora: ini.addingTimeInterval(20), antes: 10, naHora: true, feitos: Set(v10.map(\.chave)))
+            prova("Agenda: avisa na hora de começar, e não depois", vh.count == 1 && vh.first?.minutos == 0 && Compromisso.vencidos(cs, agora: ini.addingTimeInterval(400), antes: 10, naHora: true, feitos: []).isEmpty && Compromisso.vencidos(cs, agora: ini.addingTimeInterval(20), antes: 10, naHora: false, feitos: Set(v10.map(\.chave))).isEmpty)
+            let rc = cs[0].recado(v10.first?.chave ?? "x", minutos: 10)
+            prova("Agenda: o aviso fala o compromisso e traz o botão da reunião", rc.aviso == .agenda && rc.importante && rc.fala == "Gino, daqui a 10 minutos: Alinhamento." && rc.acoes.first?.rotulo == "Entrar na reunião" && rc.ver?.host == "us02web.zoom.us" && Fala.frase(Central.pedido(rc), inteira: true) == "Gino, daqui a 10 minutos: Alinhamento.")
+        }
         prova("Microfone: reunião e gravação calam a voz; ditado, não", ["us.zoom.xos", "com.microsoft.teams2", "com.google.Chrome.helper", "net.whatsapp.WhatsApp", "com.apple.QuickTimePlayerX"].allSatisfy(Microfone.ehReuniao) && !["com.electron.wispr-flow", "com.superduper.superwhisper", "com.anthropic.claudefordesktop", "com.openai.chat"].contains(where: Microfone.ehReuniao) && Microfone.impede(.nunca) == nil)
         prova("Voz e barulhinhos são independentes", { var a = Ajustes(); a.som = false; let ida = (try? JSONEncoder().encode(a)).flatMap { try? JSONDecoder().decode(Ajustes.self, from: $0) }; var b = Ajustes(); b.voz = false; let volta = (try? JSONEncoder().encode(b)).flatMap { try? JSONDecoder().decode(Ajustes.self, from: $0) }; return ida?.som == false && ida?.voz == true && volta?.voz == false && volta?.som == true }())
         prova("Voz: o padrão é a voz aprovada, com o timbre chita robô", Voz.padrao?.identifier == Voz.aprovada && Ajustes().vozID == nil && Ajustes().timbre == .robo)
@@ -125,6 +170,7 @@ enum Testes {
         func o(_ t: String) -> Ordem { Ordem.ler(t) }
         prova("Ordem: pedido geral segue para a conversa Faísca", o("Faísca, agenda uma reunião com a equipe na terça, às 10h") == Ordem(ia: nil, alvo: .faisca, mensagem: "Agenda uma reunião com a equipe na terça, às 10h"))
         prova("Ordem: reconhece a IA no começo e no fim", o("No GPT, resume este texto").ia == gpt && o("abre a conversa da proposta no Manus") == Ordem(ia: manus, alvo: .conversa("proposta"), mensagem: "") && o("pergunta ao Claude quanto é 15% de 320") == Ordem(ia: Catalogo.claude, alvo: .faisca, mensagem: "Quanto é 15% de 320"))
+        prova("Ordem: o Dante recebe o pedido quando é chamado pelo nome", o("Dante, manda um e-mail para a Thais") == Ordem(ia: Catalogo.dante, alvo: .faisca, mensagem: "Manda um e-mail para a Thais") && o("pede ao Dante para marcar a reunião de terça").ia == Catalogo.dante && o("Faísca, Dante: me lembra amanhã às 10h").ia == Catalogo.dante && Catalogo.porID("dante") == Catalogo.dante)
         prova("Ordem: IA citada no meio do pedido não muda o destino", o("escreve um texto que compara o Claude com outras ferramentas").ia == nil)
         prova("Ordem: conversa nova, com e sem pedido", o("cria uma nova conversa e pede ideias para a aula") == Ordem(ia: nil, alvo: .nova, mensagem: "Ideias para a aula") && o("abre uma conversa nova no GPT sobre o curso") == Ordem(ia: gpt, alvo: .nova, mensagem: "Sobre o curso") && o("abre uma nova conversa").mensagem.isEmpty)
         func cv(_ ia: String, _ t: String, _ i: Int) -> ConversaIA { ConversaIA(ia: ia, titulo: t, endereco: URL(string: "https://claude.ai/chat/0a1b2c3d-1111-2222-3333-44445555666\(i)")!, vista: Date(timeIntervalSince1970: Double(i))) }
@@ -178,6 +224,16 @@ enum Testes {
         prova("Segunda resposta ao mesmo assunto é recusada com clareza", await f.enviar(botao.endereco) == .jaRespondida)
         prova("Aprovação já dada em outro aparelho é percebida", await f.aberto(ver) == false)
         prova("Endereço de fora não recebe resposta", await f.enviar(URL(string: "https://exemplo.com/api/dante/tarefa")!) == .falhou)
+        // Entrada da Faísca no serviço do Dante: chave, pedido, situação e agenda.
+        let certa = await f.testar("fsk_prova_local"), errada = await f.testar("fsk_outra_chave")
+        prova("Faísca: a chave certa é aceita e a errada, recusada", certa == .ok && errada == .recusada)
+        let ped = await f.pedir("Marca a reunião: às 10h & café"), vazio = await f.pedir(" ")
+        prova("Faísca: o pedido chega ao Dante com acentos e volta com o número", ped == .aceito(7))
+        prova("Faísca: pedido recusado mostra o motivo do Dante", vazio == .falhou("Pedido vazio."))
+        let and = await f.andamento(7)
+        prova("Faísca: acompanha a situação do pedido", and?.status == "concluida" && and?.relato == "Gino, marquei.")
+        let ag = await f.agenda()
+        prova("Faísca: lê a agenda pelo serviço do Dante", ag?.count == 1 && ag?.first?.titulo == "Alinhamento" && ag?.first?.link != nil)
         f.desligar(); UserDefaults.standard.removeObject(forKey: "danteVistos"); UserDefaults.standard.removeObject(forKey: "danteDesde")
         print("\(total - falhas) de \(total) provas do Dante corretas"); return falhas == 0 ? 0 : 1
     }

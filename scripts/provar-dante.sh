@@ -17,9 +17,16 @@ class S(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def devolver(self, cod, tipo, corpo):
         b = corpo.encode(); self.send_response(cod); self.send_header("content-type", tipo); self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def chave(self): return self.headers.get("authorization") == "Bearer fsk_prova_local"
     def do_GET(self):
         u = urlparse(self.path)
-        if u.path == "/ntfy/prova-local/json":
+        if u.path.startswith("/api/dante/faisca/") and not self.chave(): self.devolver(401, "application/json", '{"ok":false,"erro":"Chave da Faísca inválida."}')
+        elif u.path == "/api/dante/faisca/estado": self.devolver(200, "application/json", '{"ok":true}')
+        elif u.path == "/api/dante/faisca/pedido": self.devolver(*((200, "application/json", '{"ok":true,"id":7,"status":"concluida","relato":"Gino, marquei.","pergunta":"","opcoes":[],"erro":""}') if parse_qs(u.query).get("id") == ["7"] else (404, "application/json", "{}")))
+        elif u.path == "/api/dante/faisca/agenda":
+            ini = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(time.time() + 3600)); fim = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 7200))
+            self.devolver(200, "application/json", json.dumps({"ok": True, "eventos": [{"id": "e1", "titulo": "Alinhamento", "inicio": ini, "fim": fim, "local": "https://us02web.zoom.us/j/1", "link": "https://us02web.zoom.us/j/1", "dia_inteiro": False}]}))
+        elif u.path == "/ntfy/prova-local/json":
             self.send_response(200); self.send_header("content-type", "application/x-ndjson"); self.end_headers()
             try:
                 for l in LINHAS: self.wfile.write((json.dumps(l, ensure_ascii=False) + "\n").encode()); self.wfile.flush(); time.sleep(.2)
@@ -29,6 +36,11 @@ class S(BaseHTTPRequestHandler):
         elif u.path == "/api/dante/acao": self.devolver(200, "text/html", "<div>Esta resposta já foi aprovada.</div>")
         else: self.devolver(404, "text/plain", "")
     def do_POST(self):
+        if urlparse(self.path).path == "/api/dante/faisca/pedido":
+            if not self.chave(): return self.devolver(401, "application/json", "{}")
+            texto = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}").get("texto", "")
+            if texto == "Marca a reunião: às 10h & café": return self.devolver(200, "application/json", '{"ok":true,"id":7}')
+            return self.devolver(400, "application/json", json.dumps({"ok": False, "erro": "Pedido vazio." if not texto.strip() else "Inesperado."}, ensure_ascii=False))
         corpo = parse_qs(self.rfile.read(int(self.headers.get("content-length") or 0)).decode()); texto = (corpo.get("resposta") or [""])[0]
         if respondida: self.devolver(401, "application/json", "{}")
         elif texto == "Pode confirmar: às 10h & com café": respondida.append(texto); self.devolver(200, "application/json", '{"ok":true}')

@@ -91,8 +91,10 @@ struct Ordem: Equatable {
     static func ler(_ texto: String) -> Ordem {
         var t = aparar(texto.replacingOccurrences(of: #"^(ei|oi|olá|ô)?[ ,]*fa[ií]sca[ ,:]+"#, with: "", options: [.regularExpression, .caseInsensitive])), ia: IA?
         // A IA conta quando vem logo no começo ou no fim: "no GPT, abre…", "abre a conversa tal no Claude".
-        let nome = #"(claude|chat ?gpt|gpt|manus)"#, prep = #"(?:n[oa]|pel[oa]|ao|para o|pro|com o|usando o)"#
-        if let m = achar("^\(prep) \(nome)\\b[ ,:]+(.+)$", t) { ia = porNome(m[1]); t = m[2] }
+        let nome = #"(claude|chat ?gpt|gpt|manus|dante)"#, prep = #"(?:n[oa]|pel[oa]|ao|para o|pro|com o|usando o)"#
+        // "Dante, manda um e-mail…": quem é chamado pelo nome no começo recebe o pedido.
+        if let m = achar(#"^dante[ ,:]+(.+)$"#, t) { ia = Catalogo.dante; t = m[1] }
+        else if let m = achar("^\(prep) \(nome)\\b[ ,:]+(.+)$", t) { ia = porNome(m[1]); t = m[2] }
         else if let m = achar("^(.+?)[ ,]+\(prep) \(nome)[ .!]*$", t) { ia = porNome(m[2]); t = m[1] }
         else if let m = achar("^((?:abr|mostr|procur|cri|começ|inici)\\w*.{0,90}?) \(prep) \(nome)\\b([ ,:]+(?:e |para |pedindo |dizendo )?.+)$", t) { ia = porNome(m[2]); t = m[1] + (m[3].hasPrefix(",") || m[3].hasPrefix(":") ? "" : ",") + m[3] }
         else if let m = achar("^(?:pede|peça|pergunta|pergunte|diz|diga|manda|mande) (?:ao|para o|pro) \(nome) (?:que |para |pra )?(.+)$", t) { ia = porNome(m[1]); t = m[2] }
@@ -107,7 +109,7 @@ struct Ordem: Equatable {
         }
         return Ordem(ia: ia, alvo: .faisca, mensagem: maiuscula(t))
     }
-    private static func porNome(_ n: String) -> IA { let l = n.lowercased(); return l.contains("gpt") ? Catalogo.gpt : l == "manus" ? Catalogo.manus : Catalogo.claude }
+    private static func porNome(_ n: String) -> IA { let l = n.lowercased(); return l.contains("gpt") ? Catalogo.gpt : l == "manus" ? Catalogo.manus : l == "dante" ? Catalogo.dante : Catalogo.claude }
     /// "pede um resumo" é recado para a Faísca; para a IA, o pedido é "Um resumo".
     private static func pedido(_ t: String) -> String {
         let r = aparar(t).replacingOccurrences(of: #"^(?:pede|peça|pedir|pedindo|diz|diga|manda|mande)(?: a ele| a ela| para ele| para ela)? (?:para |pra |que )?"#, with: "", options: [.regularExpression, .caseInsensitive])

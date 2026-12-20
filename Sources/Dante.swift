@@ -6,6 +6,8 @@ struct RecadoDante: Equatable, Identifiable {
     enum Natureza { case chama, resposta, silencioso }
 
     let id: String, titulo: String, texto: String, prioridade: Int, etiquetas: [String], acoes: [Acao], pagina: URL?, quando: Date
+    /// Frase pronta para a voz, quando a própria Faísca monta o recado (compromissos da agenda).
+    var fala: String? = nil
 
     /// A importância vem do próprio Dante: 4 e 5 pedem você; 3 com ✅ é a resposta a um pedido seu; o restante é informativo.
     var natureza: Natureza { prioridade >= 4 ? .chama : prioridade == 3 && etiquetas.contains("white_check_mark") ? .resposta : .silencioso }
@@ -145,6 +147,46 @@ final class FonteDante {
         return (200..<300).contains(cod) ? .enviada : cod == 401 ? .jaRespondida : .falhou
     }
     static func codificar(_ t: String) -> String { var c = CharacterSet.alphanumerics.intersection(CharacterSet(charactersIn: "\u{0}"..."\u{7F}")); c.insert(charactersIn: "-._~"); return t.addingPercentEncoding(withAllowedCharacters: c) ?? "" }
+
+    // MARK: Entrada da Faísca no serviço do Dante (chave própria, guardada nas Chaves do macOS)
+
+    static var servico: String { prova ?? "https://\(casa)" }
+    static var chave: String? { Cofre.ler("dante-chave") ?? (prova != nil ? "fsk_prova_local" : nil) }
+    private func comChave(_ caminho: String, metodo: String = "GET", corpo: [String: Any]? = nil, chave: String? = nil) async -> (Int, Data)? {
+        guard let k = chave ?? Self.chave, let u = URL(string: Self.servico + caminho) else { return nil }
+        var r = URLRequest(url: u); r.httpMethod = metodo; r.setValue("Bearer \(k)", forHTTPHeaderField: "Authorization"); r.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let corpo { r.setValue("application/json", forHTTPHeaderField: "Content-Type"); r.httpBody = try? JSONSerialization.data(withJSONObject: corpo) }
+        guard let (d, resp) = try? await resposta.data(for: r), let cod = (resp as? HTTPURLResponse)?.statusCode else { return nil }
+        return (cod, d)
+    }
+    private static func campos(_ d: Data) -> [String: Any] { (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] ?? [:] }
+
+    enum Teste { case ok, recusada, semConexao }
+    func testar(_ chave: String) async -> Teste {
+        guard let (c, _) = await comChave("/api/dante/faisca/estado", chave: chave) else { return .semConexao }
+        return c == 200 ? .ok : c == 401 ? .recusada : .semConexao
+    }
+    enum Envio: Equatable { case aceito(Int), falhou(String) }
+    /// Entrega o pedido ao Dante. Ele trabalha como num pedido por e-mail, e a resposta volta pelo canal de avisos.
+    func pedir(_ texto: String) async -> Envio {
+        guard Self.chave != nil else { return .falhou("Para falar com o Dante por aqui, cole a chave da Faísca em Ajustes, Conexões, Dante.") }
+        guard let (c, d) = await comChave("/api/dante/faisca/pedido", metodo: "POST", corpo: ["texto": texto]) else { return .falhou("O serviço do Dante não respondeu. Confira a internet e tente de novo.") }
+        let j = Self.campos(d)
+        if c == 200, let id = (j["id"] as? NSNumber)?.intValue { return .aceito(id) }
+        if c == 401 { return .falhou("O Dante não reconheceu a chave da Faísca. Gere outra no painel do Dante e cole em Ajustes, Conexões.") }
+        return .falhou((j["erro"] as? String) ?? "O Dante não aceitou o pedido (erro \(c)).")
+    }
+    struct Andamento: Equatable { let status: String, relato: String, pergunta: String, erro: String }
+    func andamento(_ id: Int) async -> Andamento? {
+        guard let (c, d) = await comChave("/api/dante/faisca/pedido?id=\(id)"), c == 200 else { return nil }
+        let j = Self.campos(d)
+        return Andamento(status: j["status"] as? String ?? "", relato: j["relato"] as? String ?? "", pergunta: j["pergunta"] as? String ?? "", erro: j["erro"] as? String ?? "")
+    }
+    /// Próximos compromissos da agenda do Gino. Nulo quando não deu para ler.
+    func agenda() async -> [Compromisso]? {
+        guard let (c, d) = await comChave("/api/dante/faisca/agenda?horas=36"), c == 200 else { return nil }
+        return Compromisso.ler(d)
+    }
 
     /// O assunto continua esperando por você? Nulo quando não dá para saber.
     func aberto(_ u: URL) async -> Bool? {

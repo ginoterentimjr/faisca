@@ -39,18 +39,27 @@ enum Timbre: String, Codable, CaseIterable {
 enum Fala {
     static func frase(_ p: Pedido, inteira: Bool) -> String {
         if case .dante(let r) = p.canal {
-            switch r.natureza {
-            case .resposta: return "Gino, o Dante respondeu. " + (inteira ? limpar(p.conversa, 90) + ". " + limpar(p.texto, 260) : "")
+            if let f = r.fala { return f }
+            switch r.aviso {
+            case .danteRetorno: return "Gino, o Dante respondeu. " + (inteira ? limpar(p.conversa, 90) + ". " + limpar(p.texto, 260) : "")
+            case .email: return "Gino, chegou um e-mail importante. " + (inteira ? limpar(p.conversa, 90) + ". " + limpar(p.texto, 220) : "")
+            case .whatsapp: return "Gino, mensagem importante no WhatsApp. " + (inteira ? limpar(p.conversa, 90) + ". " + limpar(p.texto, 220) : "")
+            case .lembrete: return "Gino, lembrete do Dante. " + limpar(p.texto, inteira ? 260 : 120)
             default: return "Gino, o Dante precisa de você. " + (inteira ? limpar(p.conversa, 90) + ". " + limpar(p.texto, 320) : "")
             }
         }
         if p.ehEspera { return "Gino, o \(p.ia.nome) espera a sua resposta" + (inteira && !p.conversa.isEmpty ? ", na conversa \(limpar(p.conversa, 70))." : ".") }
-        let quem = "Gino, o \(p.ia.nome) precisa da sua autorização."
-        guard inteira else { return quem }
+        guard inteira else { return "Gino, o \(p.ia.nome) precisa da sua autorização." }
+        // Em português claro: o que a IA quer fazer, e só depois o pedido de autorização.
+        if let t = Traducao.frase(p.texto, ia: p.ia) {
+            let critico = p.risco.assuntos.first { [.pagamento, .credencial].contains($0) }.map { " Atenção: \($0.efeito)." } ?? ""
+            return "Gino, " + minuscula(limpar(t, 260)) + " Precisa da sua autorização." + critico
+        }
         let risco = p.risco.assuntos.first.map { " Atenção: \($0.efeito)." } ?? ""
         let conversa = p.conversa.isEmpty ? "" : " Conversa: \(limpar(p.conversa, 70))."
-        return quem + conversa + " " + pedido(p.texto) + risco
+        return "Gino, o \(p.ia.nome) precisa da sua autorização." + conversa + " " + pedido(p.texto) + risco
     }
+    private static func minuscula(_ t: String) -> String { t.hasPrefix("O ") ? "o " + t.dropFirst(2) : t }
     /// Comando de terminal não se lê em voz alta: fica a explicação, quando há.
     private static func pedido(_ t: String) -> String {
         let chave = "Executar no terminal:"
@@ -68,43 +77,6 @@ enum Fala {
         let corte = s.prefix(n), fim = corte.lastIndex { ".!?".contains($0) } ?? corte.lastIndex(of: " ") ?? corte.endIndex
         return String(corte[..<fim]).trimmingCharacters(in: .whitespaces) + ". O restante está no balão"
     }
-}
-
-/// Sobre o que a Faísca fala. A escolha é por assunto, e os níveis são combinações prontas.
-enum AssuntoDeFala: String, Codable, CaseIterable, Identifiable {
-    case critico, autorizacao, espera, conclusao, dantePrecisa, danteResposta, problema, lembrete
-    var id: String { rawValue }
-    var nome: String {
-        switch self {
-        case .critico: return "Críticos: pagamento, senha e exclusão"
-        case .autorizacao: return "Pedidos de autorização das IAs"
-        case .espera: return "Conversas que esperam a sua resposta"
-        case .conclusao: return "Trabalhos concluídos"
-        case .dantePrecisa: return "Dante precisa de você"
-        case .danteResposta: return "Respostas prontas e informes do Dante"
-        case .problema: return "Problemas e falhas"
-        case .lembrete: return "Lembretes do que continua em aberto"
-        }
-    }
-    static func de(_ p: Pedido) -> Set<AssuntoDeFala> {
-        if case .dante(let r) = p.canal { return r.tipo == .erro ? [.problema, .dantePrecisa, .critico] : r.natureza == .chama ? (r.prioridade >= 5 ? [.dantePrecisa, .critico] : [.dantePrecisa]) : [.danteResposta] }
-        if p.ehEspera { return [.espera] }
-        return p.risco.assuntos.contains(where: Comando.porClique.contains) ? [.autorizacao, .critico] : [.autorizacao]
-    }
-}
-enum NivelDeFala: String, CaseIterable, Identifiable {
-    case tudo, meEspera, dante, criticos
-    var id: String { rawValue }
-    var nome: String { switch self { case .tudo: return "Todos os avisos"; case .meEspera: return "Só o que espera por mim"; case .dante: return "Só o Dante"; case .criticos: return "Só os críticos" } }
-    var assuntos: Set<AssuntoDeFala> {
-        switch self {
-        case .tudo: return Set(AssuntoDeFala.allCases)
-        case .meEspera: return [.critico, .autorizacao, .espera, .dantePrecisa, .problema, .lembrete]
-        case .dante: return [.dantePrecisa, .danteResposta]
-        case .criticos: return [.critico, .problema]
-        }
-    }
-    static func de(_ a: Set<AssuntoDeFala>) -> NivelDeFala? { allCases.first { $0.assuntos == a } }
 }
 
 /// Em aula, reunião ou gravação, a Faísca não fala. Programas de ditado não contam, a não ser que você peça.
@@ -172,15 +144,20 @@ final class Voz: NSObject, ObservableObject {
     nonisolated static var padrao: AVSpeechSynthesisVoice? { let l = vozes; return l.first { $0.identifier == aprovada } ?? l.first { $0.name.hasPrefix("Luciana") } ?? l.first }
     nonisolated static func nome(_ v: AVSpeechSynthesisVoice) -> String { v.name + (v.quality == .premium ? " (premium)" : v.quality == .enhanced ? " (aprimorada)" : "") }
 
-    func falar(_ frase: String, _ a: Ajustes) {
+    /// `atraso`: espera o barulhinho terminar. A voz é preparada enquanto isso, para sair sem demora.
+    func falar(_ frase: String, _ a: Ajustes, atraso: Double = 0) {
         if falando { if fila.count < 3 { fila.append((frase, a)) }; return }
-        falando = true; vez += 1; let minha = vez
+        falando = true; vez += 1; let minha = vez, saida = Date().addingTimeInterval(atraso)
         Task {
             let v = await render(frase, voz: a.vozID, timbre: a.timbre)
+            let falta = saida.timeIntervalSinceNow
+            if falta > 0 { try? await Task.sleep(nanoseconds: UInt64(falta * 1e9)) }
             guard minha == self.vez else { return }
             guard let v, tocar(v.0, taxa: v.1, volume: Float(a.volumeVoz), vez: minha) else { terminou(minha); return }
         }
     }
+    /// A primeira síntese do macOS demora: a Faísca aquece a voz ao abrir, sem som.
+    func aquecer(_ a: Ajustes) { Task { _ = await render("Faísca.", voz: a.vozID, timbre: a.timbre) } }
     func calar() { fila = []; vez += 1; sintese.stopSpeaking(at: .immediate); tocador?.stop(); motor?.stop(); motor = nil; tocador = nil; if falando { falando = false } }
     private func terminou(_ v: Int) {
         guard v == vez else { return }
