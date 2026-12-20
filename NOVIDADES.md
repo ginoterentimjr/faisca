@@ -1,4 +1,4 @@
 - Os seus aplicativos em órbita: um clique na chita abre Meus Macs, Retrovisor, Caderno de Desenho, Dante, Pulso e os demais.
+- Autorizar, Recusar e Auto lado a lado em cada pedido.
 - Aviso de versão nova, com as novidades no balão e instalação automática em 30 segundos.
-- Menu completo no botão direito: pedidos, aplicativos, atualização, silêncio, autonomia, tamanho e animação.
-- Um toque basta na chita e no balão, mesmo com outro aplicativo em uso.
+- Menu completo no botão direito: pedidos, aplicativos, atualização, silêncio, Auto, tamanho e animação.
