@@ -8,7 +8,7 @@ enum Detector {
     struct Achado { let permitir: Int; let negar: Int; let texto: String; let respostas: [String] }
 
     private static let permitirUmaVez = ["permitir uma vez", "permitir desta vez", "allow once", "allow this time", "autorizar uma vez", "approve once", "run once"]
-    private static let permitir = ["permitir", "allow", "autorizar", "aprovar", "approve", "confirmar", "confirm", "yes, allow", "yes, proceed", "sim, permitir"]
+    private static let permitir = ["permitir", "allow", "autorizar", "aprovar", "approve", "confirmar", "confirm", "yes, allow", "yes, proceed", "sim, permitir", "sempre permitir", "sempre autorizar", "always allow", "always approve"]
     private static let amplo = ["sempre", "always", "para todos", "for all", "for this session", "nesta sessão", "don't ask again", "não perguntar"]
     private static let negar = ["negar", "recusar", "rejeitar", "não permitir", "deny", "don't allow", "don’t allow", "reject", "decline", "cancelar", "cancel", "no, "]
     private static let parar = ["parar resposta", "parar de gerar", "interromper", "stop response", "stop generating", "stop streaming", "stop"]
