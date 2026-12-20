@@ -26,7 +26,6 @@ final class JanelaBalao {
         hospedeira.sizingOptions = [.intrinsicContentSize]
         painel.contentView = hospedeira; painel.hasShadow = true
         chita.mudouLugar = { [weak self] in self?.arrumar() }
-        chita.aoClicar = { [weak self] in self?.alternar() }
         central.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in DispatchQueue.main.async { self?.arrumar() } }.store(in: &assinaturas)
         atualizador.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in DispatchQueue.main.async { self?.arrumar() } }.store(in: &assinaturas)
         lugar.$indice.receive(on: RunLoop.main).sink { [weak self] _ in DispatchQueue.main.async { self?.arrumar() } }.store(in: &assinaturas)
@@ -34,11 +33,13 @@ final class JanelaBalao {
         if !central.pedidos.isEmpty { lugar.aberto = true }
         arrumar()
     }
-    private func alternar() {
+    var visivelPorClique: Bool { lugar.aberto }
+    func alternar() {
         lugar.aberto.toggle(); fechar?.cancel()
         if lugar.aberto && central.pedidos.isEmpty { let w = DispatchWorkItem { [weak self] in guard let s = self, s.central.pedidos.isEmpty else { return }; s.lugar.aberto = false; s.arrumar() }; fechar = w; DispatchQueue.main.asyncAfter(deadline: .now() + 9, execute: w) }
         arrumar()
     }
+    func abrirSituacao() { if !lugar.aberto { alternar() } }
     func recolher() { lugar.aberto = false; arrumar() }
     func abrir() { if !lugar.aberto { lugar.aberto = true }; arrumar() }
 

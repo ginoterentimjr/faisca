@@ -6,7 +6,7 @@ import SwiftUI
 @MainActor
 final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let central: Central, atualizador: Atualizador, demonstracao: Bool, pastaFotos: String?
-    private var chita: JanelaChita?, balao: JanelaBalao?, ajustes: NSWindow?, item: NSStatusItem?, assinatura: AnyCancellable?
+    private var chita: JanelaChita?, balao: JanelaBalao?, satelites: JanelaSatelites?, ajustes: NSWindow?, item: NSStatusItem?, assinatura: AnyCancellable?, chegada: AnyCancellable?
 
     init(demonstracao: Bool, pastaFotos: String?) {
         self.demonstracao = demonstracao || pastaFotos != nil; self.pastaFotos = pastaFotos
@@ -19,8 +19,17 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let c = JanelaChita(central: central) else { NSLog("Faísca: recursos ausentes"); NSApp.terminate(nil); return }
         chita = c; c.menu = { [weak self] in self?.montarMenu() ?? NSMenu() }; c.abrirAjustes = { [weak self] in self?.abrirAjustes() }
         balao = JanelaBalao(central: central, atualizador: atualizador, chita: c) { [weak self] in self?.abrirAjustes() }
+        let sat = JanelaSatelites(central: central, chita: c); satelites = sat
+        // Com pedido em aberto, o clique mostra o pedido. Sem pedido, abre os aplicativos em órbita.
+        c.aoClicar = { [weak self] in
+            guard let s = self, let b = s.balao else { return }
+            if !s.central.pedidos.isEmpty || s.atualizador.noBalao || s.central.estado == "confusa" { sat.fechar(); b.alternar(); return }
+            b.recolher(); s.central.viver("carinho", por: 1.6); sat.alternar()
+        }
+        c.arrastou = { sat.largarOrigem() }; c.aoMinimizar = { sat.fechar() }
+        chegada = central.pulsar.sink { sat.fechar() }
         barra(); menuPrincipal()
-        if let p = pastaFotos { Fotos(central: central, atualizador: atualizador, chita: c, balao: balao!, pasta: p, menu: { [weak self] in self?.montarMenu() ?? NSMenu() }) { [weak self] a in self?.janelaAjustes(a) }.tirar(); return }
+        if let p = pastaFotos { Fotos(central: central, atualizador: atualizador, chita: c, balao: balao!, satelites: sat, pasta: p, menu: { [weak self] in self?.montarMenu() ?? NSMenu() }) { [weak self] a in self?.janelaAjustes(a) }.tirar(); return }
         if demonstracao { central.demonstrar("varios"); return }
         central.ligar(); atualizador.ligar()
         if !UserDefaults.standard.bool(forKey: "jaAbriu") {
@@ -72,6 +81,11 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.autoenablesItems = true
         if c.pedidos.isEmpty { m.addItem(it("Nenhum pedido pendente", nil, icone: "checkmark.seal")) }
         for p in c.pedidos { m.addItem(grupo("\(p.ia.nome): \(p.texto.aparado(52))", icone: "exclamationmark.bubble", itensDoPedido(p))) }
+        m.addItem(.separator())
+
+        m.addItem(grupo("Meus aplicativos", icone: "circle.grid.cross", a.satelites.filter(\.ativo).map { s in
+            let i = faz(s.rotulo) { s.abrir() }; let im = s.imagem.copy() as? NSImage; im?.size = NSSize(width: 18, height: 18); i.image = im; return i } + [.separator(), faz("Organizar…") { [weak self] in self?.abrirAjustes(.satelites) }]))
+        m.addItem(faz("Situação das IAs", icone: "waveform.path.ecg") { [weak self] in self?.chita?.restaurar(); self?.balao?.abrirSituacao() })
         m.addItem(.separator())
 
         if let n = atualizador.disponivel { m.addItem(faz("Instalar a versão \(n.versao)", icone: "arrow.down.circle.fill") { [weak self] in self?.atualizador.instalarAgora() }) }
@@ -130,9 +144,9 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
 /// Capturas para conferência durante a compilação: cada cena é montada na tela e fotografada pelo sistema.
 @MainActor
 final class Fotos {
-    private let central: Central, chita: JanelaChita, balao: JanelaBalao, pasta: String, ajustes: (AjustesView.Aba) -> NSWindow?, atualizador: Atualizador, menu: () -> NSMenu
+    private let central: Central, chita: JanelaChita, balao: JanelaBalao, pasta: String, ajustes: (AjustesView.Aba) -> NSWindow?, atualizador: Atualizador, satelites: JanelaSatelites, menu: () -> NSMenu
     private static var viva: Fotos?
-    init(central: Central, atualizador: Atualizador, chita: JanelaChita, balao: JanelaBalao, pasta: String, menu: @escaping () -> NSMenu, ajustes: @escaping (AjustesView.Aba) -> NSWindow?) { self.central = central; self.chita = chita; self.balao = balao; self.pasta = pasta; self.ajustes = ajustes; self.atualizador = atualizador; self.menu = menu }
+    init(central: Central, atualizador: Atualizador, chita: JanelaChita, balao: JanelaBalao, satelites: JanelaSatelites, pasta: String, menu: @escaping () -> NSMenu, ajustes: @escaping (AjustesView.Aba) -> NSWindow?) { self.central = central; self.chita = chita; self.balao = balao; self.pasta = pasta; self.ajustes = ajustes; self.atualizador = atualizador; self.menu = menu; self.satelites = satelites }
     private func foto(_ nome: String) { let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture"); p.arguments = ["-x", pasta + "/" + nome + ".png"]; try? p.run(); p.waitUntilExit() }
     func tirar() {
         Self.viva = self
@@ -169,7 +183,14 @@ final class Fotos {
         evento(.mouseMoved, NSPoint(x: 200, y: 400)); await esperar(0.4)
         prova("Longe da chita, o clique passa para a janela de trás", chita.painel.ignoresMouseEvents)
         central.demonstrar("tranquila"); balao.recolher(); await clicar(barriga)
-        prova("Clique na chita: ela reage e abre o balão", balao.painel.isVisible && central.momento == "carinho"); foto("clique-chita")
+        prova("Clique na chita: ela reage e os satélites se abrem", satelites.aberta && central.momento == "carinho"); foto("orbita-1")
+        if let d = satelites.posicao("caderno") {
+            evento(.mouseMoved, d); await esperar(0.5); evento(.mouseMoved, NSPoint(x: d.x + 1, y: d.y)); await esperar(0.4); foto("orbita-2")
+            if let e = satelites.posicao("caderno") { evento(.leftMouseDown, e); await esperar(0.07); evento(.leftMouseUp, e); await esperar(0.12); foto("orbita-3"); await esperar(0.9) }
+            prova("Clique num satélite abre o aplicativo certo e recolhe a órbita", satelites.ultimoAberto == "caderno" && !satelites.aberta)
+            prova("Depois da órbita, a chita volta ao lugar", hypot(chita.painel.frame.minX - f.minX, chita.painel.frame.minY - f.minY) < 3)
+        }
+        await clicar(barriga); let abriuDeNovo = satelites.aberta; await clicar(NSPoint(x: 120, y: 620)); prova("Clique fora recolhe a órbita", abriuDeNovo && !satelites.aberta); await esperar(0.5)
         central.demonstrar("manus"); central.pulsar.send(); await esperar(0.8)
         let b = balao.painel.frame
         await clicar(NSPoint(x: b.minX + 68, y: b.minY + 66)); prova("Clique em Autorizar no balão resolve o pedido", central.pedidos.isEmpty); foto("clique-autorizar")

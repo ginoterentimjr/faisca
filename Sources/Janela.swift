@@ -72,7 +72,7 @@ final class JanelaChita {
     private(set) var espiando = false, escondida = false
     private var voltarAEspiar = false, voltarAEsconder = false
     private var origemAntes: NSPoint?
-    var menu: (() -> NSMenu)?, abrirAjustes: (() -> Void)?, mudouLugar: (() -> Void)?, aoClicar: (() -> Void)?
+    var menu: (() -> NSMenu)?, abrirAjustes: (() -> Void)?, mudouLugar: (() -> Void)?, aoClicar: (() -> Void)?, arrastou: (() -> Void)?, aoMinimizar: (() -> Void)?
     private let d = UserDefaults.standard
 
     init?(central: Central) {
@@ -159,7 +159,11 @@ final class JanelaChita {
         let v = (NSScreen.screens.first { $0.frame.intersects(f) } ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
         painel.setFrameOrigin(NSPoint(x: min(max(f.minX, v.minX), v.maxX - f.width), y: min(max(f.minY, v.minY), v.maxY - f.height))); mudouLugar?()
     }
-    func moveu() { mudouLugar?() }
+    func moveu() { arrastou?(); mudouLugar?() }
+    func deslizar(para o: NSPoint) {
+        NSAnimationContext.runAnimationGroup { c in c.duration = 0.34; c.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1); painel.animator().setFrameOrigin(o) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { [weak self] in self?.mudouLugar?() }
+    }
     func soltou() {
         trazerParaTela()
         if !espiando { d.set(NSStringFromPoint(painel.frame.origin), forKey: "lugar") } else { painel.setFrameOrigin(NSPoint(x: painel.frame.minX, y: tela.visibleFrame.minY)) }
@@ -169,14 +173,13 @@ final class JanelaChita {
     func clicou() {
         if espiando { restaurar(); return }
         aoClicar?()
-        if central.pedidos.isEmpty { central.viver("carinho", por: 2.4) }
     }
 
     // MARK: Minimizar e reaparecer
 
     func minimizar(animado: Bool = true) {
         guard !espiando && !escondida else { return }
-        voltarAEspiar = false; voltarAEsconder = false
+        aoMinimizar?(); voltarAEspiar = false; voltarAEsconder = false
         if !central.demonstracao { d.set(true, forKey: "minimizada") }
         mostrarControles(false)
         if central.ajustes.minimizar == .sumir { escondida = true; painel.orderOut(nil); mudouLugar?(); return }

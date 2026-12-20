@@ -4,13 +4,15 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct AjustesView: View {
-    enum Aba: String, CaseIterable { case ias = "Conexões", autonomia = "Autonomia", avisos = "Avisos", aparencia = "Aparência", diario = "Diário" }
+    enum Aba: String, CaseIterable { case ias = "Conexões", autonomia = "Autonomia", avisos = "Avisos", aparencia = "Aparência", satelites = "Aplicativos", diario = "Diário" }
     @ObservedObject var central: Central
     @ObservedObject var atualizador: Atualizador
     @State var aba = Aba.ias
     @State private var chaveManus = ""
     @State private var erro: String?
     @State private var extra = ""
+    @State private var novoNome = ""
+    @State private var novoEndereco = ""
     @State private var iniciar = SMAppService.mainApp.status == .enabled
 
     init(central: Central, atualizador: Atualizador, aba: Aba = .ias) { self.central = central; self.atualizador = atualizador; _aba = State(initialValue: aba) }
@@ -23,7 +25,7 @@ struct AjustesView: View {
                     .padding(.horizontal, 14).padding(.vertical, 9).overlay(alignment: .bottom) { Rectangle().fill(aba == a ? GT.laranja : .clear).frame(height: 2) } }
                 Spacer() }.padding(.horizontal, 18).background(GT.cartao).overlay(alignment: .bottom) { Rectangle().fill(GT.fio).frame(height: 1) }
             ScrollView { VStack(alignment: .leading, spacing: 18) {
-                switch aba { case .ias: ias; case .autonomia: autonomia; case .avisos: avisos; case .aparencia: aparencia; case .diario: diario }
+                switch aba { case .ias: ias; case .autonomia: autonomia; case .avisos: avisos; case .aparencia: aparencia; case .satelites: satelites; case .diario: diario }
             }.padding(24).frame(maxWidth: .infinity, alignment: .leading) }
         }
         .background(GT.papel).frame(minWidth: 700, minHeight: 560).environment(\.colorScheme, .light).tint(GT.laranja).ignoresSafeArea(.container, edges: .top)
@@ -153,6 +155,38 @@ struct AjustesView: View {
             Text(central.ajustes.atualizacao.explica + (central.ajustes.atualizacao == .manual ? "" : " A busca no GitHub acontece a cada duas horas.")).font(GT.fonte(12.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 12) { Button("Procurar atualização") { Task { await atualizador.conferir(manual: true) } }.buttonStyle(BotaoClaro()).disabled(atualizador.ocupado); Text(atualizador.resumo).font(GT.fonte(12.5)).foregroundStyle(GT.corpo) }
         }
+    }
+
+    // MARK: Aplicativos em órbita
+
+    private var satelites: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Um clique na chita abre estes aplicativos em órbita ao redor dela. Com pedido em aberto, o clique mostra o pedido, e os aplicativos ficam no botão direito.").font(GT.fonte(13.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
+            Sobrancelha(texto: "Em órbita")
+            ForEach($central.ajustes.satelites) { $s in
+                HStack(spacing: 12) {
+                    Toggle("", isOn: $s.ativo).labelsHidden().toggleStyle(.switch).controlSize(.small)
+                    Image(nsImage: s.imagem).resizable().interpolation(.high).frame(width: 34, height: 34).opacity(s.ativo ? 1 : 0.4)
+                    VStack(alignment: .leading, spacing: 1) { Text(s.nome).font(GT.fonte(13.5, .medio)).foregroundStyle(GT.tinta); Text(s.pacote != nil ? (s.instalado != nil ? "Aplicativo instalado neste Mac" : "Ainda não instalado neste Mac: abre a página") : (URL(string: s.endereco ?? "")?.host ?? "Página da web")).font(GT.fonte(12)).foregroundStyle(GT.suave) }
+                    Spacer()
+                    Button { mover(s.id, -1) } label: { Image(systemName: "chevron.up") }.buttonStyle(.plain).help("Antes na órbita")
+                    Button { mover(s.id, 1) } label: { Image(systemName: "chevron.down") }.buttonStyle(.plain).help("Depois na órbita")
+                    Button("Remover") { central.ajustes.satelites.removeAll { $0.id == s.id } }.buttonStyle(BotaoClaro())
+                }.foregroundStyle(GT.corpo).padding(10).background(RoundedRectangle(cornerRadius: 12).fill(GT.cartao)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(GT.fio)) }
+            Sobrancelha(texto: "Acrescentar")
+            HStack(spacing: 8) {
+                TextField("Nome", text: $novoNome).textFieldStyle(.roundedBorder).font(GT.fonte(13)).frame(width: 170); TextField("Endereço da página", text: $novoEndereco).textFieldStyle(.roundedBorder).font(GT.fonte(13)).frame(maxWidth: 260)
+                Button("Página") { if let u = Satelite.pagina(novoEndereco) { central.ajustes.satelites.append(Satelite(id: UUID().uuidString, nome: novoNome.isEmpty ? (u.host ?? "Página") : novoNome, icone: "generico", endereco: u.absoluteString)); novoNome = ""; novoEndereco = "" } }.buttonStyle(BotaoPrincipal()).disabled(Satelite.pagina(novoEndereco) == nil)
+                Button("Aplicativo do Mac…") { escolherApp() }.buttonStyle(BotaoClaro())
+            }
+            Button("Restaurar os aplicativos originais") { let meus = central.ajustes.satelites.filter { s in !Satelite.padrao.contains { $0.id == s.id } }; central.ajustes.satelites = Satelite.padrao + meus }.buttonStyle(BotaoClaro())
+        }
+    }
+    private func mover(_ id: String, _ d: Int) { guard let i = central.ajustes.satelites.firstIndex(where: { $0.id == id }) else { return }; let j = i + d; guard central.ajustes.satelites.indices.contains(j) else { return }; central.ajustes.satelites.swapAt(i, j) }
+    private func escolherApp() {
+        let p = NSOpenPanel(); p.allowedContentTypes = [.application]; p.directoryURL = URL(fileURLWithPath: "/Applications"); p.prompt = "Acrescentar"
+        guard p.runModal() == .OK, let u = p.url, let b = Bundle(url: u)?.bundleIdentifier else { return }
+        central.ajustes.satelites.append(Satelite(id: UUID().uuidString, nome: FileManager.default.displayName(atPath: u.path).replacingOccurrences(of: ".app", with: ""), icone: "app", pacote: b))
     }
 
     // MARK: Diário

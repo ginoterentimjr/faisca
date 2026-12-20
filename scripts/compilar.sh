@@ -16,7 +16,7 @@ lipo -create -output "$APP/Contents/MacOS/Faisca" build/Faisca-arm64 build/Faisc
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string "$VERSAO" "$APP/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$COMPILACAO" "$APP/Contents/Info.plist"
-cp -R Resources/pecas Resources/Fonts Resources/*.lproj Resources/esqueleto.json Resources/*.wav Resources/logo-gt-mark.png Resources/barra.png "$R/"
+cp -R Resources/pecas Resources/satelites Resources/Fonts Resources/*.lproj Resources/esqueleto.json Resources/*.wav Resources/logo-gt-mark.png Resources/barra.png "$R/"
 CONJ=build/AppIcon.iconset; mkdir -p "$CONJ"
 for s in 16 32 128 256 512; do
   sips -z $s $s Resources/icone-1024.png --out "$CONJ/icon_${s}x${s}.png" >/dev/null

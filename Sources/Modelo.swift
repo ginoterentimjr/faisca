@@ -233,6 +233,8 @@ struct Ajustes: Codable, Equatable {
     var horaManha = 9
     var sempre: Set<Risco.Assunto> = Set(Risco.Assunto.allCases)
     var atualizacao = Atualizacao.instalar
+    var satelites = Satelite.padrao
+    var satelitesConhecidos = Set(Satelite.padrao.map(\.id))
 
     func ligada(_ ia: IA) -> Bool { ligadas[ia.id] ?? true }
 
@@ -247,6 +249,7 @@ struct Ajustes: Codable, Equatable {
         animacao = v(.animacao, animacao); economizarNaBateria = v(.economizarNaBateria, economizarNaBateria); olhosSeguem = v(.olhosSeguem, olhosSeguem)
         minimizar = v(.minimizar, minimizar); som = v(.som, som); volume = v(.volume, volume); notificacao = v(.notificacao, notificacao)
         repetirMinutos = v(.repetirMinutos, repetirMinutos); horaManha = v(.horaManha, horaManha); sempre = v(.sempre, sempre); atualizacao = v(.atualizacao, atualizacao)
+        if c.contains(.satelites) { satelites = Satelite.juntar(v(.satelites, satelites), conhecidos: v(.satelitesConhecidos, [])) }
     }
 }
 

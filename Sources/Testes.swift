@@ -81,6 +81,14 @@ enum Testes {
         prova("Notificação: outros aplicativos são ignorados", Detector.aviso(["WhatsApp", "Claude", "Preciso da sua aprovação"]) == nil && Detector.aviso(["Mail", "Fulano", "Aprovação do orçamento"]) == nil)
         prova("Endereços: reconhece só os das IAs", Catalogo.porSite("chatgpt.com") == gpt && Catalogo.porSite("www.manus.im") == manus && Catalogo.porSite("falsochatgpt.com") == nil)
 
+        // Aplicativos em órbita
+        prova("Órbita: satélites à mesma distância e sem sobreposição", { let r = Orbita.raio(chita: CGSize(width: 200, height: 221), quantos: 10, tela: CGSize(width: 1440, height: 870)), p = (0..<10).map { Orbita.ponto($0, de: 10, fase: 0.7, raio: r) }; return p.allSatisfy { abs(hypot($0.x, $0.y) - r) < 0.01 } && (0..<10).allSatisfy { hypot(p[$0].x - p[($0 + 1) % 10].x, p[$0].y - p[($0 + 1) % 10].y) > 70 } }())
+        prova("Órbita: cabe inteira na tela, mesmo com a chita no canto", { let v = CGRect(x: 0, y: 70, width: 1440, height: 800), c = Orbita.centro(CGPoint(x: 1400, y: 90), raio: 160, tela: v); return v.insetBy(dx: 219, dy: 219).contains(c) }())
+        prova("Órbita: a mola assenta em 1", abs(Orbita.mola(1.5) - 1) < 0.001 && Orbita.mola(0) == 0)
+        prova("Satélites: só abrem páginas da web", Satelite.pagina("ginoterentim.com") != nil && Satelite.pagina("file:///etc/hosts") == nil && Satelite.pagina("javascript:alert(1)") == nil)
+        prova("Satélites: ícone de todos os aplicativos no pacote", Satelite.padrao.allSatisfy { Bundle.main.url(forResource: $0.icone, withExtension: "png", subdirectory: "satelites") != nil && ($0.endereco.flatMap(Satelite.pagina) != nil) })
+        prova("Satélites: o que você remove não volta numa versão nova", { var a = Ajustes(); a.satelites.removeAll { $0.id == "quiz" }; let d = try! JSONEncoder().encode(a); return (try? JSONDecoder().decode(Ajustes.self, from: d))?.satelites.contains { $0.id == "quiz" } == false }())
+
         // Ajustes e versões
         prova("Ajustes: versão antiga não perde dados", (try? JSONDecoder().decode(Ajustes.self, from: Data(#"{"tamanho":321}"#.utf8)))?.tamanho == 321)
         let pub = #"{"tag_name":"v1.0.12","body":"- Primeira\n- Segunda\n\n**Para instalar:** baixe\n- outra","assets":[{"name":"Faisca.zip","digest":"sha256:AB12","browser_download_url":"https://github.com/ginoterentimjr/faisca/releases/download/v1.0.12/Faisca.zip"}]}"#
