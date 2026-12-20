@@ -2,7 +2,7 @@
 # Abre o aplicativo de verdade e conversa com ele pelos ganchos, como o Codex e o Claude Code fazem. Só para a compilação.
 set -uo pipefail
 cd "$(dirname "$0")/.."; F="$PWD/build/Faisca.app/Contents/MacOS/Faisca"; ID=br.com.ginoterentim.faisca; ERROS=0
-[ -n "${CI:-}" ] || { echo "Este roteiro altera os ajustes da Faísca e roda apenas na compilação."; exit 1; }
+[ -n "${CI:-}" ] || { echo "Este roteiro altera os ajustes da Faísca e funciona apenas na compilação."; exit 1; }
 defaults write $ID autonomias -data "$(printf '[{"iaID":"gpt","conversaID":"c1","titulo":"prova","criada":0},{"iaID":"claude","titulo":"prova","criada":0}]' | xxd -p | tr -d '\n')"
 "$F" & APP=$!; sleep 4
 pedir() { # origem, sessão, comando
