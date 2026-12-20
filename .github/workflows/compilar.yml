@@ -50,11 +50,16 @@ jobs:
 
           Pelo Terminal: `curl -fsSL https://raw.githubusercontent.com/ginoterentimjr/faisca/main/instalar.sh | bash`
           N
-          gh release create "v$VERSAO" dist/Faisca.pkg dist/Faisca.dmg dist/Faisca.zip --title "Faísca $VERSAO" --notes-file notas.md --latest
+          python3 - <<'P'
+          import hashlib, json, os
+          v = os.environ["VERSAO"]
+          json.dump({"tag_name": "v" + v, "body": open("NOVIDADES.md").read(), "assets": [{"name": "Faisca.zip", "digest": "sha256:" + hashlib.sha256(open("dist/Faisca.zip", "rb").read()).hexdigest(),
+            "browser_download_url": f"https://github.com/ginoterentimjr/faisca/releases/download/v{v}/Faisca.zip"}]}, open("dist/versao.json", "w"), ensure_ascii=False)
+          P
+          gh release create "v$VERSAO" dist/Faisca.pkg dist/Faisca.dmg dist/Faisca.zip dist/versao.json --title "Faísca $VERSAO" --notes-file notas.md --latest
       - name: Provar a atualização automática
-        if: github.ref == 'refs/heads/main'
-        continue-on-error: true
+        env: { GH_TOKEN: "${{ github.token }}" }
         run: ./scripts/provar-atualizacao.sh
       - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/main'
+        if: always()
         with: { name: atualizacao, path: "fotos-*.png", retention-days: 5, if-no-files-found: ignore }

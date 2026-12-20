@@ -20,7 +20,8 @@ final class Atualizador: ObservableObject {
     private weak var central: Central?
     private var relogio: Timer?, tique: Timer?, adiadaAte: Date?, recolhida = false
     private let d = UserDefaults.standard
-    nonisolated static let ultima = URL(string: "https://api.github.com/repos/ginoterentimjr/faisca/releases/latest")!
+    /// O arquivo publicado junto com cada versão não tem limite de consultas. A API do GitHub, que tem, fica de reserva.
+    nonisolated static let fontes = ["https://github.com/ginoterentimjr/faisca/releases/latest/download/versao.json", "https://api.github.com/repos/ginoterentimjr/faisca/releases/latest"].map { URL(string: $0)! }
     static let espera = 30
 
     init(central: Central) { self.central = central }
@@ -71,13 +72,24 @@ final class Atualizador: ObservableObject {
         if disponivel != nil && !manual { return }
         ocupado = true; defer { ocupado = false }
         do {
-            var r = URLRequest(url: Self.ultima, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15); r.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            let (dados, resp) = try await URLSession.shared.data(for: r)
-            guard (resp as? HTTPURLResponse)?.statusCode == 200, let achada = Self.ler(dados) else { throw URLError(.badServerResponse) }
+            let achada = try await consultar()
+            Suporte.anotar("Última versão publicada: \(achada.nova.versao); instalada: \(versao)")
             ultimaBusca = Date(); recolhida = false
             guard achada.numero > compilacao else { if manual { fase = .emDia; recolherDepois(5) }; return }
             anunciar(achada.nova)
-        } catch { if manual { recolhida = false; fase = .falhou("O GitHub não respondeu. Confira a internet e tente novamente.") } }
+        } catch { Suporte.anotar("A busca falhou: \(error.localizedDescription)"); if manual { recolhida = false; fase = .falhou("O GitHub não respondeu. Confira a internet e tente novamente.") } }
+    }
+
+    private func consultar() async throws -> (numero: Int, nova: Nova) {
+        for u in Self.fontes {
+            do {
+                let (d, r) = try await URLSession.shared.data(for: URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15))
+                let c = (r as? HTTPURLResponse)?.statusCode ?? 0
+                if c == 200, let a = Self.ler(d) { return a }
+                Suporte.anotar("\(u.host ?? "") respondeu \(c)")
+            } catch { Suporte.anotar("\(u.host ?? ""): \(error.localizedDescription)") }
+        }
+        throw URLError(.badServerResponse)
     }
 
     private func anunciar(_ n: Nova) {
@@ -100,7 +112,7 @@ final class Atualizador: ObservableObject {
 
     func instalarAgora() {
         guard let n = disponivel, let url = URL(string: n.endereco) else { return }
-        pararContagem(); recolhida = false; fase = .baixando(n.versao)
+        pararContagem(); recolhida = false; fase = .baixando(n.versao); Suporte.anotar("Baixando \(n.endereco)")
         Task {
             do {
                 let (arq, resp) = try await URLSession.shared.download(from: url)
@@ -109,10 +121,10 @@ final class Atualizador: ObservableObject {
                     let soma = SHA256.hash(data: try Data(contentsOf: arq)).map { String(format: "%02x", $0) }.joined()
                     guard soma == esperada.lowercased() else { throw Falha(m: "O arquivo baixado não confere com o publicado. Nada foi alterado.") }
                 }
-                fase = .instalando(n.versao)
+                fase = .instalando(n.versao); Suporte.anotar("Arquivo conferido; instalando \(n.versao)")
                 try await Task.sleep(nanoseconds: 1_200_000_000)
                 try trocar(arq, n)
-            } catch let f as Falha { fase = .falhou(f.m) } catch { fase = .falhou(error.localizedDescription) }
+            } catch let f as Falha { Suporte.anotar("Falha: \(f.m)"); fase = .falhou(f.m) } catch { Suporte.anotar("Falha: \(error)"); fase = .falhou(error.localizedDescription) }
         }
     }
 
@@ -142,4 +154,13 @@ final class Atualizador: ObservableObject {
     }
 
     func demonstrar(_ f: Fase, contagem c: Int? = nil) { recolhida = false; fase = f; contagem = c }
+}
+
+/// Registro curto das etapas, para diagnóstico: ~/Library/Logs/Faisca.log. Nunca inclui o conteúdo dos pedidos.
+enum Suporte {
+    static let arquivo = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Faisca.log")
+    static func anotar(_ t: String) {
+        let f = ISO8601DateFormatter(), l = Data((f.string(from: Date()) + "  " + t + "\n").utf8)
+        if let h = try? FileHandle(forWritingTo: arquivo) { if (try? h.seekToEnd()) ?? 0 > 300_000 { try? h.truncate(atOffset: 0) }; try? h.write(contentsOf: l); try? h.close() } else { try? l.write(to: arquivo) }
+    }
 }
