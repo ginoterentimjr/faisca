@@ -57,6 +57,11 @@ struct AjustesView: View {
 
     private var ias: some View {
         VStack(alignment: .leading, spacing: 14) {
+            Sobrancelha(texto: "A sua IA principal")
+            HStack(spacing: 12) { Picker("", selection: $central.ajustes.principal) { ForEach([Catalogo.claude, Catalogo.gpt, Catalogo.manus]) { Text($0.nome).tag($0.id) } }.labelsHidden().pickerStyle(.segmented).frame(width: 260)
+                Text("Recebe o que você pede à Faísca sem citar outra IA.").font(GT.fonte(12.5)).foregroundStyle(GT.corpo) }
+            Text("Os pedidos gerais seguem para a conversa Faísca, criada na primeira vez. No Manus, o envio é direto e a resposta volta para a Faísca. No Claude e no GPT, a conversa se abre com o pedido escrito, e você envia com Enter.").font(GT.fonte(12.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
+            Button("Esquecer as conversas guardadas") { central.caderno.limpar(); central.dizer("Caderno de conversas limpo.") }.buttonStyle(BotaoClaro()).help("A Faísca guarda neste Mac só o título e o endereço das conversas, para achá-las pelo nome")
             Sobrancelha(texto: "Permissão do macOS")
             cartao("accessibility", "Acessibilidade", central.temAcessibilidade ? "Liberada. A Faísca lê o texto das janelas e das notificações das suas IAs, sem capturar imagem da tela." : "Necessária para perceber os pedidos do Claude, do GPT e do Manus nas janelas e nas notificações do Mac. A Faísca lê apenas o texto das IAs ligadas abaixo.", central.temAcessibilidade) {
                 if !central.temAcessibilidade { Button("Liberar") { FonteTelas.pedirPermissao(); Self.painelSistema("Privacy_Accessibility") }.buttonStyle(BotaoPrincipal()) } }
@@ -184,6 +189,7 @@ struct AjustesView: View {
             chave("Sempre na frente", "Acima das outras janelas, em todas as mesas e também em tela cheia.", $central.ajustes.sempreFrente)
             linha("Ao minimizar") { Picker("", selection: $central.ajustes.minimizar) { ForEach(Ajustes.Minimizar.allCases, id: \.self) { Text($0.nome) } }.labelsHidden().pickerStyle(.segmented).frame(width: 330) }
             chave("Abrir ao iniciar o Mac", "", Binding(get: { iniciar }, set: { v in do { if v { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } } catch { erro = error.localizedDescription }; iniciar = SMAppService.mainApp.status == .enabled }))
+            chave("Mostrar no Dock", "O ícone da Faísca fica na barra do Mac. Para fixá-lo mesmo com ela fechada, clique nele com o botão direito e escolha Opções, Manter no Dock.", $central.ajustes.noDock)
             Sobrancelha(texto: "Movimento")
             linha("Animação") { Picker("", selection: $central.ajustes.animacao) { ForEach(Ajustes.Animacao.allCases, id: \.self) { Text($0.nome) } }.labelsHidden().pickerStyle(.segmented).frame(width: 330) }
             chave("Economizar na bateria", "Menos quadros por segundo quando o Mac estiver fora da tomada.", $central.ajustes.economizarNaBateria)
@@ -191,7 +197,7 @@ struct AjustesView: View {
             Sobrancelha(texto: "Atualização")
             linha("Versão nova") { Picker("", selection: $central.ajustes.atualizacao) { ForEach(Ajustes.Atualizacao.allCases, id: \.self) { Text($0.nome) } }.labelsHidden().pickerStyle(.segmented).frame(width: 430) }
             Text(central.ajustes.atualizacao.explica + (central.ajustes.atualizacao == .manual ? "" : " A busca no GitHub acontece a cada duas horas.")).font(GT.fonte(12.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 12) { Button("Procurar atualização") { Task { await atualizador.conferir(manual: true) } }.buttonStyle(BotaoClaro()).disabled(atualizador.ocupado); Text(atualizador.resumo).font(GT.fonte(12.5)).foregroundStyle(GT.corpo) }
+            HStack(spacing: 12) { Button("Verificar atualizações") { Task { await atualizador.conferir(manual: true) } }.buttonStyle(BotaoClaro()).disabled(atualizador.ocupado); Text(atualizador.resumo).font(GT.fonte(12.5)).foregroundStyle(GT.corpo) }
         }
     }
 

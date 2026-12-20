@@ -43,6 +43,7 @@ enum Fala {
             default: return "Gino, o Dante precisa de você. " + (inteira ? limpar(p.conversa, 90) + ". " + limpar(p.texto, 320) : "")
             }
         }
+        if p.ehEspera { return "Gino, o \(p.ia.nome) espera a sua resposta" + (inteira && !p.conversa.isEmpty ? ", na conversa \(limpar(p.conversa, 70))." : ".") }
         let quem = "Gino, o \(p.ia.nome) precisa da sua autorização."
         guard inteira else { return quem }
         let risco = p.risco.assuntos.first.map { " Atenção: \($0.efeito)." } ?? ""

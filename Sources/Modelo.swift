@@ -64,6 +64,9 @@ struct Pedido: Identifiable, Equatable {
     /// Preenchido quando havia autonomia, mas o assunto exige a sua resposta.
     var retidoPor: String?
 
+    /// A conversa parou para ouvir você: não há o que autorizar, só responder por lá.
+    var ehEspera: Bool { id.hasPrefix("espera:") }
+
     var podeAutorizar: Bool {
         guard !ia.soObserva else { return false }
         switch canal {
@@ -216,7 +219,7 @@ struct Ajustes: Codable, Equatable {
         var explica: String { switch self {
             case .instalar: return "A Faísca avisa, baixa e instala em 30 segundos, com a opção de deixar para mais tarde."
             case .avisar: return "A Faísca avisa e só instala depois do seu clique."
-            case .manual: return "Nenhuma busca automática. Use Procurar atualização, no botão direito." } } }
+            case .manual: return "Nenhuma busca automática. Use Verificar atualizações, no botão direito." } } }
 
     enum AvisosDante: String, Codable, CaseIterable { case precisa, respostas, tudo
         var nome: String { self == .precisa ? "Só o que espera por mim" : self == .respostas ? "Também as respostas prontas" : "Tudo" }
@@ -254,6 +257,8 @@ struct Ajustes: Codable, Equatable {
     var vozRespeitaMicrofone = true
     var escuta = true
     var danteAvisa = AvisosDante.respostas
+    var principal = "claude"           // para onde vão os pedidos feitos à Faísca
+    var noDock = false
 
     func ligada(_ ia: IA) -> Bool { ligadas[ia.id] ?? true }
 
@@ -269,6 +274,7 @@ struct Ajustes: Codable, Equatable {
         minimizar = v(.minimizar, minimizar); som = v(.som, som); volume = v(.volume, volume); notificacao = v(.notificacao, notificacao)
         repetirMinutos = v(.repetirMinutos, repetirMinutos); horaManha = v(.horaManha, horaManha); sempre = v(.sempre, sempre); atualizacao = v(.atualizacao, atualizacao)
         voz = v(.voz, voz); timbre = v(.timbre, timbre); volumeVoz = v(.volumeVoz, volumeVoz); falaInteira = v(.falaInteira, falaInteira); vozRespeitaMicrofone = v(.vozRespeitaMicrofone, vozRespeitaMicrofone)
+        principal = v(.principal, principal); noDock = v(.noDock, noDock)
         escuta = v(.escuta, escuta); danteAvisa = v(.danteAvisa, danteAvisa); vozID = (try? c.decodeIfPresent(String.self, forKey: .vozID)) ?? nil
         if c.contains(.satelites) { satelites = Satelite.juntar(v(.satelites, satelites), conhecidos: v(.satelitesConhecidos, [])) }
     }

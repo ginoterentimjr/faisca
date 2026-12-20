@@ -9,7 +9,10 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     @Published var ajustes: Ajustes { didSet { if ajustes != oldValue { gravarAjustes(); aplicarAjustes() } } }
     @Published private(set) var autonomias: [Autonomia] = []
     @Published private(set) var diario: [Registro] = []
-    @Published private(set) var trabalhando: [String: Date] = [:]          // IA em andamento, por fonte
+    @Published private(set) var trabalhando: [String: Date] = [:]          // conversa em andamento, por fonte
+    @Published private(set) var prontas: [Trabalho] = []                   // terminaram e esperam você
+    private var detalhes: [String: Trabalho] = [:], certos = Set<String>(), ausencias: [String: Int] = [:]
+    let caderno: Caderno
     @Published private(set) var silencioAte: Date?
     @Published private(set) var recado: String?                            // faixa curta no balão
     @Published private(set) var situacaoManus: String?
@@ -33,7 +36,8 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     let voz = Voz(), escuta = Escuta()
 
     let demonstracao: Bool
-    private let ganchos = GanchoServidor(), telas = FonteTelas(), manus = FonteManus(), dante = FonteDante()
+    private let ganchos = GanchoServidor(), telas = FonteTelas(), dante = FonteDante()
+    let manus = FonteManus()
     private var elementos: [String: (AXUIElement?, AXUIElement?)] = [:]
     private var faltas: [String: Int] = [:]
     private var titulos: [String: String] = [:]
@@ -46,6 +50,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
 
     init(demonstracao: Bool) {
         self.demonstracao = demonstracao
+        caderno = Caderno(arquivo: demonstracao ? nil : Pastas.apoio.appendingPathComponent("conversas.json"))
         ajustes = demonstracao ? Ajustes() : (d.data(forKey: "ajustes").flatMap { try? JSONDecoder().decode(Ajustes.self, from: $0) } ?? Ajustes())
         super.init()
         for m in [voz.objectWillChange, escuta.objectWillChange] { m.sink { [weak self] in self?.objectWillChange.send() }.store(in: &repasses) }
@@ -63,6 +68,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         ganchos.ligar()
         telas.leu = { [weak self] v in MainActor.assumeIsolated { self?.receber(v) } }
         telas.avisou = { [weak self] a in MainActor.assumeIsolated { self?.receber(a) } }
+        telas.viu = { [weak self] l in MainActor.assumeIsolated { self?.caderno.anotar(l) } }
         telas.ligar()
         manus.mudou = { [weak self] p, n in MainActor.assumeIsolated { self?.receberManus(p, ativas: n) } }
         manus.situacao = { [weak self] s in MainActor.assumeIsolated { self?.situacaoManus = s } }
@@ -147,17 +153,17 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         switch nome {
         case "UserPromptSubmit":
             if titulos[chaveTitulo] == nil, let t = ev["prompt"] as? String { if titulos.count > 300 { titulos.removeAll() }; titulos[chaveTitulo] = t.aparado(60); d.set(titulos, forKey: "titulos") }
-            trabalhando[chaveTitulo] = Date(); resolver(sessao: sessao, ia: ia)
+            comecou(chaveTitulo, ia, ServicoResposta.nomeApp(origem: m.origem)); resolver(sessao: sessao, ia: ia)
         case "PermissionRequest":
-            trabalhando[chaveTitulo] = Date()
+            comecou(chaveTitulo, ia, ServicoResposta.nomeApp(origem: m.origem))
             let t = GanchoLeitor.descrever(ev), entrada = (ev["tool_input"]).map { "\($0)" } ?? ""
             let id = "gancho:" + ia.id + ":" + sessao + ":" + (m.aguarda ? String(m.fd) : t)
             chegou(Pedido(id: id, ia: ia, conversaID: sessao, conversa: GanchoLeitor.titulo(ev, guardado: titulos[chaveTitulo]), texto: t,
                           respostas: m.aguarda ? ["Autorizar", "Recusar"] : ["Permitir uma vez", "Permitir sempre", "Negar"],
                           canal: m.aguarda && !ia.soObserva ? .gancho(m.fd) : .aviso, risco: Risco.ler(t + " " + entrada), endereco: nil, app: ServicoResposta.nomeApp(origem: m.origem)))
-        case "PostToolUse": trabalhando[chaveTitulo] = Date(); resolver(sessao: sessao, ia: ia)
+        case "PostToolUse": comecou(chaveTitulo, ia, ServicoResposta.nomeApp(origem: m.origem)); resolver(sessao: sessao, ia: ia)
         case "Stop", "SessionEnd":
-            let ativa = trabalhando.removeValue(forKey: chaveTitulo) != nil
+            let ativa = trabalhando.removeValue(forKey: chaveTitulo) != nil; detalhes[chaveTitulo] = nil
             resolver(sessao: sessao, ia: ia)
             if nome == "Stop", ativa { concluiu(ia, conversa: GanchoLeitor.titulo(ev, guardado: titulos[chaveTitulo])) }
         default: break
@@ -169,8 +175,33 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         pedidos[i].canal = .aviso; pedidos[i].respostas = ["Responder no \(pedidos[i].app ?? pedidos[i].ia.nome)"]
     }
 
-    private func receberManus(_ lista: [Pedido], ativas: Int) {
-        if ativas == 0 { if trabalhando["manus"] != nil { trabalhando["manus"] = nil } } else if trabalhando["manus"] == nil { trabalhando["manus"] = Date() }
+    private func comecou(_ k: String, _ ia: IA, _ app: String?) { trabalhando[k] = Date(); if detalhes[k] == nil { detalhes[k] = Trabalho(id: k, ia: ia, titulo: titulos[k] ?? "", app: app, endereco: nil, desde: Date()) } }
+
+    /// As conversas em andamento agora, da mais antiga para a mais nova, sem repetir a mesma conversa vista por duas fontes.
+    var trabalhos: [Trabalho] {
+        var vistos = Set<String>()
+        return trabalhando.keys.compactMap { detalhes[$0] }.sorted { ($0.desde, $0.id) < ($1.desde, $1.id) }.filter { $0.titulo.isEmpty || vistos.insert($0.ia.id + $0.titulo).inserted }
+    }
+    func abrir(_ t: Trabalho) {
+        prontas.removeAll { $0.id == t.id }
+        guard !demonstracao else { return }
+        if let u = t.endereco { let c = ConversaIA(ia: t.ia.id, titulo: t.titulo, endereco: u); if t.ia.id == "manus" || c.paraAbrir.scheme == "claude" || t.app == nil { NSWorkspace.shared.open(c.paraAbrir); return } }
+        FonteTelas.abrir(app: t.app, ia: t.ia, titulo: t.titulo, url: nil)
+    }
+    private var aFrente: IA? { NSWorkspace.shared.frontmostApplication?.localizedName.flatMap { Catalogo.porApp($0, extras: ajustes.extras) } }
+    /// A resposta terminou enquanto você estava em outro aplicativo: a conversa fica na lista das prontas até você abri-la.
+    private func terminou(_ t: Trabalho) {
+        prontas.removeAll { $0.id == t.id }; prontas.insert(Trabalho(id: t.id, ia: t.ia, titulo: t.titulo, app: t.app, endereco: t.endereco, desde: Date()), at: 0)
+        if prontas.count > 4 { prontas.removeLast() }
+        concluiu(t.ia, conversa: t.titulo)
+    }
+    func diagnosticar(_ f: @escaping (String) -> Void) { if demonstracao { f("Demonstração") } else { telas.diagnosticar(f) } }
+
+    private func receberManus(_ lista: [Pedido], ativas: [FonteManus.Tarefa]) {
+        let chaves = Set(ativas.map { "manus:" + $0.id })
+        for k in trabalhando.keys where k.hasPrefix("manus:") && !chaves.contains(k) { trabalhando[k] = nil; detalhes[k] = nil }
+        for t in ativas where trabalhando["manus:" + t.id] == nil { let k = "manus:" + t.id; trabalhando[k] = Date(); detalhes[k] = Trabalho(id: k, ia: Catalogo.manus, titulo: t.titulo.aparado(70), app: nil, endereco: t.endereco, desde: Date()) }
+        caderno.anotar(ativas.compactMap { t in t.endereco.map { ConversaIA(ia: "manus", titulo: t.titulo, endereco: $0) } })
         let vivos = Set(lista.map(\.id))
         for p in pedidos where p.id.hasPrefix("manus:") && !vivos.contains(p.id) { sair(p.id, .resolvido) }
         lista.forEach(chegou)
@@ -178,9 +209,16 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
 
     private func receber(_ visoes: [FonteTelas.Visao]) {
         var vistos = Set<String>()
-        let ativos = Set(visoes.filter(\.trabalhando).map { "tela:" + $0.ia.id })
-        for k in trabalhando.keys where k.hasPrefix("tela:") && !ativos.contains(k) { trabalhando[k] = nil }
-        for k in ativos where trabalhando[k] == nil { trabalhando[k] = Date() }
+        acompanhar(visoes)
+        for v in visoes {
+            // Com a conversa à frente, você já está vendo a pergunta.
+            if v.esperando, v.achado == nil, aFrente != v.ia { esperar(v.ia, v.titulo, v.app, v.pagina, &vistos) }
+            for t in v.esperandoNaLista where t != v.titulo { esperar(v.ia, t, v.app, caderno.lista.first { $0.ia == v.ia.id && $0.titulo == t }?.endereco, &vistos) }
+        }
+        for p in pedidos where p.ehEspera && !vistos.contains(p.id) && visoes.contains(where: { $0.ia == p.ia }) {
+            let aberta = visoes.contains { $0.ia == p.ia && $0.titulo == p.conversaID && $0.esperando }
+            faltas[p.id, default: 0] += aberta ? 0 : 1; if faltas[p.id]! >= 3 { sair(p.id, .resolvido, festa: false) }
+        }
         for v in visoes {
             guard let a = v.achado else { continue }
             // Codex e Claude Code já chegam pelo gancho oficial: não duplicar pela janela.
@@ -197,6 +235,28 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             faltas[p.id, default: 0] += 1
             if faltas[p.id]! >= 2 { sair(p.id, .resolvido) }
         }
+    }
+
+    private func esperar(_ ia: IA, _ titulo: String, _ app: String, _ pagina: URL?, _ vistos: inout Set<String>) {
+        guard !pedidos.contains(where: { $0.ia == ia && $0.conversaID == titulo && !$0.ehEspera }) else { return }
+        let id = "espera:" + ia.id + ":" + titulo; vistos.insert(id); faltas[id] = 0
+        chegou(Pedido(id: id, ia: ia, conversaID: titulo, conversa: titulo, texto: "Esta conversa parou e espera a sua resposta.", respostas: [], canal: .aviso, risco: Risco(), endereco: pagina.map { ConversaIA(ia: ia.id, titulo: titulo, endereco: $0).paraAbrir }, app: app))
+    }
+    private func acompanhar(_ visoes: [FonteTelas.Visao]) {
+        let agora = Date(); var vivos: [String: Trabalho] = [:]
+        for v in visoes {
+            if let u = v.pagina, ConversaIA.ehConversa(u), v.titulo != v.ia.nome { let c = ConversaIA(ia: v.ia.id, titulo: v.titulo, endereco: u); caderno.anotar([c]); if v.daFaisca, caderno.faisca[v.ia.id] == nil { caderno.marcarFaisca(c) } }
+            if v.trabalhando { let k = "tela:" + v.ia.id + ":" + v.titulo; vivos[k] = Trabalho(id: k, ia: v.ia, titulo: v.titulo, app: v.app, endereco: v.pagina.flatMap { ConversaIA.ehConversa($0) ? $0 : nil }, desde: agora); if v.certo { certos.insert(k) } }
+            for t in v.naLista { let k = "tela:" + v.ia.id + ":" + t; if vivos[k] == nil { vivos[k] = Trabalho(id: k, ia: v.ia, titulo: t, app: v.app, endereco: caderno.lista.first { $0.ia == v.ia.id && $0.titulo == t }?.endereco, desde: agora) } }
+        }
+        for k in trabalhando.keys where k.hasPrefix("tela:") && vivos[k] == nil {
+            ausencias[k, default: 0] += 1; guard ausencias[k]! >= 2 else { continue }
+            let t = detalhes[k], aberta = visoes.contains { $0.ia == t?.ia && $0.titulo == t?.titulo }
+            trabalhando[k] = nil; detalhes[k] = nil; ausencias[k] = nil
+            if let t, certos.remove(k) != nil, aberta, agora.timeIntervalSince(t.desde) > 20, aFrente != t.ia { terminou(t) }
+        }
+        for (k, t) in vivos { ausencias[k] = nil; if trabalhando[k] == nil { trabalhando[k] = agora; detalhes[k] = t } }
+        if let ia = aFrente { prontas.removeAll { p in p.ia == ia && visoes.contains { $0.ia == ia && $0.titulo == p.titulo } } }
     }
 
     private func receber(_ a: FonteTelas.Aviso) {
@@ -379,7 +439,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     private func notificar(_ p: Pedido) {
         guard ajustes.notificacao, !demonstracao else { return }
         let c = UNMutableNotificationContent()
-        c.title = "\(p.ia.nome) espera a sua autorização"; c.subtitle = p.conversa
+        c.title = "\(p.ia.nome) espera a sua \(p.ehEspera ? "resposta" : "autorização")"; c.subtitle = p.conversa
         if case .dante(let r) = p.canal { c.title = "Dante · \(r.tipo.nome)" }
         c.body = p.texto.aparado(300) + (p.risco.assuntos.isEmpty ? "" : "\n" + p.risco.frase)
         c.categoryIdentifier = p.podeAutorizar && p.podeRecusar ? "responde" : "observa"; c.threadIdentifier = p.ia.id
@@ -421,7 +481,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         do { try GanchoInstalador.aplicar(destino, ligar: ligar); conferirLigacoes(); return nil }
         catch { return "Não foi possível alterar \((destino.arquivo.path as NSString).abbreviatingWithTildeInPath): \(error.localizedDescription)" }
     }
-    func guardarChaveManus(_ c: String?) { Cofre.gravar("manus", c?.trimmingCharacters(in: .whitespacesAndNewlines)); manusComChave = !(c ?? "").isEmpty; situacaoManus = nil; if manusComChave { manus.ligar() } else { manus.desligar(); trabalhando["manus"] = nil; for p in pedidos where p.id.hasPrefix("manus:") { sair(p.id, nil, festa: false) } } }
+    func guardarChaveManus(_ c: String?) { Cofre.gravar("manus", c?.trimmingCharacters(in: .whitespacesAndNewlines)); manusComChave = !(c ?? "").isEmpty; situacaoManus = nil; if manusComChave { manus.ligar() } else { manus.desligar(); for k in trabalhando.keys where k.hasPrefix("manus:") { trabalhando[k] = nil; detalhes[k] = nil }; for p in pedidos where p.id.hasPrefix("manus:") { sair(p.id, nil, festa: false) } } }
 
     private var iaManusLigada: Bool?, iaDanteLigada: Bool?
     private func aplicarAjustes() {
@@ -442,7 +502,8 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         let agora = Date()
         if autonomias.contains(where: { !$0.vale(em: agora) }) { autonomias.removeAll { !$0.vale(em: agora) }; gravarAutonomias() }
         if let s = silencioAte, s <= agora { silenciar(ate: nil) }
-        for (k, v) in trabalhando where !k.hasPrefix("tela:") && k != "manus" && agora.timeIntervalSince(v) > 900 { trabalhando[k] = nil }
+        for (k, v) in trabalhando where !k.hasPrefix("tela:") && !k.hasPrefix("manus:") && agora.timeIntervalSince(v) > 900 { trabalhando[k] = nil; detalhes[k] = nil }
+        prontas.removeAll { agora.timeIntervalSince($0.desde) > 3600 }
         // Você abriu a IA e ficou nela: os avisos vindos de notificação já cumpriram o papel.
         if let ia = NSWorkspace.shared.frontmostApplication?.localizedName.flatMap({ Catalogo.porApp($0, extras: ajustes.extras) }) {
             if frenteDesde?.0 != ia.id { frenteDesde = (ia.id, agora) }
@@ -475,7 +536,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     // MARK: Demonstração (usada nas capturas da compilação)
 
     func demonstrar(_ cena: String) {
-        pedidos = []; autonomias = []; trabalhando = [:]; silencioAte = nil; momento = nil; recado = nil; temAcessibilidade = true; codexLigado = true; manusComChave = true
+        pedidos = []; autonomias = []; trabalhando = [:]; detalhes = [:]; prontas = []; silencioAte = nil; momento = nil; recado = nil; temAcessibilidade = true; codexLigado = true; manusComChave = true
         func p(_ ia: IA, _ conv: String, _ t: String, _ canal: Canal, _ r: [String], min: Double, tipo: String? = nil) -> Pedido {
             Pedido(id: conv, ia: ia, conversaID: conv, conversa: conv, texto: t, respostas: r, canal: canal, desde: Date().addingTimeInterval(-min * 60), risco: Risco.ler(t, tipo: tipo), endereco: nil, app: ia.nome) }
         let m = p(Catalogo.manus, "Agenda de janeiro", "Criar compromisso no Google Agenda: três reuniões na primeira semana de janeiro.", .manus(tarefa: "t", evento: "e", aceita: true, recusa: true), ["Autorizar", "Recusar"], min: 2)
@@ -487,7 +548,10 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         case "varios": pedidos = [g, m, k]
         case let c where c.hasPrefix("dante-"): pedidos = [Self.pedido(RecadoDante.exemplo(RecadoDante.Tipo(rawValue: String(c.dropFirst(6))) ?? .aviso))]; if c == "dante-erro" { momento = "brava" }
         case "brava": momento = cena
-        case "trabalhando": trabalhando = ["manus": Date()]
+        case "trabalhando", "prontas":
+            for (i, (ia, t)) in [(Catalogo.claude, "Relatório do trimestre"), (Catalogo.manus, "Agenda de janeiro"), (Catalogo.gpt, "Organização das planilhas")].enumerated() { let d = Date().addingTimeInterval(Double(-260 + i * 100)); trabalhando["tela:\(i)"] = d; detalhes["tela:\(i)"] = Trabalho(id: "tela:\(i)", ia: ia, titulo: t, app: nil, endereco: nil, desde: d) }
+            if cena == "prontas" { prontas = [Trabalho(id: "p", ia: Catalogo.claude, titulo: "Proposta da oficina", app: nil, endereco: nil, desde: Date().addingTimeInterval(-90))] }
+        case "espera": pedidos = [Pedido(id: "espera:claude:x", ia: Catalogo.claude, conversaID: "x", conversa: "Proposta da oficina", texto: "Esta conversa parou e espera a sua resposta.", respostas: [], canal: .aviso, risco: Risco(), endereco: nil, app: "Claude")]
         case "dormindo": silencioAte = Date().addingTimeInterval(3600)
         case "comemorando", "carinho": momento = cena
         case "confusa": momento = cena

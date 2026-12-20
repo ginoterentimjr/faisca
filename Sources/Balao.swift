@@ -133,10 +133,10 @@ struct BalaoView: View {
                 TimelineView(.periodic(from: .now, by: 30)) { _ in Text(Self.ha(p.desde)).font(GT.fonte(12)).foregroundStyle(GT.suave).fixedSize() }
             }
             Text(p.texto).font(GT.fonte(14.5, .medio)).foregroundStyle(GT.tinta).lineLimit(7).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-            HStack(alignment: .top, spacing: 7) {
+            if !p.ehEspera { HStack(alignment: .top, spacing: 7) {
                 Image(systemName: p.risco.assuntos.isEmpty ? "info.circle" : "exclamationmark.triangle.fill").font(.system(size: 12)).foregroundStyle(p.risco.assuntos.isEmpty ? GT.suave : GT.terra).padding(.top, 2)
                 Text(p.risco.frase).font(GT.fonte(12.5, p.risco.assuntos.isEmpty ? .regular : .medio)).foregroundStyle(p.risco.assuntos.isEmpty ? GT.corpo : GT.terra).fixedSize(horizontal: false, vertical: true)
-            }
+            } }
             if let m = p.retidoPor { Text("O Auto está ligado, mas este pedido envolve \(m) e espera a sua resposta.").font(GT.fonte(12.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true) }
             if p.podeAutorizar { responde(p) } else { observa(p) }
         }
@@ -297,7 +297,7 @@ struct BalaoView: View {
     }
 
     private var situacao: some View {
-        let ativas = Set(central.trabalhando.keys.map { String($0.hasPrefix("tela:") ? $0.dropFirst(5) : $0.prefix { $0 != ":" }) })
+        let ativas = Set(central.trabalhos.map(\.ia.id))
         return VStack(alignment: .leading, spacing: 9) {
             Text(central.emSilencio ? "Em silêncio" : "Nenhum pedido pendente").font(GT.fonte(14.5, .forte)).foregroundStyle(GT.tinta)
             if let s = central.silencioAte, central.emSilencio { Text("Até as \(Self.hora(s)). " + (central.pedidos.isEmpty ? "Nenhum pedido chegou." : "Pedidos à espera: \(central.pedidos.count).")).font(GT.fonte(13)).foregroundStyle(GT.corpo) }

@@ -37,7 +37,7 @@ final class FonteManus {
         "selfConfigSaveAction": "Configurar um conector", "connectorOauthExpired": "Reconectar um serviço", "deployAction": "Publicar um serviço", "webdevRunAction": "Criar um projeto web",
         "mapreduceAction": "Iniciar um processamento em lote", "addonInteraction": "Responder a um formulário", "messageAskUser": "Responder a uma pergunta", "cascadeAskUser": "Responder a uma pergunta"]
 
-    var mudou: (([Pedido], Int) -> Void)?        // pedidos abertos e tarefas em andamento
+    var mudou: (([Pedido], [Tarefa]) -> Void)?   // pedidos abertos e tarefas em andamento
     var situacao: ((String?) -> Void)?           // nulo quando está tudo certo
     private var laco: Task<Void, Never>?
     private let sessao: URLSession = { let c = URLSessionConfiguration.ephemeral; c.timeoutIntervalForRequest = 15; return URLSession(configuration: c) }()
@@ -56,10 +56,10 @@ final class FonteManus {
                 guard let e = Self.espera(try await chamar("task.listMessages", ["task_id": t.id, "order": "desc", "limit": "20"], chave)) else { continue }
                 pedidos.append(Self.pedido(t, e))
             }
-            let ativas = tarefas.filter { $0.estado == "running" }.count
+            let ativas = tarefas.filter { $0.estado == "running" }
             let lista = pedidos
             await MainActor.run { mudou?(lista, ativas); situacao?(nil) }
-            return pedidos.isEmpty && ativas == 0 ? 45 : 15
+            return pedidos.isEmpty && ativas.isEmpty ? 45 : 15
         } catch Falha.chave { await avisar("O Manus recusou a chave de API. Gere uma nova em Configurações, Integrações, API."); return 120
         } catch { await avisar("Sem resposta do Manus no momento. Nova tentativa em um minuto."); return 60 }
     }
@@ -76,6 +76,30 @@ final class FonteManus {
         if cod == 401 || cod == 403 { throw Falha.chave }
         guard (200..<300).contains(cod) else { throw Falha.servidor(cod) }
         return try JSONSerialization.jsonObject(with: d)
+    }
+
+    /// Cria uma tarefa com o seu pedido. Devolve o código e o endereço dela.
+    func criar(_ texto: String, titulo: String?) async -> (String, URL?)? {
+        guard let chave = Cofre.ler("manus") else { return nil }
+        var c: [String: Any] = ["message": ["content": texto], "locale": "pt-BR", "async_title": titulo == nil]; if let titulo { c["title"] = titulo }
+        guard let r = try? await chamar("task.create", [:], chave, corpo: c) as? [String: Any], let id = r["task_id"] as? String else { return nil }
+        return (id, (r["task_url"] as? String).flatMap(URL.init(string:)))
+    }
+    /// Continua uma conversa existente. Se ela estiver trabalhando, o pedido entra na fila.
+    func mandar(_ texto: String, tarefa: String) async -> Bool {
+        guard let chave = Cofre.ler("manus"), let r = try? await chamar("task.sendMessage", [:], chave, corpo: ["task_id": tarefa, "message": ["content": texto], "delivery_mode": "queue"]) as? [String: Any] else { return false }
+        return r["ok"] as? Bool ?? true
+    }
+    /// A resposta final posterior ao pedido, quando a tarefa já parou.
+    func resposta(_ tarefa: String, depoisDe: Date) async -> String? {
+        guard let chave = Cofre.ler("manus"), let j = try? await chamar("task.listMessages", ["task_id": tarefa, "order": "desc", "limit": "20"], chave) else { return nil }
+        return Self.resposta(j, depoisDe: depoisDe)
+    }
+    static func resposta(_ j: Any, depoisDe: Date) -> String? {
+        guard let d = j as? [String: Any], let l = (d["messages"] ?? d["data"]) as? [[String: Any]] else { return nil }
+        let novas = l.filter { ($0["timestamp"] as? Double ?? Double($0["timestamp"] as? Int ?? 0)) / 1000 >= depoisDe.timeIntervalSince1970 }
+        guard let estado = novas.first(where: { $0["type"] as? String == "status_update" })?["status_update"] as? [String: Any], estado["agent_status"] as? String == "stopped" else { return nil }
+        return novas.lazy.compactMap { ($0["assistant_message"] as? [String: Any])?["content"] as? String }.first { !$0.isEmpty }
     }
 
     func confirmar(tarefa: String, evento: String, aceitar: Bool) async -> Bool {

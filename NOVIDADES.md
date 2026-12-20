@@ -1,5 +1,5 @@
-- O Dante fala com você pela Faísca: WhatsApp, e-mail, pergunta, agenda, lembrete e trabalho pronto, cada um com o seu objeto e movimento, e a resposta sai pelo próprio balão.
-- Voz própria, com o timbre chita robô, à parte dos barulhinhos: ligue os dois, só um ou nenhum, em Ajustes, Voz.
-- Microfone no balão para responder falando, com três segundos para desfazer.
-- Quando algo dá errado, ela fica brava e solta fumaça.
+- Mais atenta às IAs: percebe conversas trabalhando, terminadas ou à espera da sua resposta. Passe o mouse na chita para ver quais são e abri-las.
+- Conversa com a Faísca, por texto ou voz: "abre a conversa da proposta e pede um resumo". Escolha a sua IA principal em Ajustes, Conexões.
+- Pedidos gerais seguem para a conversa Faísca. No Manus, o envio é direto; no Claude e no GPT, fica escrito para você enviar com Enter.
+- No botão direito: verificar atualizações, abrir ao iniciar o Mac, mostrar no Dock e diagnóstico das IAs.
 - Autorizar, Recusar e Auto também para o Claude e o Claude Code, isolados em serviço dedicado.

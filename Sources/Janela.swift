@@ -19,9 +19,14 @@ class PainelLivre: NSPanel {
 final class PainelDeFala: PainelLivre {
     override var canBecomeKey: Bool { true }
     override func performKeyEquivalent(with e: NSEvent) -> Bool {
-        if super.performKeyEquivalent(with: e) { return true }
+        super.performKeyEquivalent(with: e) || Edicao.atalho(e, de: self)
+    }
+}
+/// Copiar, colar, recortar e selecionar tudo nos painéis que não tiram o aplicativo em uso da frente.
+@MainActor enum Edicao {
+    static func atalho(_ e: NSEvent, de w: NSWindow) -> Bool {
         guard e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, let s = ["x": #selector(NSText.cut(_:)), "c": #selector(NSText.copy(_:)), "v": #selector(NSText.paste(_:)), "a": #selector(NSText.selectAll(_:))][e.charactersIgnoringModifiers ?? ""] else { return false }
-        return NSApp.sendAction(s, to: nil, from: self)
+        return NSApp.sendAction(s, to: nil, from: w)
     }
 }
 
@@ -77,11 +82,12 @@ private final class Conteudo: NSView {
 @MainActor
 final class JanelaChita {
     let painel: PainelLivre, palco: PalcoChita
-    private let central: Central, conteudo = Conteudo(), botoes = NSView(frame: NSRect(x: 0, y: 0, width: 24, height: 82)), alca = Alca(frame: NSRect(x: 0, y: 0, width: 24, height: 24))
+    private let central: Central, conteudo = Conteudo(), botoes = NSView(frame: NSRect(x: 0, y: 0, width: 24, height: 111)), alca = Alca(frame: NSRect(x: 0, y: 0, width: 24, height: 24))
     private var monitores: [Any] = [], assinaturas = Set<AnyCancellable>(), ultimoMovimento = 0.0, sobre = false, arrastando = false
     private(set) var espiando = false, escondida = false
     private var voltarAEspiar = false, voltarAEsconder = false
     private var origemAntes: NSPoint?
+    var conversar: (() -> Void)?, pairando: ((Bool) -> Void)?, vizinho: (() -> NSRect?)?       // conversa, lista de trabalhos e a área dela
     var menu: (() -> NSMenu)?, abrirAjustes: (() -> Void)?, mudouLugar: (() -> Void)?, aoClicar: (() -> Void)?, arrastou: (() -> Void)?, aoMinimizar: (() -> Void)?
     private let d = UserDefaults.standard
 
@@ -93,10 +99,11 @@ final class JanelaChita {
         conteudo.frame = NSRect(origin: .zero, size: t); conteudo.dona = self; conteudo.autoresizesSubviews = true
         palco.autoresizingMask = [.width, .height]; conteudo.addSubview(palco)
         botoes.alphaValue = 0; botoes.isHidden = true
-        let lista = [BotaoRedondo("minus", "Minimizar a Faísca") { [weak self] in self?.minimizar() },
+        let lista = [BotaoRedondo("text.bubble.fill", "Conversar com a Faísca") { [weak self] in self?.conversar?() },
+            BotaoRedondo("minus", "Minimizar a Faísca") { [weak self] in self?.minimizar() },
             BotaoRedondo("moon.fill", "Silêncio por 1 hora, ou voltar") { [weak central] in guard let c = central else { return }; c.silenciar(ate: c.emSilencio ? nil : Date().addingTimeInterval(3600)) },
             BotaoRedondo("gearshape.fill", "Ajustes") { [weak self] in self?.abrirAjustes?() }]
-        for (i, b) in lista.enumerated() { b.frame = NSRect(x: 0, y: 58 - CGFloat(i) * 29, width: 24, height: 24); botoes.addSubview(b) }
+        for b in lista { botoes.addSubview(b) }
         conteudo.addSubview(botoes); alca.alphaValue = 0; alca.isHidden = true; conteudo.addSubview(alca)
         alca.arrastou = { [weak self] dx in self?.arrastando = true; self?.redimensionar((self?.painel.frame.width ?? 200) + dx, ancoraTopo: true) }
         alca.soltou = { [weak self] in self?.arrastando = false; self?.soltou() }
@@ -151,7 +158,11 @@ final class JanelaChita {
     func ampliar(_ k: CGFloat) { arrastando = true; redimensionar(painel.frame.width * k, ancoraTopo: false); arrastando = false }
     private func arrumarControles() {
         let b = conteudo.bounds; palco.frame = b
-        botoes.frame = NSRect(x: 2, y: max(0, b.height * 0.52 - 41), width: 24, height: 82); alca.setFrameOrigin(NSPoint(x: b.width - 26, y: 2))
+        // Com a chita pequena, os botões se aproximam para caber na altura dela.
+        let passo = min(29, (b.height - 30) / 3), alto = passo * 3 + 24
+        botoes.frame = NSRect(x: 2, y: max(2, b.height * 0.52 - alto / 2), width: 24, height: alto)
+        for (i, v) in botoes.subviews.enumerated() { v.frame = NSRect(x: 0, y: alto - 24 - CGFloat(i) * passo, width: 24, height: 24) }
+         alca.setFrameOrigin(NSPoint(x: b.width - 26, y: 2))
     }
 
     // MARK: Lugar na tela
@@ -231,7 +242,7 @@ final class JanelaChita {
             if painel.ignoresMouseEvents == captura { painel.ignoresMouseEvents = !captura }
             // Os botões surgem quando o cursor toca a chita e ficam enquanto ele estiver por perto.
             // O vão entre o corpo e os botões faz parte do caminho: passar por ele não recolhe nada.
-            if captura || (sobre && painel.frame.insetBy(dx: -14, dy: -14).contains(m)) {
+            if captura || (sobre && (painel.frame.insetBy(dx: -14, dy: -14).contains(m) || vizinho?()?.insetBy(dx: -14, dy: -14).contains(m) == true)) {
                 recolher?.cancel(); recolher = nil
                 if noCorpo && !sobre && !espiando && !emOrbita { mostrarControles(true) }
             } else if sobre && recolher == nil {
@@ -244,11 +255,14 @@ final class JanelaChita {
     var emOrbita = false { didSet { if emOrbita { mostrarControles(false) } } }
     private(set) var controlesAVista = false
     private func mostrarControles(_ sim: Bool) {
-        sobre = sim; controlesAVista = sim; if sim { botoes.isHidden = false; alca.isHidden = false } else { recolher?.cancel(); recolher = nil }
+        pairando?(sim); sobre = sim; controlesAVista = sim; if sim { botoes.isHidden = false; alca.isHidden = false } else { recolher?.cancel(); recolher = nil }
         NSAnimationContext.runAnimationGroup({ c in c.duration = 0.16; botoes.animator().alphaValue = sim ? 1 : 0; alca.animator().alphaValue = sim ? 1 : 0 }, completionHandler: { [weak self] in MainActor.assumeIsolated { guard let s = self, !s.sobre else { return }; s.botoes.isHidden = true; s.alca.isHidden = true } })
     }
-    /// Centro de cada controle na tela: 0 minimizar, 1 silêncio, 2 ajustes, 3 redimensionar.
-    func lugarDoControle(_ i: Int) -> NSPoint { painel.convertPoint(toScreen: i == 3 ? NSPoint(x: alca.frame.midX, y: alca.frame.midY) : NSPoint(x: botoes.frame.midX, y: botoes.frame.minY + 70 - CGFloat(i) * 29)) }
+    /// Centro de cada controle na tela: 0 minimizar, 1 silêncio, 2 ajustes, 3 redimensionar, 4 conversar.
+    func lugarDoControle(_ i: Int) -> NSPoint {
+        if i == 3 { return painel.convertPoint(toScreen: NSPoint(x: alca.frame.midX, y: alca.frame.midY)) }
+        let v = botoes.subviews[i == 4 ? 0 : i + 1].frame; return painel.convertPoint(toScreen: NSPoint(x: botoes.frame.minX + v.midX, y: botoes.frame.minY + v.midY))
+    }
     func controlesVisiveis() { mostrarControles(true) }
 }
 
