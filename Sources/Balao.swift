@@ -205,8 +205,11 @@ struct BalaoView: View {
             if let u = r.respostaLivre { campo(p, u, envio) }
             HStack(spacing: 10) {
                 if r.acoes.isEmpty { Button("Entendi") { central.visto(p) }.buttonStyle(BotaoPrincipal()) }
-                if r.ver != nil && r.respostaLivre == nil { Button("Abrir a página") { central.abrir(p) }.buttonStyle(BotaoClaro()) }
-                if !r.acoes.isEmpty { discreto("Depois") { central.recolher.send() }; discreto("Dispensar") { central.visto(p) } }
+                if r.ver != nil && r.respostaLivre == nil {
+                    if r.botoes.isEmpty && !r.acoes.isEmpty { Button("Abrir a página") { central.abrir(p) }.buttonStyle(BotaoPrincipal()) } else { discreto("Abrir a página") { central.abrir(p) } }
+                }
+                if !r.botoes.isEmpty { discreto("Depois") { central.recolher.send() } }
+                if !r.acoes.isEmpty { discreto("Dispensar") { central.visto(p) } }
                 if envio { ProgressView().controlSize(.small) }
                 Spacer(minLength: 0); conversaPorVoz(p)
             }

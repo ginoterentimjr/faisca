@@ -229,7 +229,7 @@ final class Fotos {
         let bd = balao.painel.frame; await clicar(NSPoint(x: bd.minX + 110, y: bd.minY + 78))
         for k in [CGKeyCode(31), 40] { CGEvent(keyboardEventSource: nil, virtualKey: k, keyDown: true)?.post(tap: .cghidEventTap); await esperar(0.05); CGEvent(keyboardEventSource: nil, virtualKey: k, keyDown: false)?.post(tap: .cghidEventTap); await esperar(0.15) }
         await esperar(0.4); foto("dante-escrevendo")
-        prova("Recado do Dante: o campo aceita texto sem tirar o outro aplicativo da frente", central.rascunhos["dante:exemplo-pergunta"] == "ok" && !NSApp.isActive)
+        prova("Recado do Dante: o campo aceita texto sem tirar o outro aplicativo da frente", central.rascunhos["dante:exemplo-pergunta"] == "ok" && NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder")
         central.ouviu("manter trinta", "dante:exemplo-pergunta"); central.ouviu("manter 30", "dante:exemplo-pergunta"); await esperar(0.5); foto("dante-entendi")
         prova("Resposta falada: mostra o que entendeu e espera antes de enviar", central.escolha?.texto == "Manter 30" && !central.pedidos.isEmpty)
         central.desfazerEscolha(); await esperar(3.4); prova("Resposta falada: Desfazer cancela o envio", !central.pedidos.isEmpty)
