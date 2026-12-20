@@ -203,21 +203,42 @@ final class JanelaChita {
 
     // MARK: Cursor
 
+    private var repasse = false, recolher: DispatchWorkItem?
     private func cursor() {
-        let agora = CACurrentMediaTime(); guard agora - ultimoMovimento > 0.033 else { return }; ultimoMovimento = agora
+        let agora = CACurrentMediaTime()
+        guard agora - ultimoMovimento > 0.033 else {
+            // O último movimento antes de o cursor parar também conta: é ele que diz onde o cursor ficou.
+            if !repasse { repasse = true; DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in self?.repasse = false; self?.cursor() } }
+            return
+        }
+        ultimoMovimento = agora
         guard painel.isVisible else { return }
         let m = NSEvent.mouseLocation, p = painel.convertPoint(fromScreen: m), dentro = painel.frame.contains(m)
-        let nosControles = sobre && (botoes.frame.insetBy(dx: -6, dy: -6).contains(p) || alca.frame.insetBy(dx: -6, dy: -6).contains(p))
-        let corpo = dentro && (palco.sobreChita(p, espiando: espiando) || nosControles)
-        if NSEvent.pressedMouseButtons == 0 { if painel.ignoresMouseEvents == corpo { painel.ignoresMouseEvents = !corpo }; if sobre != corpo { mostrarControles(corpo && !espiando) } }
-        if central.ajustes.olhosSeguem && !corpo && palco.limiteQuadros > 0 { palco.olharPara(p) } else { palco.olharPara(nil) }
+        let noCorpo = dentro && palco.sobreChita(p, espiando: espiando)
+        let nosControles = sobre && (botoes.frame.insetBy(dx: -8, dy: -8).contains(p) || alca.frame.insetBy(dx: -8, dy: -8).contains(p))
+        let captura = noCorpo || nosControles
+        if NSEvent.pressedMouseButtons == 0 {
+            if painel.ignoresMouseEvents == captura { painel.ignoresMouseEvents = !captura }
+            // Os botões surgem quando o cursor toca a chita e ficam enquanto ele estiver por perto.
+            // O vão entre o corpo e os botões faz parte do caminho: passar por ele não recolhe nada.
+            if captura || (sobre && painel.frame.insetBy(dx: -14, dy: -14).contains(m)) {
+                recolher?.cancel(); recolher = nil
+                if noCorpo && !sobre && !espiando && !emOrbita { mostrarControles(true) }
+            } else if sobre && recolher == nil {
+                let w = DispatchWorkItem { [weak self] in self?.recolher = nil; self?.mostrarControles(false) }
+                recolher = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.7, execute: w)
+            }
+        }
+        if central.ajustes.olhosSeguem && !noCorpo && palco.limiteQuadros > 0 { palco.olharPara(p) } else { palco.olharPara(nil) }
     }
     var emOrbita = false { didSet { if emOrbita { mostrarControles(false) } } }
-    private func mostrarControles(_ pedido: Bool) {
-        let sim = pedido && !emOrbita
-        sobre = pedido; if sim { botoes.isHidden = false; alca.isHidden = false }
+    private(set) var controlesAVista = false
+    private func mostrarControles(_ sim: Bool) {
+        sobre = sim; controlesAVista = sim; if sim { botoes.isHidden = false; alca.isHidden = false } else { recolher?.cancel(); recolher = nil }
         NSAnimationContext.runAnimationGroup({ c in c.duration = 0.16; botoes.animator().alphaValue = sim ? 1 : 0; alca.animator().alphaValue = sim ? 1 : 0 }, completionHandler: { [weak self] in MainActor.assumeIsolated { guard let s = self, !s.sobre else { return }; s.botoes.isHidden = true; s.alca.isHidden = true } })
     }
+    /// Centro de cada controle na tela: 0 minimizar, 1 silêncio, 2 ajustes, 3 redimensionar.
+    func lugarDoControle(_ i: Int) -> NSPoint { painel.convertPoint(toScreen: i == 3 ? NSPoint(x: alca.frame.midX, y: alca.frame.midY) : NSPoint(x: botoes.frame.midX, y: botoes.frame.minY + 70 - CGFloat(i) * 29)) }
     func controlesVisiveis() { mostrarControles(true) }
 }
 

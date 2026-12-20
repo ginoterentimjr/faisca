@@ -200,6 +200,21 @@ final class Fotos {
         evento(.mouseMoved, barriga); await esperar(0.4); evento(.leftMouseDown, barriga); for i in 1...12 { await esperar(0.04); evento(.leftMouseDragged, NSPoint(x: barriga.x - CGFloat(i) * 12, y: barriga.y + CGFloat(i) * 6)) }
         evento(.leftMouseUp, NSPoint(x: barriga.x - 144, y: barriga.y + 72)); await esperar(0.5)
         prova("Arrastar a chita muda o lugar dela", hypot(chita.painel.frame.minX - antes.x + 144, chita.painel.frame.minY - antes.y - 72) < 6); chita.painel.setFrameOrigin(antes)
+        // Botões da chita: o cursor faz o caminho devagar, da barriga até o botão, passando pelo vão entre os dois.
+        central.demonstrar("tranquila"); balao.recolher(); await esperar(0.4)
+        func caminhar(_ de: NSPoint, _ ate: NSPoint) async -> Bool { var firme = true; for i in 0...28 { let u = CGFloat(i) / 28; evento(.mouseMoved, NSPoint(x: de.x + (ate.x - de.x) * u, y: de.y + (ate.y - de.y) * u)); await esperar(0.05); if i > 4 && !chita.controlesAVista { firme = false } }; await esperar(0.5); return firme && chita.controlesAVista }
+        func apertar(_ p: NSPoint) async { evento(.leftMouseDown, p); await esperar(0.08); evento(.leftMouseUp, p); await esperar(0.6) }
+        let naLua = await caminhar(barriga, chita.lugarDoControle(1)); foto("botoes"); await apertar(chita.lugarDoControle(1))
+        prova("Botão de silêncio: continua à vista no caminho e funciona", naLua && central.emSilencio); central.silenciar(ate: nil)
+        var pediuAjustes = false; let abrirAntes = chita.abrirAjustes; chita.abrirAjustes = { pediuAjustes = true }
+        let naEngrenagem = await caminhar(barriga, chita.lugarDoControle(2)); await apertar(chita.lugarDoControle(2))
+        prova("Botão de ajustes: continua à vista no caminho e funciona", naEngrenagem && pediuAjustes); chita.abrirAjustes = abrirAntes
+        let naAlca = await caminhar(barriga, chita.lugarDoControle(3)), l0 = chita.painel.frame.width, q = chita.lugarDoControle(3)
+        evento(.leftMouseDown, q); for i in 1...10 { await esperar(0.04); evento(.leftMouseDragged, NSPoint(x: q.x - CGFloat(i) * 4, y: q.y + CGFloat(i) * 4)) }; evento(.leftMouseUp, NSPoint(x: q.x - 40, y: q.y + 40)); await esperar(0.5)
+        prova("Alça de tamanho: continua à vista no caminho e redimensiona", naAlca && chita.painel.frame.width < l0 - 20); chita.redimensionar(200, ancoraTopo: false); chita.painel.setFrameOrigin(antes); await esperar(0.3)
+        let noMenos = await caminhar(barriga, chita.lugarDoControle(0)); await apertar(chita.lugarDoControle(0))
+        prova("Botão de minimizar: continua à vista no caminho e funciona", noMenos && chita.espiando); chita.restaurar(); await esperar(0.8)
+        evento(.mouseMoved, NSPoint(x: 200, y: 400)); await esperar(1.3); prova("Longe da chita, os botões se recolhem", !chita.controlesAVista)
         // Botão direito: o menu abre num laço próprio; a foto é tirada com ele aberto.
         var abriu = false
         let o = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { _ in abriu = true }
