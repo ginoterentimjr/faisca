@@ -184,7 +184,7 @@ struct Registro: Codable, Identifiable {
         case autonomia, autorizado, recusado, resolvido, dispensado, terminou
         var nome: String {
             switch self {
-            case .autonomia: return "Autorizado por autonomia"
+            case .autonomia: return "Autorizado no Auto"
             case .autorizado: return "Autorizado por você"
             case .recusado: return "Recusado por você"
             case .resolvido: return "Respondido na própria IA"

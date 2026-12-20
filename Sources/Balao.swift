@@ -127,28 +127,34 @@ struct BalaoView: View {
                 Image(systemName: p.risco.assuntos.isEmpty ? "info.circle" : "exclamationmark.triangle.fill").font(.system(size: 12)).foregroundStyle(p.risco.assuntos.isEmpty ? GT.suave : GT.terra).padding(.top, 2)
                 Text(p.risco.frase).font(GT.fonte(12.5, p.risco.assuntos.isEmpty ? .regular : .medio)).foregroundStyle(p.risco.assuntos.isEmpty ? GT.corpo : GT.terra).fixedSize(horizontal: false, vertical: true)
             }
-            if let m = p.retidoPor { Text("A autonomia está ligada, mas este pedido envolve \(m) e espera a sua resposta.").font(GT.fonte(12.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true) }
+            if let m = p.retidoPor { Text("O Auto está ligado, mas este pedido envolve \(m) e espera a sua resposta.").font(GT.fonte(12.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true) }
             if p.podeAutorizar { responde(p) } else { observa(p) }
             if central.pedidos.count > 1 { navegador }
         }
     }
 
+    /// As três escolhas de cada pedido: este sim, este não, ou Auto para os próximos.
     private func responde(_ p: Pedido) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 8) {
                 Button("Autorizar") { central.responder(p, aceitar: true) }.buttonStyle(BotaoPrincipal())
                 if p.podeRecusar { Button("Recusar") { central.responder(p, aceitar: false) }.buttonStyle(BotaoClaro()) }
-                Button("Abrir a conversa") { central.abrir(p) }.buttonStyle(BotaoClaro())
+                Menu {
+                    Section("Auto nesta conversa") {
+                        Button("Por 1 hora") { dar(p, p.conversaID, Date().addingTimeInterval(3600)) }
+                        Button("Até as \(central.ajustes.horaManha)h da manhã") { dar(p, p.conversaID, central.manha) }
+                        Button("Até eu desligar") { dar(p, p.conversaID, nil) }
+                    }
+                    Section("Auto em todas as conversas do \(p.ia.nome)") {
+                        Button("Por 1 hora") { dar(p, nil, Date().addingTimeInterval(3600)) }
+                        Button("Até as \(central.ajustes.horaManha)h da manhã") { dar(p, nil, central.manha) }
+                        Button("Até eu desligar") { dar(p, nil, nil) }
+                    }
+                } label: { HStack(spacing: 5) { Image(systemName: "bolt.fill").font(.system(size: 11)); Text("Auto").font(GT.fonte(13, .medio)); Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)) }.foregroundStyle(GT.terra)
+                    .padding(.horizontal, 14).padding(.vertical, 6).background(Capsule().fill(GT.pessego)).overlay(Capsule().strokeBorder(GT.laranja.opacity(0.45))).contentShape(Capsule()) }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Autorizar os próximos pedidos sem perguntar")
             }
-            Menu {
-                Section("Esta conversa") {
-                    Button("Por 1 hora") { dar(p, p.conversaID, Date().addingTimeInterval(3600)) }
-                    Button("Até as \(central.ajustes.horaManha)h da manhã") { dar(p, p.conversaID, central.manha) }
-                    Button("Até eu desligar") { dar(p, p.conversaID, nil) }
-                }
-                Section("Todas as conversas do \(p.ia.nome)") { Button("Até as \(central.ajustes.horaManha)h da manhã") { dar(p, nil, central.manha) } }
-            } label: { Text("Dar autonomia").font(GT.fonte(12.5, .medio)) }
-                .menuStyle(.borderlessButton).fixedSize().tint(GT.terra).foregroundStyle(GT.terra)
+            Button { central.abrir(p) } label: { HStack(spacing: 4) { Text("Abrir a conversa").font(GT.fonte(12.5, .medio)); Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .bold)) }.foregroundStyle(GT.corpo).contentShape(Rectangle()) }.buttonStyle(.plain)
         }
     }
     private func dar(_ p: Pedido, _ conversa: String?, _ ate: Date?) { central.darAutonomia(ia: p.ia, conversaID: conversa, titulo: conversa == nil ? "Todas as conversas" : p.conversa, ate: ate) }
@@ -160,7 +166,7 @@ struct BalaoView: View {
                 Button("Abrir a conversa") { central.abrir(p) }.buttonStyle(BotaoPrincipal())
                 Button("Dispensar") { central.dispensar(p) }.buttonStyle(BotaoClaro())
             }
-            if p.ia.soObserva { Text("Para dar autonomia a esta conversa, escolha Auto no seletor de permissão do Claude, na caixa de mensagem.").font(GT.fonte(12)).foregroundStyle(GT.suave).fixedSize(horizontal: false, vertical: true) }
+            if p.ia.soObserva { Text("Para o Auto nesta conversa, use o seletor de permissão do próprio Claude, na caixa de mensagem.").font(GT.fonte(12)).foregroundStyle(GT.suave).fixedSize(horizontal: false, vertical: true) }
         }
     }
 
@@ -216,11 +222,11 @@ struct BalaoView: View {
             if let s = central.silencioAte, central.emSilencio { Text("Até as \(Self.hora(s)). " + (central.pedidos.isEmpty ? "Nenhum pedido chegou." : "Pedidos à espera: \(central.pedidos.count).")).font(GT.fonte(13)).foregroundStyle(GT.corpo) }
             ForEach([Catalogo.claude, Catalogo.gpt, Catalogo.manus].filter { central.ajustes.ligada($0) }) { ia in
                 HStack(spacing: 8) { SeloIA(ia: ia); Text(ativas.contains(ia.id) ? "Trabalhando" : "Sem atividade").font(GT.fonte(13)).foregroundStyle(GT.corpo).fixedSize()
-                    if central.autonomias.contains(where: { $0.iaID == ia.id && $0.vale() }) { Spacer(); Text("Autonomia ligada").font(GT.fonte(12, .medio)).foregroundStyle(GT.terra) } }
+                    if central.autonomias.contains(where: { $0.iaID == ia.id && $0.vale() }) { Spacer(); Text("Auto ligado").font(GT.fonte(12, .medio)).foregroundStyle(GT.terra) } }
             }
             HStack(spacing: 8) {
                 if central.emSilencio { Button("Encerrar o silêncio") { central.silenciar(ate: nil) }.buttonStyle(BotaoPrincipal()) }
-                if central.temAutonomia { Button("Desligar a autonomia") { central.tirarTodas() }.buttonStyle(BotaoClaro()) }
+                if central.temAutonomia { Button("Desligar o Auto") { central.tirarTodas() }.buttonStyle(BotaoClaro()) }
                 Button("Ajustes", action: abrirAjustes).buttonStyle(BotaoClaro())
             }
         }

@@ -161,7 +161,7 @@ final class JanelaChita {
     }
     func moveu() { arrastou?(); mudouLugar?() }
     func deslizar(para o: NSPoint) {
-        NSAnimationContext.runAnimationGroup { c in c.duration = 0.34; c.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1); painel.animator().setFrameOrigin(o) }
+        NSAnimationContext.runAnimationGroup { c in c.duration = 0.34; c.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1); painel.animator().setFrame(NSRect(origin: o, size: painel.frame.size), display: true) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { [weak self] in self?.mudouLugar?() }
     }
     func soltou() {
@@ -185,13 +185,13 @@ final class JanelaChita {
         if central.ajustes.minimizar == .sumir { escondida = true; painel.orderOut(nil); mudouLugar?(); return }
         espiando = true; origemAntes = painel.frame.origin
         let alvo = NSPoint(x: painel.frame.minX, y: tela.visibleFrame.minY)
-        if animado { NSAnimationContext.runAnimationGroup { c in c.duration = 0.28; painel.animator().setFrameOrigin(alvo) } } else { painel.setFrameOrigin(alvo) }
+        if animado { NSAnimationContext.runAnimationGroup { c in c.duration = 0.28; painel.animator().setFrame(NSRect(origin: alvo, size: painel.frame.size), display: true) } } else { painel.setFrameOrigin(alvo) }
         palco.espiar(1, animado: animado); painel.orderFrontRegardless(); mudouLugar?()
     }
     func restaurar(definitivo: Bool = true) {
         if definitivo { voltarAEspiar = false; voltarAEsconder = false; if !central.demonstracao { d.set(false, forKey: "minimizada") } }
         if escondida { escondida = false; painel.orderFrontRegardless() }
-        if espiando { espiando = false; palco.espiar(0); if let o = origemAntes { NSAnimationContext.runAnimationGroup { c in c.duration = 0.28; painel.animator().setFrameOrigin(NSPoint(x: painel.frame.minX, y: o.y)) } } }
+        if espiando { espiando = false; palco.espiar(0); if let o = origemAntes { NSAnimationContext.runAnimationGroup { c in c.duration = 0.28; painel.animator().setFrame(NSRect(origin: NSPoint(x: painel.frame.minX, y: o.y), size: painel.frame.size), display: true) } } }
         painel.orderFrontRegardless(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) { [weak self] in self?.mudouLugar?() }
     }
     /// Chegou um pedido: a Faísca sobe sozinha e, depois de respondido, volta para onde estava.
@@ -212,8 +212,10 @@ final class JanelaChita {
         if NSEvent.pressedMouseButtons == 0 { if painel.ignoresMouseEvents == corpo { painel.ignoresMouseEvents = !corpo }; if sobre != corpo { mostrarControles(corpo && !espiando) } }
         if central.ajustes.olhosSeguem && !corpo && palco.limiteQuadros > 0 { palco.olharPara(p) } else { palco.olharPara(nil) }
     }
-    private func mostrarControles(_ sim: Bool) {
-        sobre = sim; if sim { botoes.isHidden = false; alca.isHidden = false }
+    var emOrbita = false { didSet { if emOrbita { mostrarControles(false) } } }
+    private func mostrarControles(_ pedido: Bool) {
+        let sim = pedido && !emOrbita
+        sobre = pedido; if sim { botoes.isHidden = false; alca.isHidden = false }
         NSAnimationContext.runAnimationGroup({ c in c.duration = 0.16; botoes.animator().alphaValue = sim ? 1 : 0; alca.animator().alphaValue = sim ? 1 : 0 }, completionHandler: { [weak self] in MainActor.assumeIsolated { guard let s = self, !s.sobre else { return }; s.botoes.isHidden = true; s.alca.isHidden = true } })
     }
     func controlesVisiveis() { mostrarControles(true) }

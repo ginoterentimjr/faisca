@@ -198,7 +198,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         guard !p.ia.soObserva, aceitar ? p.podeAutorizar : p.podeRecusar else { abrir(p); return }
         let fim: Registro.Desfecho = porAutonomia ? .autonomia : aceitar ? .autorizado : .recusado
         func concluir() {
-            if porAutonomia { anotar(p, .autonomia); dizer("Autorizado por autonomia: \(p.ia.nome), \(p.conversa.aparado(36))") } else { sair(p.id, fim) }
+            if porAutonomia { anotar(p, .autonomia); dizer("Autorizado no Auto: \(p.ia.nome), \(p.conversa.aparado(36))") } else { sair(p.id, fim) }
         }
         func falhar() {
             var q = p; q.canal = .aviso; q.respostas = ["Responder na conversa"]
@@ -242,7 +242,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         }
     }
     func tirarAutonomia(_ a: Autonomia) { autonomias.removeAll { $0.id == a.id }; gravarAutonomias() }
-    func tirarTodas() { autonomias.removeAll(); gravarAutonomias(); dizer("Autonomia desligada em todas as conversas.") }
+    func tirarTodas() { autonomias.removeAll(); gravarAutonomias(); dizer("Auto desligado em todas as conversas.") }
     var manha: Date { Autonomias.proximaHora(ajustes.horaManha) }
 
     // MARK: Silêncio, sons e notificações

@@ -16,7 +16,7 @@ curl -fsSL https://raw.githubusercontent.com/ginoterentimjr/faisca/main/instalar
 
 **Pelo instalador:** baixe o [Faisca.pkg](https://github.com/ginoterentimjr/faisca/releases/latest/download/Faisca.pkg) e abra. Se o macOS disser que não pode verificar o desenvolvedor, vá a Ajustes do Sistema, Privacidade e Segurança, role até o fim e escolha **Abrir Mesmo Assim**.
 
-Repita em cada Mac. Depois de instalada, a Faísca abre com o Mac e confere o GitHub a cada seis horas para se atualizar.
+Repita em cada Mac. Depois de instalada, a Faísca abre com o Mac e se mantém atualizada.
 
 ### Primeiros passos, na janela de ajustes
 
@@ -27,7 +27,7 @@ Repita em cada Mac. Depois de instalada, a Faísca abre com o Mac e confere o Gi
 
 ## O que cada IA permite
 
-| IA | Como a Faísca percebe | Resposta pelo balão | Autonomia por conversa |
+| IA | Como a Faísca percebe | Resposta pelo balão | Auto por conversa |
 |---|---|---|---|
 | **Claude** | Janelas e notificações do Mac; gancho do Claude Code | Abre a conversa, e a resposta é dada no Claude | No próprio Claude, no seletor **Auto** da conversa |
 | **Codex (GPT)** | Gancho oficial `PermissionRequest` | Sim | Sim |
@@ -37,11 +37,11 @@ Repita em cada Mac. Depois de instalada, a Faísca abre com o Mac e confere o Gi
 
 A Faísca nunca responde a um pedido de permissão do Claude. Ela avisa e abre a conversa.
 
-## Autonomia
+## Autorizar, Recusar ou Auto
 
-No balão de um pedido, **Dar autonomia** vale para aquela conversa por 1 hora, até a manhã ou até você desligar. Também é possível ligar para uma IA inteira. Enquanto houver autonomia ligada, a Faísca usa um lenço laranja, e cada autorização fica registrada no Diário.
+Cada pedido traz três escolhas: **Autorizar** ou **Recusar** aquele pedido, ou ligar o **Auto**, que autoriza os próximos sem perguntar. O Auto vale para aquela conversa ou para a IA inteira, por 1 hora, até a manhã ou até você desligar. Enquanto houver Auto ligado, a Faísca usa um lenço laranja, e cada autorização fica registrada no Diário.
 
-Mesmo com autonomia, a Faísca espera a sua resposta quando o pedido envolver:
+Mesmo no Auto, a Faísca espera a sua resposta quando o pedido envolver:
 
 - pagamentos e compras (sempre);
 - senhas e credenciais (sempre);
@@ -52,10 +52,19 @@ A leitura é feita por palavras e pelo tipo do pedido. É um sinal de atenção,
 ## A janela
 
 - **Mover:** arraste a chita. **Mudar o tamanho:** alça laranja no canto, gesto de pinça no trackpad ou ajustes.
-- **Clique:** mostra ou recolhe o balão. **Botão direito:** menu.
+- **Clique:** abre os seus aplicativos em órbita. Com pedido em aberto, mostra o pedido.
+- **Botão direito:** menu completo, com pedidos, aplicativos, atualização, silêncio, Auto, tamanho e animação.
 - **Minimizar:** ela espia pela borda da tela e sobe sozinha quando chega um pedido.
 - **Silêncio:** ela dorme, guarda os pedidos e não avisa.
 - O clique fora do corpo da chita passa para a janela que estiver atrás.
+
+## Aplicativos em órbita
+
+Meus Macs, Retrovisor, Caderno de Desenho, Dante nas reuniões, Timer, Pulso, Quiz ao vivo, Página de condução, Radar de editais e Sala de reuniões. Em Ajustes, Aplicativos, é possível ordenar, ocultar e acrescentar páginas ou aplicativos do Mac.
+
+## Atualização
+
+A Faísca procura versão nova no GitHub a cada duas horas, mostra as novidades, baixa, confere o arquivo e instala em 30 segundos, com a opção de deixar para mais tarde. Em Ajustes, Aparência, também é possível esperar o seu clique ou procurar só quando você pedir. Com pedido em aberto ou em silêncio, a instalação espera.
 
 ## Privacidade
 

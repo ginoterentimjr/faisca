@@ -70,7 +70,7 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         l.append(faz("Abrir a conversa", icone: "arrow.up.forward.app") { c.abrir(p) })
         if p.podeAutorizar {
             func dar(_ ate: Date?) { c.darAutonomia(ia: p.ia, conversaID: p.conversaID, titulo: p.conversa, ate: ate) }
-            l.append(grupo("Dar autonomia a esta conversa", icone: "key", [faz("Por 1 hora") { dar(Date().addingTimeInterval(3600)) }, faz("Até as \(c.ajustes.horaManha)h da manhã") { dar(c.manha) }, faz("Até eu desligar") { dar(nil) }]))
+            l.append(grupo("Auto nesta conversa", icone: "bolt", [faz("Por 1 hora") { dar(Date().addingTimeInterval(3600)) }, faz("Até as \(c.ajustes.horaManha)h da manhã") { dar(c.manha) }, faz("Até eu desligar") { dar(nil) }]))
         }
         l.append(faz("Dispensar", icone: "eye.slash") { c.dispensar(p) })
         return l
@@ -104,7 +104,7 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
             func dar(_ ate: Date?) -> () -> Void { { c.darAutonomia(ia: ia, conversaID: nil, titulo: "Todas as conversas", ate: ate) } }
             aut.append(grupo("Todo o \(ia.nome)", [faz("Por 1 hora", dar(Date().addingTimeInterval(3600))), faz("Até as \(a.horaManha)h da manhã", dar(c.manha)), faz("Até eu desligar", dar(nil))]))
         }
-        m.addItem(grupo("Autonomia", icone: "key", aut))
+        m.addItem(grupo("Auto", icone: "bolt", aut))
         m.addItem(.separator())
 
         m.addItem(grupo("Tamanho", icone: "arrow.up.left.and.arrow.down.right", [("Pequena", 120.0), ("Média", 200.0), ("Grande", 320.0), ("Muito grande", 480.0)].map { n, t in faz(n, marcado: abs(a.tamanho - t) < 12) { c.ajustes.tamanho = t } }))
@@ -184,6 +184,7 @@ final class Fotos {
         prova("Longe da chita, o clique passa para a janela de trás", chita.painel.ignoresMouseEvents)
         central.demonstrar("tranquila"); balao.recolher(); await clicar(barriga)
         prova("Clique na chita: ela reage e os satélites se abrem", satelites.aberta && central.momento == "carinho"); foto("orbita-1")
+        prova("Na órbita, a chita fica no centro", hypot(chita.painel.frame.midX - satelites.centroNaTela.x, chita.painel.frame.midY - satelites.centroNaTela.y) < 12 && hypot(chita.painel.frame.minX - f.minX, chita.painel.frame.minY - f.minY) > 40)
         if let d = satelites.posicao("caderno") {
             evento(.mouseMoved, d); await esperar(0.5); evento(.mouseMoved, NSPoint(x: d.x + 1, y: d.y)); await esperar(0.4); foto("orbita-2")
             if let e = satelites.posicao("caderno") { evento(.leftMouseDown, e); await esperar(0.07); evento(.leftMouseUp, e); await esperar(0.12); foto("orbita-3"); await esperar(0.9) }
@@ -193,7 +194,7 @@ final class Fotos {
         await clicar(barriga); let abriuDeNovo = satelites.aberta; await clicar(NSPoint(x: 120, y: 620)); prova("Clique fora recolhe a órbita", abriuDeNovo && !satelites.aberta); await esperar(0.5)
         central.demonstrar("manus"); central.pulsar.send(); await esperar(0.8)
         let b = balao.painel.frame
-        await clicar(NSPoint(x: b.minX + 68, y: b.minY + 66)); prova("Clique em Autorizar no balão resolve o pedido", central.pedidos.isEmpty); foto("clique-autorizar")
+        await clicar(NSPoint(x: b.minX + 68, y: b.minY + 71)); prova("Clique em Autorizar no balão resolve o pedido", central.pedidos.isEmpty); foto("clique-autorizar")
         central.demonstrar("tranquila"); balao.recolher()
         let antes = chita.painel.frame.origin
         evento(.mouseMoved, barriga); await esperar(0.4); evento(.leftMouseDown, barriga); for i in 1...12 { await esperar(0.04); evento(.leftMouseDragged, NSPoint(x: barriga.x - CGFloat(i) * 12, y: barriga.y + CGFloat(i) * 6)) }
@@ -207,7 +208,7 @@ final class Fotos {
         central.demonstrar("varios"); evento(.mouseMoved, barriga); await esperar(0.4); evento(.rightMouseDown, barriga, .right); await esperar(0.05); evento(.rightMouseUp, barriga, .right); await esperar(2.6)
         prova("Botão direito na chita abre o menu", abriu); NotificationCenter.default.removeObserver(o)
         let m = menu(), nomes = m.items.map(\.title)
-        prova("Menu: \(nomes.filter { !$0.isEmpty }.count) opções, com atualização, silêncio, autonomia e tamanho", ["Procurar atualização", "Silêncio", "Autonomia", "Tamanho", "Animação", "Diário", "Encerrar a Faísca"].allSatisfy(nomes.contains))
+        prova("Menu: \(nomes.filter { !$0.isEmpty }.count) opções, com atualização, silêncio, autonomia e tamanho", ["Procurar atualização", "Silêncio", "Auto", "Meus aplicativos", "Tamanho", "Animação", "Diário", "Encerrar a Faísca"].allSatisfy(nomes.contains))
         let claude = m.items.first { $0.title.hasPrefix("Claude") }?.submenu?.items.map(\.title) ?? []
         prova("Menu: pedido do Claude só oferece abrir e dispensar", claude == ["Abrir a conversa", "Dispensar"])
         try? r.joined(separator: "\n").write(toFile: pasta + "/cliques.txt", atomically: true, encoding: .utf8)

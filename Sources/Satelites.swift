@@ -37,7 +37,7 @@ struct Satelite: Codable, Identifiable, Equatable {
         return Bundle.main.url(forResource: icone, withExtension: "png", subdirectory: "satelites").flatMap { NSImage(contentsOf: $0) } ?? NSImage(systemSymbolName: "app.fill", accessibilityDescription: nome) ?? NSImage()
     }
     /// Aplicativo do Mac que ainda não está instalado aqui: o clique leva à página de onde instalar.
-    @MainActor var rotulo: String { pacote != nil && instalado == nil ? nome + ", abrir a página" : nome }
+    @MainActor var rotulo: String { pacote != nil && instalado == nil && Self.pagina(endereco ?? "")?.host == "github.com" ? nome + " (instalar)" : nome }
     @MainActor func abrir() {
         if let u = instalado { NSWorkspace.shared.openApplication(at: u, configuration: NSWorkspace.OpenConfiguration()); return }
         if let e = endereco, let u = Self.pagina(e) { NSWorkspace.shared.open(u) }
@@ -94,13 +94,13 @@ final class JanelaSatelites {
     func abrir() {
         let itens = central.ajustes.satelites.filter(\.ativo)
         guard !aberta, !itens.isEmpty, !chita.espiando, !chita.escondida else { return }
-        aberta = true; saida = nil; alvo = nil; ritmo = 1; fase = 0
+        aberta = true; chita.emOrbita = true; saida = nil; alvo = nil; ritmo = 1; fase = 0
         let f = chita.painel.frame, v = (chita.painel.screen ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
         raio = Orbita.raio(chita: f.size, quantos: itens.count, tela: v.size)
         // Perto da borda, a chita se aproxima do centro para a órbita caber inteira, e depois volta ao lugar.
         let meio = CGPoint(x: f.midX, y: f.midY - f.height * 0.02), c = Orbita.centro(meio, raio: raio, tela: v)
         if hypot(c.x - meio.x, c.y - meio.y) > 2 { origem = f.origin; chita.deslizar(para: NSPoint(x: f.minX + c.x - meio.x, y: f.minY + c.y - meio.y)) } else { origem = nil }
-        let m = raio + 76, q = NSRect(x: c.x - m, y: c.y - m, width: 2 * m, height: 2 * m)
+        let m = raio + 76, h = raio + 190, q = NSRect(x: c.x - h, y: c.y - m, width: 2 * h, height: 2 * m)
         painel.setFrame(q, display: true); painel.level = chita.painel.level; painel.sharingType = chita.painel.sharingType; painel.alphaValue = 1
         montar(itens, escala: chita.painel.backingScaleFactor)
         painel.order(.below, relativeTo: chita.painel.windowNumber); if !painel.isVisible { painel.orderFrontRegardless() }; chita.painel.orderFrontRegardless()
@@ -115,7 +115,7 @@ final class JanelaSatelites {
         CATransaction.begin(); CATransaction.setDisableActions(true)
         camadas.forEach { $0.base.removeFromSuperlayer() }; camadas = []
         let b = vista.bounds, c = CGPoint(x: b.midX, y: b.midY), lado = Self.lado
-        fundo.frame = b; trilho.frame = b; trilho.path = CGPath(ellipseIn: CGRect(x: c.x - raio, y: c.y - raio, width: 2 * raio, height: 2 * raio), transform: nil)
+        fundo.frame = b.insetBy(dx: (b.width - b.height) / 2, dy: 0); trilho.frame = b; trilho.path = CGPath(ellipseIn: CGRect(x: c.x - raio, y: c.y - raio, width: 2 * raio, height: 2 * raio), transform: nil)
         for s in itens {
             let base = CALayer(), i = CALayer(), im = s.imagem
             base.bounds = CGRect(x: 0, y: 0, width: lado, height: lado); base.position = c; base.opacity = 0
@@ -152,7 +152,12 @@ final class JanelaSatelites {
         let g = Float(saida.map { max(0, 1 - (t - $0) / 0.24) } ?? min(1, (t - inicio) / 0.3)); fundo.opacity = g; trilho.opacity = g
         CATransaction.commit()
         if novo != alvo { alvo = novo; if novo == nil { semAlvoDesde = t } else { NSCursor.pointingHand.set(); rotular(camadas[novo!].rotulo) } }
-        if let a = alvo, saida == nil { let l = camadas[a].base.position, w = etiqueta.frame.width, baixo = l.y < c.y; etiqueta.setFrameOrigin(NSPoint(x: min(max(l.x - w / 2, 4), vista.bounds.width - w - 4), y: baixo ? l.y - 72 : l.y + 45)); etiqueta.isHidden = false } else { etiqueta.isHidden = true }
+        if let a = alvo, saida == nil {
+            // O nome cresce para fora da órbita, sem cobrir o satélite vizinho.
+            let l = camadas[a].base.position, w = etiqueta.frame.width, lado = (l.x - c.x) / raio
+            let x = abs(lado) < 0.3 ? l.x - w / 2 : lado < 0 ? l.x + 34 - w : l.x - 34
+            let v = (painel.screen ?? NSScreen.screens[0]).visibleFrame, x0 = v.minX - painel.frame.minX + 6, x1 = v.maxX - painel.frame.minX - w - 6
+            etiqueta.setFrameOrigin(NSPoint(x: min(max(x, x0), max(x0, x1)), y: l.y < c.y ? l.y - 72 : l.y + 45)); etiqueta.isHidden = false } else { etiqueta.isHidden = true }
         if fim { encerrar() }
         else if saida == nil, alvo == nil, t - semAlvoDesde > 14 { fechar() }
     }
@@ -169,11 +174,12 @@ final class JanelaSatelites {
 
     func fechar(_ depois: (() -> Void)? = nil) { guard aberta, saida == nil else { return }; aposFechar = depois; DispatchQueue.main.asyncAfter(deadline: .now() + (depois == nil ? 0 : 0.14)) { [weak self] in self?.saida = CACurrentMediaTime() } }
     private func encerrar() {
-        elo?.invalidate(); elo = nil; monitores.forEach(NSEvent.removeMonitor); monitores = []; painel.orderOut(nil); aberta = false; saida = nil
+        elo?.invalidate(); elo = nil; monitores.forEach(NSEvent.removeMonitor); monitores = []; painel.orderOut(nil); aberta = false; chita.emOrbita = false; saida = nil
         if let o = origem { chita.deslizar(para: o); origem = nil }
         aposFechar?(); aposFechar = nil
     }
     /// A chita foi arrastada com a órbita aberta: ela fica onde foi deixada.
     func largarOrigem() { if aberta { origem = nil; fechar() } }
+    var centroNaTela: NSPoint { NSPoint(x: painel.frame.midX, y: painel.frame.midY) }
     func posicao(_ id: String) -> NSPoint? { camadas.first { $0.s.id == id }.map { painel.convertPoint(toScreen: $0.base.position) } }
 }

@@ -4,7 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct AjustesView: View {
-    enum Aba: String, CaseIterable { case ias = "Conexões", autonomia = "Autonomia", avisos = "Avisos", aparencia = "Aparência", satelites = "Aplicativos", diario = "Diário" }
+    enum Aba: String, CaseIterable { case ias = "Conexões", autonomia = "Auto", avisos = "Avisos", aparencia = "Aparência", satelites = "Aplicativos", diario = "Diário" }
     @ObservedObject var central: Central
     @ObservedObject var atualizador: Atualizador
     @State var aba = Aba.ias
@@ -59,7 +59,7 @@ struct AjustesView: View {
             cartao("accessibility", "Acessibilidade", central.temAcessibilidade ? "Liberada. A Faísca lê o texto das janelas e das notificações das suas IAs, sem capturar imagem da tela." : "Necessária para perceber os pedidos do Claude, do GPT e do Manus nas janelas e nas notificações do Mac. A Faísca lê apenas o texto das IAs ligadas abaixo.", central.temAcessibilidade) {
                 if !central.temAcessibilidade { Button("Liberar") { FonteTelas.pedirPermissao(); Self.painelSistema("Privacy_Accessibility") }.buttonStyle(BotaoPrincipal()) } }
             Sobrancelha(texto: "As suas IAs")
-            cartaoIA(Catalogo.claude, "Avisa, mostra o pedido e abre a conversa. A autonomia se liga no próprio Claude, conversa a conversa, no seletor Auto da caixa de mensagem.", central.temAcessibilidade) { EmptyView() }
+            cartaoIA(Catalogo.claude, "Avisa, mostra o pedido e abre a conversa. O Auto se liga no próprio Claude, conversa a conversa, no seletor da caixa de mensagem.", central.temAcessibilidade) { EmptyView() }
             if GanchoInstalador.existe(.claude) || central.claudeCodeLigado {
                 cartao("terminal", "Claude Code neste Mac", central.claudeCodeLigado ? "Aviso imediato ligado, com o comando completo do pedido. O gancho apenas informa." : "Liga o aviso imediato do Claude Code, pelo gancho oficial. O gancho apenas informa.", central.claudeCodeLigado) {
                     Button(central.claudeCodeLigado ? "Desligar" : "Ligar") { erro = central.ganchos(.claude, ligar: !central.claudeCodeLigado) }.buttonStyle(BotaoClaro()) } }
@@ -89,9 +89,9 @@ struct AjustesView: View {
 
     private var autonomia: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Com a autonomia ligada, a Faísca autoriza os pedidos daquela conversa sem interromper você e registra cada um no Diário. Vale para o GPT, o Codex, o Manus e as demais IAs que aceitam resposta pela Faísca.").font(GT.fonte(13.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
-            Sobrancelha(texto: "Conversas com autonomia")
-            if central.autonomias.isEmpty { Text("Nenhuma conversa com autonomia. Para ligar, use Dar autonomia no balão de um pedido, ou escolha uma IA inteira abaixo.").font(GT.fonte(13)).foregroundStyle(GT.suave).fixedSize(horizontal: false, vertical: true) }
+            Text("Com o Auto ligado, a Faísca autoriza os pedidos daquela conversa sem interromper você e registra cada um no Diário. Vale para o GPT, o Codex, o Manus e as demais IAs que aceitam resposta pela Faísca.").font(GT.fonte(13.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
+            Sobrancelha(texto: "Conversas no Auto")
+            if central.autonomias.isEmpty { Text("Nenhuma conversa no Auto. Para ligar, use o botão Auto no balão de um pedido, ou escolha uma IA inteira abaixo.").font(GT.fonte(13)).foregroundStyle(GT.suave).fixedSize(horizontal: false, vertical: true) }
             ForEach(central.autonomias) { a in
                 HStack(spacing: 10) {
                     if let ia = Catalogo.porID(a.iaID, extras: central.ajustes.extras) { SeloIA(ia: ia) }
@@ -106,9 +106,9 @@ struct AjustesView: View {
                     Button("Até eu desligar") { central.darAutonomia(ia: ia, conversaID: nil, titulo: "Todas as conversas", ate: nil) } }.fixedSize().font(GT.fonte(13)) }
                 if central.temAutonomia { Button("Desligar todas") { central.tirarTodas() }.buttonStyle(BotaoClaro()) }
             }
-            Stepper(value: $central.ajustes.horaManha, in: 5...12) { Text("A autonomia da noite termina às \(central.ajustes.horaManha)h").font(GT.fonte(13.5, .medio)).foregroundStyle(GT.tinta) }
+            Stepper(value: $central.ajustes.horaManha, in: 5...12) { Text("O Auto da noite termina às \(central.ajustes.horaManha)h").font(GT.fonte(13.5, .medio)).foregroundStyle(GT.tinta) }
             Sobrancelha(texto: "Assuntos que sempre esperam a sua resposta")
-            Text("Mesmo com autonomia, a Faísca pergunta quando o pedido envolver os assuntos abaixo. A leitura é feita pelas palavras e pelo tipo do pedido, e pode deixar passar algum caso: em conversas sensíveis, prefira responder uma a uma.").font(GT.fonte(13)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
+            Text("Mesmo no Auto, a Faísca pergunta quando o pedido envolver os assuntos abaixo. A leitura é feita pelas palavras e pelo tipo do pedido, e pode deixar passar algum caso: em conversas sensíveis, prefira responder uma a uma.").font(GT.fonte(13)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
             ForEach(Risco.Assunto.allCases) { a in
                 let fixo = Risco.fixos.contains(a)
                 HStack(spacing: 10) {
