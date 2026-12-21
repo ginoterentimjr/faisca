@@ -86,7 +86,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         ganchos.desligou = { [weak self] fd in MainActor.assumeIsolated { self?.ganchoCaiu(fd) } }
         ganchos.ligar()
         telas.leu = { [weak self] v in MainActor.assumeIsolated { self?.receber(v) } }
-        telas.avisou = { [weak self] a in MainActor.assumeIsolated { self?.receber(a) } }
+        telas.avisou = { [weak self] a in MainActor.assumeIsolated { self?.receber(a); self?.gravarDiagnosticoLogo() } }
         telas.viu = { [weak self] l in MainActor.assumeIsolated { self?.caderno.anotar(l) } }
         telas.ligar()
         manus.mudou = { [weak self] p, n in MainActor.assumeIsolated { self?.receberManus(p, ativas: n) } }
@@ -100,7 +100,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             UNNotificationCategory(identifier: "observa", actions: [UNNotificationAction(identifier: "abrir", title: "Abrir a conversa", options: .foreground)], intentIdentifiers: []),
         ])
         conferirLigacoes(); aplicarAjustes()
-        if !demonstracao { Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.atualizarConsumo() } }; DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.atualizarConsumo(forcar: true) } }
+        if !demonstracao { Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.atualizarConsumo(); self?.gravarDiagnostico() } }; DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.atualizarConsumo(forcar: true) } }
         relogio = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.ciclo() } }
         relogio?.tolerance = 1.5
     }
@@ -228,6 +228,22 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         if prontas.count > 4 { prontas.removeLast() }
         concluiu(t.ia, conversa: t.titulo, duracao: Date().timeIntervalSince(t.desde))
     }
+    /// O diagnóstico em arquivo, a cada dois minutos e logo depois de cada detecção, para quem ajuda conferir o que a Faísca enxerga.
+    private var gravouDiagnostico = Date.distantPast, diagnosticoMarcado = false
+    func gravarDiagnostico(forcar: Bool = false) {
+        guard ajustes.diagnosticoEmArquivo, !demonstracao, forcar || Date().timeIntervalSince(gravouDiagnostico) > 110 else { return }
+        gravouDiagnostico = Date()
+        let versao = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        diagnosticar { t in
+            let cab = "Diagnóstico das IAs, gravado pela Faísca \(versao) em \(DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .medium)). Sem o texto das conversas.\n\n"
+            try? (cab + t).write(to: Pastas.suporte.appendingPathComponent("Diagnóstico das IAs.txt"), atomically: true, encoding: .utf8)
+        }
+    }
+    private func gravarDiagnosticoLogo() {
+        guard !diagnosticoMarcado, Date().timeIntervalSince(gravouDiagnostico) > 20 else { return }
+        diagnosticoMarcado = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.diagnosticoMarcado = false; self?.gravarDiagnostico(forcar: true) }
+    }
     func diagnosticar(_ f: @escaping (String) -> Void) {
         let v = "Voz: \(ajustes.voz ? "ligada" : "desligada"), avisos \(PerfilDeAvisos.de(ajustes.avisos)?.nome.lowercased() ?? "personalizados"), microfone \(ajustes.vozMicrofone.nome.lowercased()). \(vozCalada ?? "Sem registro de silêncio.") Conversas silenciadas: \(ajustes.silenciadas.count). Agenda: \(compromissos.count) compromissos lidos\(agendaLidaEm.map { " às " + AjustesView.dia($0) } ?? "")."
         let sinal = FonteDante.ultimoSinal.map { AjustesView.dia($0) } ?? "nunca"
@@ -283,6 +299,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     /// O momento exato em que a Faísca percebeu cada mudança, e por onde: para conferir se ela chega na hora ou só quando você passa o mouse.
     private var deteccoes: [String] = []
     private func anotar(_ ia: IA, _ conversa: String, _ o: String, fonte: String) {
+        gravarDiagnosticoLogo()
         let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
         deteccoes.insert("\(f.string(from: Date())) \(ia.nome), \(conversa.aparado(36)): \(o), pela \(fonte)", at: 0); if deteccoes.count > 10 { deteccoes.removeLast() }
     }

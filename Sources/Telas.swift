@@ -213,7 +213,9 @@ final class FonteTelas {
     /// Apaga o que a Faísca aprendeu sobre as listas das IAs. Ela recomeça a aprender a partir das próximas conversas abertas.
     func esquecerAprendizado() { fila.async { self.aprendiz = [:]; self.observadores = [:]; AprendizLista.gravar([:]) } }
     /// Lista os rótulos que a Faísca enxerga nas janelas das IAs, para ajustar a detecção. Não inclui o texto das conversas.
-    func diagnosticar(_ f: @escaping (String) -> Void) { fila.async { self.querRelatorio = f } }
+    func diagnosticar(_ f: @escaping (String) -> Void) { fila.async { if let a = self.querRelatorio { self.querRelatorio = { t in a(t); f(t) } } else { self.querRelatorio = f } } }
+    /// Para o diagnóstico: o que mudou nas linhas da lista lateral sem você clicar, e as linhas da leitura anterior de cada janela.
+    private var mudancasLista: [String] = [], linhasAntes: [String: [String: Set<String>]] = [:]
     private var ajustes = Ajustes()
     static let navegadores = ["com.google.Chrome", "com.apple.Safari", "company.thebrowser.Browser", "com.microsoft.edgemac", "com.brave.Browser", "company.thebrowser.dia"]
 
@@ -268,12 +270,13 @@ final class FonteTelas {
             }
         }
         if aprendizMudou, Date().timeIntervalSince(gravouAprendiz) > 30 { AprendizLista.gravar(aprendiz); aprendizMudou = false; gravouAprendiz = Date() }
-        observadores = observadores.filter { k, _ in usadas.contains(k) || k.contains("@") }
+        observadores = observadores.filter { k, _ in usadas.contains(k) || k.contains("@") }; linhasAntes = linhasAntes.filter { k, _ in observadores[k] != nil }
         let vivas = Set(visoes.map(\.chave)); marcas = marcas.filter { vivas.contains($0.key) }; listas = listas.filter { vivas.contains($0.key) }; fundas = fundas.filter { vivas.contains($0.key) }; laterais = laterais.filter { usadas.contains($0.key) }
         if let f = querRelatorio {
             querRelatorio = nil
             let n = "Notificações do macOS: " + (notasVistas.isEmpty ? "nenhuma vista desde que a Faísca abriu (\(janelasDeAviso) janela de avisos agora)." : "\n" + notasVistas.joined(separator: "\n"))
-            let t = (relatorio.isEmpty ? "Nenhuma janela das IAs ligadas está aberta neste Mac." : relatorio.joined(separator: "\n\n")) + "\n\n" + n
+            let mud = "Mudanças na lista lateral, sem clicar (a conversa aberta fica de fora): " + (mudancasLista.isEmpty ? "nenhuma desde que a Faísca abriu." : "\n" + mudancasLista.joined(separator: "\n"))
+            let t = (relatorio.isEmpty ? "Nenhuma janela das IAs ligadas está aberta neste Mac." : relatorio.joined(separator: "\n\n")) + "\n\n" + n + "\n\n" + mud
             DispatchQueue.main.async { f(t) }
         }
         DispatchQueue.main.async { self.leu?(visoes) }
@@ -306,6 +309,17 @@ final class FonteTelas {
         let esperando = Detector.esperando(nos), linhasLista = AprendizLista.linhas(lateral.isEmpty ? nos : lateral)
         let estadoAberta: AprendizLista.Estado? = esperando || a != nil ? .esperando : certo || agora.timeIntervalSince(e.sinal) < 8 ? .trabalhando : agora.timeIntervalSince(e.sinal) > 12 ? .parada : nil
         var obs = observadores[janela] ?? ObservadorDaLista()
+        if let antes = linhasAntes[janela], !linhasLista.isEmpty {
+            let hora = DateFormatter.localizedString(from: agora, dateStyle: .none, timeStyle: .medium)
+            for l in linhasLista where !AprendizLista.mesma(l.nome, titulo) && !AprendizLista.mesma(l.nome, obs.aberta) {
+                guard let a = antes[l.nome] else { continue }
+                let mais = l.marcas.subtracting(a).filter { !$0.hasPrefix("texto.") }, menos = a.subtracting(l.marcas).filter { !$0.hasPrefix("texto.") }
+                guard !mais.isEmpty || !menos.isEmpty else { continue }
+                mudancasLista.insert("\(hora) \(ia.nome), \(l.nome.aparado(28)): " + (mais.sorted().prefix(6).map { "+" + $0 } + menos.sorted().prefix(6).map { "\u{2212}" + $0 }).joined(separator: " "), at: 0)
+                if mudancasLista.count > 40 { mudancasLista.removeLast() }
+            }
+        }
+        if !linhasLista.isEmpty { linhasAntes[janela] = Dictionary(linhasLista.map { ($0.nome, $0.marcas) }, uniquingKeysWith: { a, _ in a }) }
         let amostras = obs.ver(aberta: titulo, linhas: linhasLista, estado: estadoAberta, agora: agora)
         observadores[janela] = obs
         if !amostras.isEmpty {

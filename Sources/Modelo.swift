@@ -256,6 +256,8 @@ struct Ajustes: Codable, Equatable {
     var escuta = true
     var principal = "claude"           // para onde vão os pedidos feitos à Faísca
     var noDock = false
+    /// A cada dois minutos, a Faísca grava o Diagnóstico das IAs na pasta Faisca, na pasta de usuário, sem o texto das conversas.
+    var diagnosticoEmArquivo = true
     /// As IAs cujo consumo aparece ao passar o mouse na Faísca.
     var consumo: [String] = ["claude", "gpt", "manus"]
 
@@ -275,7 +277,7 @@ struct Ajustes: Codable, Equatable {
         minimizar = v(.minimizar, minimizar); som = v(.som, som); volume = v(.volume, volume); notificacao = v(.notificacao, notificacao)
         repetirMinutos = v(.repetirMinutos, repetirMinutos); horaManha = v(.horaManha, horaManha); sempre = v(.sempre, sempre); atualizacao = v(.atualizacao, atualizacao)
         voz = v(.voz, voz); timbre = v(.timbre, timbre); volumeVoz = v(.volumeVoz, volumeVoz); falaInteira = v(.falaInteira, falaInteira); vozMicrofone = v(.vozMicrofone, vozMicrofone)
-        principal = v(.principal, principal); noDock = v(.noDock, noDock); consumo = v(.consumo, consumo)
+        principal = v(.principal, principal); diagnosticoEmArquivo = v(.diagnosticoEmArquivo, diagnosticoEmArquivo); noDock = v(.noDock, noDock); consumo = v(.consumo, consumo)
         escuta = v(.escuta, escuta); avisos = v(.avisos, avisos); agendaAntes = v(.agendaAntes, agendaAntes); agendaNaHora = v(.agendaNaHora, agendaNaHora); silenciadas = v(.silenciadas, silenciadas); vozID = (try? c.decodeIfPresent(String.self, forKey: .vozID)) ?? nil
         if c.contains(.satelites) { satelites = Satelite.juntar(v(.satelites, satelites), conhecidos: v(.satelitesConhecidos, [])) }
     }
@@ -289,6 +291,12 @@ enum Pastas {
     }()
     static var tomada: String { apoio.appendingPathComponent("faisca.sock").path }
     static var diario: URL { apoio.appendingPathComponent("diario.json") }
+    /// Pasta à vista, na pasta de usuário, para o diagnóstico que você mostra a quem ajuda (a de apoio fica protegida pelo macOS).
+    static let suporte: URL = {
+        let u = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Faisca", isDirectory: true)
+        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        return u
+    }()
 }
 
 extension String {
