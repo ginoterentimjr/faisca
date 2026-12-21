@@ -69,6 +69,22 @@ struct AjustesView: View {
             Sobrancelha(texto: "Permissão do macOS")
             cartao("accessibility", "Acessibilidade", central.temAcessibilidade ? "Liberada. A Faísca lê o texto das janelas e das notificações das suas IAs, sem capturar imagem da tela." : "Necessária para perceber os pedidos do Claude, do GPT e do Manus nas janelas e nas notificações do Mac. A Faísca lê apenas o texto das IAs ligadas abaixo.", central.temAcessibilidade) {
                 if !central.temAcessibilidade { Button("Liberar") { FonteTelas.pedirPermissao(); Self.painelSistema("Privacy_Accessibility") }.buttonStyle(BotaoPrincipal()) } }
+            // ARQUITETURA DE BAIXO NÍVEL — controles das Camadas 1, 3 e 4 (não remover).
+            Sobrancelha(texto: "Monitoramento em segundo plano (baixo nível)")
+            cartao("doc.text.magnifyingglass", "Sessões locais no Mac (Camada 1)", "Ativo automaticamente. Acompanha arquivos de sessão do Claude Code, Claude Desktop (Code e Chat/Cowork) e Codex em disco, mesmo com os aplicativos minimizados.", true) { EmptyView() }
+            cartao("bell.badge", "Notificações nativas do macOS (Camada 3)", central.notificacoesMacAtivas ? "Ativo. Lê direto o banco de notificações do macOS (usernoted) para Claude, GPT e Manus, mesmo com banners fechados." : "Libere a pasta de notificações do macOS (sem precisar de Acesso Total ao Disco) para captar todo aviso do Claude, GPT e Manus em tempo real.", central.notificacoesMacAtivas) {
+                if central.notificacoesMacAtivas {
+                    Button("Escolher de novo") { central.liberarNotificacoesMac() }.buttonStyle(BotaoClaro())
+                } else {
+                    Button("Liberar pasta") { central.liberarNotificacoesMac() }.buttonStyle(BotaoPrincipal())
+                }
+            }
+            cartao("globe", "Extensão do navegador — Claude Web, ChatGPT e Manus (Camada 4)", central.ponteNavegadorConectada ? "Conectada na porta local 47831. Acompanha todas as abas abertas em segundo plano, permite Autorizar/Recusar e envia o consumo do plano." : "Acompanha todas as abas abertas de claude.ai, chatgpt.com e manus.im mesmo minimizadas, lê o consumo do Claude e permite Autorizar/Recusar pela Faísca.", central.ponteNavegadorConectada) {
+                HStack(spacing: 6) {
+                    Button("Copiar token") { central.copiarTokenNavegador() }.buttonStyle(BotaoClaro())
+                    Button("Abrir pasta da extensão") { central.abrirPastaExtensao() }.buttonStyle(BotaoPrincipal())
+                }
+            }
             Sobrancelha(texto: "As suas IAs")
             cartaoIA(Catalogo.claude, ServicoResposta.descricaoIA(Catalogo.claude), central.temAcessibilidade) { EmptyView() }
             if GanchoInstalador.existe(.claude) || central.claudeCodeLigado {
@@ -105,7 +121,7 @@ struct AjustesView: View {
                 Button("Abrir o painel do Dante") { NSWorkspace.shared.open(URL(string: "https://\(FonteDante.casa)/dante/")!) }.buttonStyle(BotaoClaro())
             }.padding(.leading, 46)
             Sobrancelha(texto: "Consumo ao passar o mouse")
-            Text("Anéis com o que ainda está livre no plano de cada IA. Claude: o percentual do plano que o Claude Code recebe a cada uso, guardado pela Faísca na barra de status dele, sem tirar a barra que você já tinha. GPT: os registros do Codex neste Mac. Manus: a consulta oficial de créditos da API. Nenhuma senha é usada.")
+            Text("Anéis com o que ainda está livre no plano ou saldo de créditos de cada IA. Claude: barra do Claude Code, extensão no claude.ai ou credencial local do Claude Code. GPT: registros do Codex (últimos 30 dias) e extensão no chatgpt.com. Manus: consulta oficial de créditos da API e extensão no manus.im. Nenhuma senha é pedida.")
                 .font(GT.fonte(13)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
             ForEach([Catalogo.claude, Catalogo.gpt, Catalogo.manus]) { ia in
                 HStack(spacing: 10) {

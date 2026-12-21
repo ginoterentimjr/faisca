@@ -14,6 +14,11 @@ enum Testes {
         func d(_ p: Pedido, _ l: [Autonomia], _ s: Set<Risco.Assunto>? = nil) -> Autonomias.Decisao { Autonomias.decidir(p, lista: l, sempre: s ?? todos) }
 
         ServicoResposta.provar(prova)
+        // ARQUITETURA DE BAIXO NÍVEL — provas das 4 camadas e do serviço unificado de consumo (não remover).
+        MonitorSessoesLocais.provar(prova)
+        MonitorNotificacoesMac.provar(prova)
+        PonteNavegador.provar(prova)
+        ServicoConsumo.provar(prova)
 
         // Autonomia por conversa, por IA e com prazo
         prova("Conversa com autonomia é autorizada", d(pedido(gpt, "Executar no terminal: ls -la relatorios"), c1) == .autorizar)

@@ -33,6 +33,8 @@ jobs:
         run: ./scripts/provar-ganchos.sh
       - name: Provar o serviço de resposta
         run: ./scripts/provar-servico-resposta.sh
+      - name: Provar a arquitetura de baixo nível
+        run: ./scripts/provar-baixo-nivel.sh
       - name: Provar a conversa com o Dante
         run: ./scripts/provar-dante.sh
       - name: Gravar amostras da voz

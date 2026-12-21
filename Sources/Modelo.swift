@@ -45,6 +45,8 @@ enum Canal: Equatable {
     case gancho(Int)                                   // aguardando a decisão pelo gancho oficial
     case manus(tarefa: String, evento: String, aceita: Bool, recusa: Bool)
     case tela(Int, permite: Bool, nega: Bool)          // janela lida pela Acessibilidade
+    // ARQUITETURA DE BAIXO NÍVEL (Camada 4 — não remover): ação remota pela extensão do navegador.
+    case navegador(tabId: Int, permite: Bool, nega: Bool)
     case dante(RecadoDante)                            // recado do Dante, com as respostas que ele aceita
     case aviso                                         // só informação: responder na própria IA
 }
@@ -73,6 +75,7 @@ struct Pedido: Identifiable, Equatable {
         case .gancho: return true
         case .manus(_, _, let aceita, _): return aceita
         case .tela(_, let permite, _): return permite
+        case .navegador(_, let permite, _): return permite
         case .aviso, .dante: return false
         }
     }
@@ -82,6 +85,7 @@ struct Pedido: Identifiable, Equatable {
         case .gancho: return true
         case .manus(_, _, _, let recusa): return recusa
         case .tela(_, _, let nega): return nega
+        case .navegador(_, _, let nega): return nega
         case .aviso, .dante: return false
         }
     }

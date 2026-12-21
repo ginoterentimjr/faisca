@@ -1,3 +1,11 @@
+// ============================================================================
+// ARQUITETURA DE BAIXO NÍVEL DA FAÍSCA — NÃO SOBRESCREVER NEM REMOVER
+// Este arquivo faz parte da arquitetura oficial de respostas e ganchos
+// (Camada 2: política Autorizar/Recusar/Auto + eventos oficiais do Claude Code
+// incluindo PermissionRequest síncrono, Notification, PreToolUse e SessionStart).
+// Ao evoluir outras partes da Faísca, preserve este módulo intacto.
+// ============================================================================
+
 import AppKit
 import Foundation
 
@@ -22,6 +30,12 @@ enum ServicoResposta {
     /// Nome do aplicativo exibido para cada origem de gancho.
     static func nomeApp(origem: String) -> String {
         origem == "codex" ? "Codex" : "Claude"
+    }
+
+    /// Lista oficial de eventos instalados nos ganchos de cada IA (Camada 2).
+    static func eventosGancho(_ d: GanchoInstalador.Destino) -> [String] {
+        if d == .codex { return ["PermissionRequest", "UserPromptSubmit", "Stop"] }
+        return ["PermissionRequest", "Notification", "PreToolUse", "PostToolUse", "UserPromptSubmit", "Stop", "SessionStart", "SessionEnd"]
     }
 
     /// Indica se o cliente do gancho deve aguardar a decisão do usuário/autonomia na Faísca.
@@ -65,6 +79,12 @@ enum ServicoResposta {
               let g = raiz["hooks"] as? [String: Any],
               let grupos = g["PermissionRequest"] as? [[String: Any]] else { return false }
         let marca = "\(GanchoInstalador.marca) \(d.nome)"
+        // Se algum evento obrigatório da Camada 2 (ex.: Notification, PreToolUse) ainda não foi instalado, atualiza.
+        for obrigatorio in ["Notification", "PreToolUse", "SessionStart"] {
+            let lista = g[obrigatorio] as? [[String: Any]] ?? []
+            let tem = lista.contains { ($0["hooks"] as? [[String: Any]] ?? []).contains { ($0["command"] as? String ?? "").contains(marca) } }
+            if !tem { return true }
+        }
         for grupo in grupos {
             for item in grupo["hooks"] as? [[String: Any]] ?? [] {
                 guard let cmd = item["command"] as? String, cmd.contains(marca) else { continue }
@@ -134,8 +154,9 @@ enum ServicoResposta {
         let gc = GanchoInstalador.mesclar([:], destino: .claude, programa: "/A/F", ligar: true)["hooks"] as? [String: Any] ?? [:]
         let prItem = ((gc["PermissionRequest"] as? [[String: Any]])?.first?["hooks"] as? [[String: Any]])?.first
         let stopItem = ((gc["Stop"] as? [[String: Any]])?.first?["hooks"] as? [[String: Any]])?.first
+        let notifItem = ((gc["Notification"] as? [[String: Any]])?.first?["hooks"] as? [[String: Any]])?.first
         prova("Serviço de resposta: PermissionRequest do Claude é síncrono e demais eventos são assíncronos",
-              gc.count == 5 && prItem?["async"] == nil && (prItem?["timeout"] as? Int) == 600 && (stopItem?["async"] as? Bool) == true)
+              gc.count == 8 && prItem?["async"] == nil && (prItem?["timeout"] as? Int) == 600 && (stopItem?["async"] as? Bool) == true && (notifItem?["async"] as? Bool) == true)
 
         let antigo: [String: Any] = ["hooks": ["PermissionRequest": [["hooks": [["type": "command", "command": "'/A/F' --gancho claude", "async": true, "timeout": 10]]]]]]
         prova("Serviço de resposta: detecta gancho antigo do Claude para atualização automática",
