@@ -255,9 +255,9 @@ enum Testes {
         let duas = [3: "kq-x9", 6: "kq-x9"]
         ler(1, duas, .parada, 0); ler(3, duas, .trabalhando, 3); ler(2, duas, nil, 30); ler(2, duas, .parada, 40); ler(6, duas, .trabalhando, 60)
         prova("Aprendizado: a marca das conversas em execução é aprendida pela linha clicada", ap.marcas(de: .trabalhando).contains("classe.kq-x9") && !ap.marcas(de: .trabalhando).contains("linha.bg-escolhida"))
-        let nova = AprendizLista.linhas(listaSimulada([4: "kq-x9", 8: "kq-x9", 9: "zz-y7"], selecionada: 1))
-        prova("Aprendizado: todas as conversas com a marca aparecem em execução, sem abri-las", ap.classificar(nova, aberta: "Conversa número 1").trabalhando == ["Conversa número 4", "Conversa número 8"])
-        prova("Aprendizado: a conversa aberta fica de fora (a Faísca a lê direto)", !ap.classificar(nova, aberta: "Conversa número 4").trabalhando.contains("Conversa número 4"))
+        let outras = AprendizLista.linhas(listaSimulada([4: "kq-x9", 8: "kq-x9", 9: "zz-y7"], selecionada: 1))
+        prova("Aprendizado: todas as conversas com a marca aparecem em execução, sem abri-las", ap.classificar(outras, aberta: "Conversa número 1").trabalhando == ["Conversa número 4", "Conversa número 8"])
+        prova("Aprendizado: a conversa aberta fica de fora (a Faísca a lê direto)", !ap.classificar(outras, aberta: "Conversa número 4").trabalhando.contains("Conversa número 4"))
         // As conversas 9 e 5 esperam você, com uma marca própria, aprendida também pela linha clicada.
         let espera = [4: "kq-x9", 9: "zz-y7", 5: "zz-y7"]
         ler(6, espera, .trabalhando, 90); ler(9, espera, .esperando, 93); ler(5, espera, .esperando, 120)
