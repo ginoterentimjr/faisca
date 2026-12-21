@@ -34,7 +34,13 @@ enum Detector {
     static func esperando(_ nos: [NoAX]) -> Bool {
         if nos.prefix(160).contains(where: { ["AXStaticText", "AXGroup", "AXImage"].contains($0.papel) && ehEspera($0.texto) }) { return true }
         // A caixa onde você escreve tem o botão de enviar e as chaves de ferramentas: com um rascunho seu, ela parece um cartão de pergunta, mas não é.
-        let caixa = nos.indices.first { nos[$0].papel == "AXTextArea" || nos[$0].papel == "AXTextField" }.map { Set(cadeia(nos, $0).prefix(3)) } ?? []
+        // A área da caixa sobe até onde começa o conteúdo da conversa (um texto fora de botões e campos).
+        var caixa = Set<Int>()
+        if let t = nos.indices.prefix(400).first(where: { nos[$0].papel == "AXTextArea" || nos[$0].papel == "AXTextField" }) {
+            let controles: Set<String> = ["AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXTextArea", "AXTextField", "AXImage", "AXLink"]
+            let conteudo = nos.indices.prefix(400).filter { j in !controles.contains(nos[j].papel) && !nos[j].texto.isEmpty && !cadeia(nos, j).contains { controles.contains(nos[$0].papel) } }
+            for a in cadeia(nos, t).prefix(4) { if conteudo.contains(where: { cadeia(nos, $0).contains(a) }) { break }; caixa.insert(a) }
+        }
         let fim = nos.indices.prefix(240).filter { caixa.isDisjoint(with: cadeia(nos, $0)) }
         let opcoes = fim.filter { nos[$0].papel == "AXRadioButton" || nos[$0].papel == "AXCheckBox" }.count
         return opcoes >= 2 && fim.contains { i in botao(nos[i]) && nos[i].texto.count <= 24 && fechaPergunta.contains { limpo(nos[i].texto).hasPrefix($0) } }
