@@ -104,7 +104,7 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.addItem(faz("Falar com a Faísca", icone: "mic") { [weak self] in self?.chita?.restaurar(); self?.prosa?.abrir(ouvindo: true) })
         let and = c.trabalhos, pro = c.prontas
         m.addItem(and.isEmpty && pro.isEmpty ? it("Nenhuma conversa em andamento", nil, icone: "hourglass") : grupo("Conversas em andamento (\(and.count))", icone: "hourglass", and.map { t in faz("\(t.ia.nome): \((t.titulo.isEmpty ? "conversa" : t.titulo).aparado(48))") { c.abrir(t) } } + (pro.isEmpty ? [] : [.separator()] + pro.map { t in faz("Pronta, \(t.ia.nome): \(t.titulo.aparado(44))", icone: "checkmark.circle") { c.abrir(t) } })))
-        m.addItem(atualizador.disponivel.map { n in faz("Instalar a versão \(n.versao)", icone: "arrow.down.circle.fill") { [weak self] in self?.atualizador.instalarAgora() } } ?? faz("Verificar atualizações…", icone: "arrow.triangle.2.circlepath") { [weak self] in self?.verificarAtualizacao() })
+        m.addItem(faz("Verificar atualizações…", icone: "arrow.triangle.2.circlepath") { [weak self] in self?.verificarAtualizacao() })
         m.addItem(.separator())
 
         m.addItem(grupo("Meus aplicativos", icone: "circle.grid.cross", a.satelites.filter(\.ativo).map { s in
@@ -147,7 +147,12 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.addItem(faz("Conexões com as IAs", icone: "point.3.connected.trianglepath.dotted") { [weak self] in self?.abrirAjustes(.ias) })
         m.addItem(it("Ajustes…", #selector(abrirAjustes as () -> Void), ",", icone: "gearshape"))
         m.addItem(.separator())
-        m.addItem(it("Versão \(atualizador.versao)", nil)); m.addItem(it("Encerrar a Faísca", #selector(encerrar), "q", icone: "power"))
+        // A versão instalada e, logo abaixo, a nova, quando houver: um clique instala.
+        let nova = atualizador.disponivel
+        m.addItem(it("Versão \(atualizador.versao)" + (nova == nil && atualizador.ultimaBusca != nil ? ", a mais recente" : ""), nil))
+        if let n = nova { m.addItem(faz("Atualizar para a versão \(n.versao)", icone: "arrow.down.circle.fill") { [weak self] in self?.atualizador.instalarAgora() }) }
+        else if atualizador.ultimaBusca.map({ Date().timeIntervalSince($0) > 900 }) ?? true { Task { [weak self] in await self?.atualizador.conferir() } }
+        m.addItem(it("Encerrar a Faísca", #selector(encerrar), "q", icone: "power"))
         return m
     }
     private func verificarAtualizacao() { if chita?.escondida == true { abrirAjustes(.aparencia) } else { chita?.restaurar() }; Task { await atualizador.conferir(manual: true) } }
