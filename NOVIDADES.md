@@ -1,6 +1,8 @@
 - Trabalhando agora: a Faísca lê a lista lateral do Claude à parte e mostra todas as conversas em processamento, e não só a que está aberta. Quando uma delas termina, ela avisa.
 - Conversa que espera você na lista lateral do Claude (sinal ou rótulo de espera) vira aviso na hora, sem precisar abri-la.
 - Toda notificação das IAs no macOS chega à Faísca, mesmo quando o texto não diz o que a IA quer, e o aviso só sai quando você abre a conversa dele (estar no Claude, em outra conversa, não basta).
+- Lista do Claude: a Faísca escolhe, entre as navegações da janela, a que tem mais conversas, procura de novo a cada 15 segundos e soma a leitura da lista com a da janela inteira.
+- O diagnóstico das IAs mostra cada linha da lista lateral com os seus ícones, sem os nomes das conversas, para conferir o que a Faísca enxerga.
 - Um rascunho seu na caixa de texto do Claude não é mais confundido com uma pergunta à sua espera quando você muda de janela.
 - As bolinhas amarelas da lista do Claude contam: todas as conversas em andamento aparecem em Trabalhando agora, sem passar o mouse.
 - Fala simples: "o Claude precisa da sua atenção, na conversa tal. É para decidir se ele pode…". Quando o pedido não tem tradução, ela diz só "é para tomar uma decisão", sem ler o texto em inglês, e os nomes da lista lateral não entram mais no texto do pedido.
