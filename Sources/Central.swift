@@ -218,7 +218,9 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     }
     func diagnosticar(_ f: @escaping (String) -> Void) {
         let v = "Voz: \(ajustes.voz ? "ligada" : "desligada"), avisos \(PerfilDeAvisos.de(ajustes.avisos)?.nome.lowercased() ?? "personalizados"), microfone \(ajustes.vozMicrofone.nome.lowercased()). \(vozCalada ?? "Sem registro de silêncio.") Conversas silenciadas: \(ajustes.silenciadas.count). Agenda: \(compromissos.count) compromissos lidos\(agendaLidaEm.map { " às " + AjustesView.dia($0) } ?? "")."
-        if demonstracao { f(v) } else { telas.diagnosticar { f(v + "\n\n" + $0) } }
+        let sinal = FonteDante.ultimoSinal.map { AjustesView.dia($0) } ?? "nunca"
+        let dn = "Dante: " + (!danteComCanal ? "canal de avisos não informado em Ajustes, Conexões." : iaDanteLigada != true ? "canal informado, mas o Dante está desligado em Ajustes, IAs." : (situacaoDante ?? "conectado") + ". Último sinal do canal: \(sinal).") + (historicoDante.isEmpty ? " Nenhum recado recebido desde que a Faísca abriu." : "\nÚltimos recados:\n" + historicoDante.joined(separator: "\n"))
+        if demonstracao { f(v + "\n\n" + dn) } else { telas.diagnosticar { f(v + "\n\n" + dn + "\n\n" + $0) } }
     }
 
     private func receberManus(_ lista: [Pedido], ativas: [FonteManus.Tarefa]) {
@@ -353,10 +355,16 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
 
     // MARK: Dante
 
+    /// Os últimos recados do Dante e o que a Faísca fez com cada um, para o diagnóstico.
+    private var historicoDante: [String] = []
     private func receber(_ r: RecadoDante) {
         let regra = ajustes.regra(r.aviso)
         let chama = regra.quando == .sempre || (regra.quando == .importantes && r.importante)
-        guard chama, Date().timeIntervalSince(r.quando) < 12 * 3600 else { guardar(r); return }
+        let velho = Date().timeIntervalSince(r.quando) >= 12 * 3600
+        let h = DateFormatter.localizedString(from: r.quando, dateStyle: .none, timeStyle: .short)
+        historicoDante.insert("\(h) \(r.titulo.aparado(44)): " + (velho ? "guardado, chegou com mais de 12 horas" : chama ? (emSilencio ? "mostrado em silêncio (modo silêncio)" : "mostrado e falado") : "guardado em Recados do Dante (\(r.aviso.nome.lowercased()): \(regra.quando == .importantes ? "só os importantes" : "guardar"))"), at: 0)
+        if historicoDante.count > 8 { historicoDante.removeLast() }
+        guard chama, !velho else { guardar(r); return }
         // O aviso da hora substitui o aviso de antes do mesmo compromisso.
         if r.compromisso, let ev = r.id.split(separator: "|").first { for p in pedidos where p.id.hasPrefix("dante:" + ev + "|") { sair(p.id, nil, festa: false) } }
         chegou(Self.pedido(r))
@@ -437,7 +445,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
 
     func guardarCanalDante(_ canal: String?, token: String?) {
         Cofre.gravar("dante-canal", canal.flatMap(FonteDante.canal)); let t = token?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        Cofre.gravar("dante-token", t.isEmpty ? nil : t); d.removeObject(forKey: "danteDesde"); situacaoDante = nil; iaDanteLigada = nil; aplicarAjustes()
+        Cofre.gravar("dante-token", t.isEmpty ? nil : t); d.removeObject(forKey: "danteDesde"); d.removeObject(forKey: "danteVivo"); situacaoDante = nil; iaDanteLigada = nil; aplicarAjustes()
     }
 
     // MARK: Voz e microfone

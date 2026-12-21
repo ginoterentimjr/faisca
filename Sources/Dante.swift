@@ -117,19 +117,24 @@ final class FonteDante {
     /// Mantém uma única conexão aberta: o recado chega na hora, sem consultas repetidas. Nulo: falta o canal.
     private func ouvir() async -> Bool? {
         guard let canal = Cofre.ler("dante-canal") ?? (Self.prova != nil ? "prova-local" : nil) else { return nil }
-        let desde = d.double(forKey: "danteDesde")
-        var r = URLRequest(url: URL(string: "\(Self.canais)/\(canal)/json?since=\(Int(desde > 0 ? desde : Date().timeIntervalSince1970))")!)
+        // Retoma do último momento em que o canal deu sinal: o que chegou durante a queda (Mac dormindo, rede trocada) não se perde.
+        let agora = Date().timeIntervalSince1970, vivo = d.double(forKey: "danteVivo"), desde = d.double(forKey: "danteDesde")
+        let inicio = vivo > 0 && agora - vivo < 12 * 3600 ? vivo - 10 : desde > 0 ? desde : agora
+        var r = URLRequest(url: URL(string: "\(Self.canais)/\(canal)/json?since=\(Int(inicio))")!)
         if let t = Cofre.ler("dante-token") { r.setValue("Bearer \(t)", forHTTPHeaderField: "Authorization") }
         var abriu = false
         do {
             let (linhas, resp) = try await sessao.bytes(for: r)
             let cod = (resp as? HTTPURLResponse)?.statusCode ?? 0
             guard cod == 200 else { await avisar(cod == 401 || cod == 403 ? "O canal pede um token válido do ntfy." : cod == 429 ? "O ntfy limitou as conexões. Nova tentativa em instantes." : "O canal do Dante respondeu com o erro \(cod)."); return false }
-            abriu = true; await avisar(nil)
-            for try await l in linhas.lines { if Task.isCancelled { break }; guard let m = RecadoDante.ler(l), novo(m) else { continue }; await MainActor.run { chegou?(m) } }
+            abriu = true; await avisar(nil); sinal()
+            for try await l in linhas.lines { if Task.isCancelled { break }; sinal(); guard let m = RecadoDante.ler(l), novo(m) else { continue }; await MainActor.run { chegou?(m) } }
         } catch { if !Task.isCancelled && !abriu { await avisar("Sem conexão com o canal do Dante no momento.") } }
         return abriu
     }
+    /// O canal está vivo: abriu, mandou presença (a cada 45 segundos) ou um recado.
+    private func sinal() { d.set(Date().timeIntervalSince1970, forKey: "danteVivo") }
+    static var ultimoSinal: Date? { let v = UserDefaults.standard.double(forKey: "danteVivo"); return v > 0 ? Date(timeIntervalSince1970: v) : nil }
     private func novo(_ m: RecadoDante) -> Bool {
         var vistos = d.stringArray(forKey: "danteVistos") ?? []
         guard !vistos.contains(m.id) else { return false }

@@ -1,6 +1,8 @@
 - Trabalhando agora: a Faísca lê a lista lateral do Claude à parte e mostra todas as conversas em processamento, e não só a que está aberta. Quando uma delas termina, ela avisa.
 - Conversa que espera você na lista lateral do Claude (sinal ou rótulo de espera) vira aviso na hora, sem precisar abri-la.
 - Toda notificação das IAs no macOS chega à Faísca, mesmo quando o texto não diz o que a IA quer, e o aviso só sai quando você abre a conversa dele (estar no Claude, em outra conversa, não basta).
+- Canal do Dante: depois de uma queda (Mac dormindo, troca de rede), a Faísca retoma do último sinal e recebe o que chegou nesse intervalo.
+- O diagnóstico das IAs mostra também o canal do Dante e o que a Faísca fez com cada um dos últimos recados.
 - O diagnóstico das IAs mostra as últimas notificações que a Faísca viu e se as reconheceu.
 - O botão de parar que aparece ao passar o mouse numa conversa da lista não é mais atribuído à conversa aberta, e o que muda enquanto você digita ou rola a tela não conta como trabalho da IA.
 - Conversa com a Faísca no padrão visual da casa, com sugestões: o que está acontecendo agora (conversas prontas ou à sua espera, o próximo compromisso) e os pedidos que você mais faz.
