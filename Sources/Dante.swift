@@ -1,6 +1,22 @@
 import Foundation
 
 /// Um aviso do Dante, como chega pelo canal do ntfy.
+/// Assuntos que você descartou num recado: a Faísca não fala mais deles por sete dias.
+enum Descartes {
+    static let chave = "descartesDante", validade: TimeInterval = 7 * 86400
+    /// O assunto: título e começo do texto, sem números (horários e contagens mudam de um aviso para o outro).
+    static func assunto(_ titulo: String, _ texto: String) -> String {
+        (titulo + " | " + String(texto.prefix(80))).lowercased().filter { !$0.isNumber }.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+    static func ler(_ d: UserDefaults = .standard, agora: Date = Date()) -> [String: Date] {
+        ((d.dictionary(forKey: chave) as? [String: Date]) ?? [:]).filter { agora.timeIntervalSince($0.value) < validade }
+    }
+    static func guardar(_ titulo: String, _ texto: String, _ d: UserDefaults = .standard, agora: Date = Date()) {
+        var l = ler(d, agora: agora); l[assunto(titulo, texto)] = agora; d.set(l, forKey: chave)
+    }
+    static func descartado(_ titulo: String, _ texto: String, _ d: UserDefaults = .standard, agora: Date = Date()) -> Bool { ler(d, agora: agora)[assunto(titulo, texto)] != nil }
+}
+
 struct RecadoDante: Equatable, Identifiable {
     struct Acao: Equatable { let rotulo: String, endereco: URL, envia: Bool }          // envia: responde direto; senão, abre a página
     enum Natureza { case chama, resposta, silencioso }

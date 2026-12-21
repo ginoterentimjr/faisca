@@ -232,6 +232,17 @@ enum Testes {
         prova("Lista lateral: enfeite repetido em todas as linhas não conta", Detector.girando((0..<14).flatMap { k in [m("AXLink", "Conversa \(k)", -1), m("AXImage", "", 2 * k, cls: "animate-pulse")] }).isEmpty)
         prova("Lista lateral: nomes listados, sem o estado", Detector.titulos(barra).contains("Proposta da oficina") && Detector.nomeDaLinha("Relatório, Em execução") == "Relatório" && Detector.nomeDaLinha("Reunião: pauta") == "Reunião: pauta")
 
+        // Recados do Dante: escrever e descartar
+        let rd = Central.pedido(RecadoDante.exemplo(.lembrete))
+        prova("Escrever ao Dante: o pedido diz a que aviso a resposta se refere", Central.pedidoSobre(rd, "Pode deixar para amanhã") == "Resposta do Gino ao aviso \u{201C}Lembrete do Dante\u{201D} (Revisar a apresentação de amanhã.): Pode deixar para amanhã")
+        let dd = UserDefaults(suiteName: "faisca.teste.descartes")!; dd.removePersistentDomain(forName: "faisca.teste.descartes")
+        let hoje = Date(timeIntervalSince1970: 2_000_000)
+        Descartes.guardar("Conversa continua sem resposta", "NBA escreveu há 3 horas", dd, agora: hoje)
+        prova("Descartar: o mesmo assunto, com outro horário, não é mais avisado", Descartes.descartado("Conversa continua sem resposta", "NBA escreveu há 5 horas", dd, agora: hoje + 3600))
+        prova("Descartar: outro assunto continua sendo avisado", !Descartes.descartado("Conversa continua sem resposta", "Marina Exemplo escreveu há 2 horas", dd, agora: hoje + 3600))
+        prova("Descartar: depois de sete dias, o assunto volta a ser avisado", !Descartes.descartado("Conversa continua sem resposta", "NBA escreveu há 3 horas", dd, agora: hoje + 8 * 86400))
+        dd.removePersistentDomain(forName: "faisca.teste.descartes")
+
         // Aprendizado da lista: marcas que a Faísca não conhecia, aprendidas pela conversa aberta
         func listaSimulada(_ marcadas: [Int: String], selecionada: Int? = nil) -> [NoAX] {
             var r = [m("AXGroup", "", -1, sub: "AXLandmarkNavigation")]

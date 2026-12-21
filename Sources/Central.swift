@@ -36,6 +36,8 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     @Published private(set) var vozCalada: String?                         // por que a última fala não saiu
     @Published private(set) var escolha: (pedido: String, texto: String)?  // o que ela entendeu, com tempo para desfazer
     @Published var rascunhos: [String: String] = [:]
+    /// Recados do Dante em que você abriu o campo para escrever.
+    @Published var escrevendo: Set<String> = []
     @Published private(set) var danteComChave = false
     @Published private(set) var compromissos: [Compromisso] = []
     @Published private(set) var agendaLidaEm: Date?
@@ -169,7 +171,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
 
     private func sair(_ id: String, _ desfecho: Registro.Desfecho?, festa: Bool = true) {
         guard let i = pedidos.firstIndex(where: { $0.id == id }) else { return }
-        let p = pedidos.remove(at: i); elementos[id] = nil; faltas[id] = nil; rascunhos[id] = nil; abertosNoDante.remove(id); quietos.remove(id); adiadas.removeAll { $0.pedido == id }
+        let p = pedidos.remove(at: i); elementos[id] = nil; faltas[id] = nil; rascunhos[id] = nil; escrevendo.remove(id); abertosNoDante.remove(id); quietos.remove(id); adiadas.removeAll { $0.pedido == id }
         if escolha?.pedido == id { fazerEscolha?.cancel(); escolha = nil }
         if ouvindoDe == id { ouvindoDe = nil; escuta.encerrar(cancelar: true) }; if falandoDe == id { falandoDe = nil; voz.calar() }
         if !demonstracao { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [id]) }
@@ -385,6 +387,9 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         let chama = regra.quando == .sempre || (regra.quando == .importantes && r.importante)
         let velho = Date().timeIntervalSince(r.quando) >= 12 * 3600
         let h = DateFormatter.localizedString(from: r.quando, dateStyle: .none, timeStyle: .short)
+        if !demonstracao, Descartes.descartado(r.titulo, r.texto) {
+            historicoDante.insert("\(h) \(r.titulo.aparado(44)): descartado por você, sem aviso", at: 0); if historicoDante.count > 8 { historicoDante.removeLast() }; return
+        }
         historicoDante.insert("\(h) \(r.titulo.aparado(44)): " + (velho ? "guardado, chegou com mais de 12 horas" : chama ? (emSilencio ? "mostrado em silêncio (modo silêncio)" : "mostrado e falado") : "guardado em Recados do Dante (\(r.aviso.nome.lowercased()): \(regra.quando == .importantes ? "só os importantes" : "guardar"))"), at: 0)
         if historicoDante.count > 8 { historicoDante.removeLast() }
         guard chama, !velho else { guardar(r); return }
@@ -406,6 +411,31 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         ultimoLembrete = Date(); pulsar.send()
     }
     func visto(_ p: Pedido) { sair(p.id, .visto, festa: false) }
+    /// Abre ou fecha o campo para escrever ao Dante sobre o recado.
+    func alternarEscrita(_ p: Pedido) { if escrevendo.contains(p.id) { escrevendo.remove(p.id) } else { voz.calar(); escrevendo.insert(p.id) } }
+    /// Resposta escrita a um recado sem campo próprio: vai ao Dante como pedido, junto com o assunto do recado.
+    func escreverAoDante(_ p: Pedido, _ texto: String) {
+        guard !enviando.contains(p.id), !texto.isEmpty else { return }
+        voz.calar()
+        if demonstracao { escrevendo.remove(p.id); rascunhos[p.id] = nil; sair(p.id, .respondido); return }
+        enviando.insert(p.id)
+        let pedido = Self.pedidoSobre(p, texto)
+        Task {
+            let r = await pedirAoDante(pedido); enviando.remove(p.id)
+            switch r {
+            case .aceito: escrevendo.remove(p.id); rascunhos[p.id] = nil; sair(p.id, .respondido); dizer("Enviado ao Dante: \(texto.aparado(70))")
+            case .falhou(let m): viver("brava", por: 6); dizer(m, por: 8)
+            }
+        }
+    }
+    nonisolated static func pedidoSobre(_ p: Pedido, _ texto: String) -> String {
+        "Resposta do Gino ao aviso \u{201C}\(p.conversa.aparado(120))\u{201D}" + (p.texto.isEmpty ? "" : " (\(p.texto.aparado(300)))") + ": " + texto
+    }
+    /// Descartar: o recado sai, e a Faísca não fala mais do mesmo assunto por sete dias.
+    func descartar(_ p: Pedido) {
+        if !demonstracao { Descartes.guardar(p.conversa, p.texto) }
+        escrevendo.remove(p.id); rascunhos[p.id] = nil; sair(p.id, .visto, festa: false)
+    }
 
     func responderDante(_ p: Pedido, _ endereco: URL, texto: String? = nil, rotulo: String) {
         guard !enviando.contains(p.id) else { return }
@@ -496,7 +526,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     func ouvir(_ p: Pedido) {
         if escuta.ouvindo { escuta.encerrar(); return }
         voz.calar(); desfazerEscolha(); ouvindoDe = p.id
-        var livre = false; if case .dante(let r) = p.canal { livre = r.respostaLivre != nil }
+        var livre = false; if case .dante(let r) = p.canal { livre = r.respostaLivre != nil || escrevendo.contains(p.id) }
         Task {
             do { try await escuta.ouvir(silencio: livre ? 2.4 : 1.2, limite: livre ? 60 : 9) { [weak self] t in self?.ouviu(t, p.id) } }
             catch { dizer((error as? Escuta.Recusa)?.rawValue ?? "O microfone não respondeu.", por: 10) }
@@ -508,7 +538,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         if case .dante(let r) = p.canal {
             if let a = FonteDante.escolher(t, r.botoes) { propor(p, a.rotulo) { [weak self] in self?.responderDante(p, a.endereco, rotulo: a.rotulo) }; return }
             let c = Comando.ler(t)
-            if r.respostaLivre != nil, c == nil || c == .autorizar || c == .recusar { let j = rascunhos[id] ?? ""; rascunhos[id] = j.isEmpty ? t : j + " " + t; return }
+            if r.respostaLivre != nil || escrevendo.contains(id), c == nil || c == .autorizar || c == .recusar { let j = rascunhos[id] ?? ""; rascunhos[id] = j.isEmpty ? t : j + " " + t; return }
             switch c {
             case .repetir: repetir(p); case .depois: recolher.send(); case .abrir: abrir(p)
             case .autorizar where r.botoes.isEmpty: visto(p)

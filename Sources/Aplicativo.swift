@@ -294,6 +294,15 @@ final class Fotos {
         prova("Resposta falada: mostra o que entendeu e espera antes de enviar", central.escolha?.texto == "Manter 30" && !central.pedidos.isEmpty)
         central.desfazerEscolha(); await esperar(3.4); prova("Resposta falada: Desfazer cancela o envio", !central.pedidos.isEmpty)
         central.ouviu("pode confirmar", "dante:exemplo-pergunta"); await esperar(3.5); prova("Resposta falada: sem desfazer, a resposta segue", central.pedidos.isEmpty)
+        // Recado sem resposta própria: o lápis abre o campo para escrever ao Dante, e Descartar tira o aviso.
+        central.demonstrar("dante-lembrete"); central.pulsar.send(); balao.abrir(); await esperar(0.9)
+        if let pl = central.pedidos.first {
+            central.alternarEscrita(pl); central.rascunhos[pl.id] = "Pode deixar para amanhã, às 10h"; await esperar(0.6); foto("dante-escrever")
+            prova("Recado do Dante: o lápis abre o campo para escrever, mesmo sem resposta própria", central.escrevendo.contains(pl.id))
+            central.escreverAoDante(pl, "Pode deixar para amanhã, às 10h"); await esperar(0.4); prova("Recado do Dante: o texto escrito segue ao Dante e o aviso sai", central.pedidos.isEmpty && central.escrevendo.isEmpty)
+        }
+        central.demonstrar("dante-aviso"); central.pulsar.send(); balao.abrir(); await esperar(0.7); foto("dante-descartar")
+        if let pd = central.pedidos.first { central.descartar(pd); await esperar(0.3); prova("Recado do Dante: Descartar tira o aviso", central.pedidos.isEmpty) }
         central.demonstrar("claude"); central.ouviu("autorizar", "Relatório do trimestre"); await esperar(3.4); prova("Resposta falada: pedido do Claude é só aberto, sem resposta pela voz", central.pedidos.count == 1 && central.escolha == nil)
         central.demonstrar("tranquila"); balao.recolher(); await esperar(0.4)
         // Botão direito: o menu abre num laço próprio; a foto é tirada com ele aberto.

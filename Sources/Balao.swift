@@ -226,17 +226,35 @@ struct BalaoView: View {
             if !r.botoes.isEmpty {
                 ViewThatFits(in: .horizontal) { HStack(spacing: 8) { opcoes(p, r) }; VStack(alignment: .leading, spacing: 7) { opcoes(p, r) } }.disabled(envio)
             }
-            if let u = r.respostaLivre { campo(p, u, envio) }
-            HStack(spacing: 10) {
-                if r.acoes.isEmpty { Button("Entendi") { central.visto(p) }.buttonStyle(BotaoPrincipal()) }
-                if r.ver != nil && r.respostaLivre == nil {
-                    if r.botoes.isEmpty && !r.acoes.isEmpty { Button(r.compromisso ? r.acoes[0].rotulo : "Abrir a página") { central.abrir(p) }.buttonStyle(BotaoPrincipal()) } else { discreto("Abrir a página") { central.abrir(p) } }
-                }
-                if !r.botoes.isEmpty { discreto("Depois") { central.recolher.send() } }
-                if !r.acoes.isEmpty { discreto("Dispensar") { central.visto(p) } }
-                if envio { ProgressView().controlSize(.small) }
-                Spacer(minLength: 0); conversaPorVoz(p)
+            if let u = r.respostaLivre { campo(p, u, envio) } else if central.escrevendo.contains(p.id) { campoLivre(p, envio) }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { acoesDoRecado(p, r, envio); Spacer(minLength: 0); redondosDoRecado(p, r) }
+                VStack(alignment: .leading, spacing: 8) { HStack(spacing: 10) { acoesDoRecado(p, r, envio) }; HStack { Spacer(minLength: 0); redondosDoRecado(p, r) } }
             }
+        }
+    }
+    @ViewBuilder private func acoesDoRecado(_ p: Pedido, _ r: RecadoDante, _ envio: Bool) -> some View {
+        if r.acoes.isEmpty { Button("Entendi") { central.visto(p) }.buttonStyle(BotaoPrincipal()) }
+        if r.ver != nil && r.respostaLivre == nil {
+            if r.botoes.isEmpty && !r.acoes.isEmpty { Button(r.compromisso ? r.acoes[0].rotulo : "Abrir a página") { central.abrir(p) }.buttonStyle(BotaoPrincipal()) } else { discreto("Abrir a página") { central.abrir(p) } }
+        }
+        if !r.botoes.isEmpty { discreto("Depois") { central.recolher.send() } }
+        // O Dante às vezes já oferece um "Descartar" próprio: aí o botão da Faísca não se repete.
+        if !r.botoes.contains(where: { $0.rotulo.lowercased() == "descartar" }) { discreto("Descartar") { central.descartar(p) }.help("Tira o aviso, e a Faísca não fala mais deste assunto por sete dias") }
+        if envio { ProgressView().controlSize(.small) }
+    }
+    @ViewBuilder private func redondosDoRecado(_ p: Pedido, _ r: RecadoDante) -> some View {
+        if r.respostaLivre == nil { redondo("square.and.pencil", "Escrever ao Dante sobre este aviso", cheio: central.escrevendo.contains(p.id)) { central.alternarEscrita(p) } }
+        conversaPorVoz(p)
+    }
+    /// O campo para escrever ao Dante sobre um recado que não tem resposta própria: o texto segue como pedido, com o assunto do recado.
+    private func campoLivre(_ p: Pedido, _ envio: Bool) -> some View {
+        let texto = Binding<String>(get: { central.rascunhos[p.id] ?? "" }, set: { central.rascunhos[p.id] = $0 }), limpo = texto.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        return HStack(alignment: .bottom, spacing: 8) {
+            TextField("Escreva para o Dante sobre este aviso", text: texto, axis: .vertical).textFieldStyle(.plain).lineLimit(1...5).font(GT.fonte(13.5)).foregroundStyle(GT.tinta)
+                .padding(.horizontal, 11).padding(.vertical, 8).background(RoundedRectangle(cornerRadius: 12).fill(.white)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(limpo.isEmpty ? GT.fio : GT.laranja))
+                .onSubmit { if !limpo.isEmpty { central.escreverAoDante(p, limpo) } }
+            if !limpo.isEmpty { Button("Enviar") { central.escreverAoDante(p, limpo) }.buttonStyle(BotaoPrincipal()).disabled(envio).padding(.bottom, 3) }
         }
     }
     private func discreto(_ t: String, _ acao: @escaping () -> Void) -> some View { Button(action: acao) { Text(t).font(GT.fonte(12.5, .medio)).foregroundStyle(GT.corpo).fixedSize().contentShape(Rectangle()) }.buttonStyle(.plain) }
