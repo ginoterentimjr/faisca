@@ -12,6 +12,8 @@ final class Prosa: ObservableObject {
     @Published var rascunho = ""
     @Published private(set) var ocupada = false
     @Published private(set) var contagem: String?                     // o que foi ditado, à espera dos três segundos
+    /// Os pedidos que você já fez à Faísca, contados neste Mac, para sugerir os mais frequentes.
+    @Published private(set) var usos = Sugestoes.lidos()
     private let central: Central, mensageiro: Mensageiro
     private var espera: DispatchWorkItem?, repasse: AnyCancellable?
     var escuta: Escuta { central.escuta }
@@ -24,6 +26,24 @@ final class Prosa: ObservableObject {
 
     func dizer(_ t: String, ia: IA? = nil, _ o: [Opcao] = []) { for i in linhas.indices { linhas[i].opcoes = [] }; linhas.append(Linha(minha: false, texto: t, opcoes: o, ia: ia)); if linhas.count > 60 { linhas.removeFirst(linhas.count - 60) } }
     func limpar() { linhas = [] }
+    func recarregar() { usos = Sugestoes.lidos() }
+    private var demonstracao: Bool { central.demonstracao }
+    private var usosVistos: [Sugestoes.Uso] {
+        guard demonstracao, usos.isEmpty else { return usos }
+        let d = Date()
+        return [.init(texto: "Dante, quais são os meus compromissos de amanhã?", vezes: 5, ultima: d), .init(texto: "Abre a conversa Proposta da oficina no Claude", vezes: 3, ultima: d), .init(texto: "Resume os e-mails de hoje que pedem resposta", vezes: 2, ultima: d)]
+    }
+    /// O que está acontecendo agora: conversas à sua espera, prontas e o próximo compromisso.
+    var sugestoesAgora: [Sugestao] { Sugestoes.agora(esperas: central.pedidos.filter(\.ehEspera), prontas: central.prontas, compromissos: central.compromissos, comDante: central.danteComChave) }
+    /// Os pedidos que você mais faz, ou exemplos para começar.
+    var sugestoesFrequentes: [Sugestao] {
+        let f = Sugestoes.frequentes(usosVistos)
+        return f.isEmpty ? Sugestoes.exemplos(comDante: central.danteComChave).prefix(3).map { Sugestao(texto: $0, icone: "sparkles", origem: .exemplo) } : f.map { Sugestao(texto: $0, icone: "arrow.counterclockwise", origem: .frequente) }
+    }
+    /// Enquanto você escreve: pedidos parecidos já feitos.
+    var sugestoesDigitando: [Sugestao] { Sugestoes.completar(rascunho, usosVistos).map { Sugestao(texto: $0, icone: "text.cursor", origem: .completar) } }
+    /// Para a faixa acima da caixa de texto, durante a conversa.
+    var faixa: [Sugestao] { var v = Set<String>(); return (sugestoesAgora + sugestoesFrequentes.filter { $0.origem != .exemplo }).filter { v.insert(Sugestoes.chave($0.texto)).inserted }.prefix(5).map { $0 } }
 
     /// Ouve uma frase e a envia depois de três segundos, com a opção de desfazer.
     func ouvir() {
@@ -45,6 +65,7 @@ final class Prosa: ObservableObject {
     func enviar(_ bruto: String? = nil) {
         let t = (bruto ?? rascunho).trimmingCharacters(in: .whitespacesAndNewlines); guard !t.isEmpty, !ocupada else { return }
         if bruto == nil { rascunho = "" }
+        usos = Sugestoes.registrar(t, em: usos); if !demonstracao { Sugestoes.gravar(usos) }
         for i in linhas.indices { linhas[i].opcoes = [] }
         linhas.append(Linha(minha: true, texto: t))
         let o = Ordem.ler(t), ia = o.ia ?? principal
@@ -143,7 +164,7 @@ final class PainelDeProsa: PainelLivre {
 
 @MainActor
 final class JanelaProsa {
-    let painel = PainelDeProsa(NSRect(x: 0, y: 0, width: 360, height: 440)), prosa: Prosa
+    let painel = PainelDeProsa(NSRect(x: 0, y: 0, width: 380, height: 500)), prosa: Prosa
     private let central: Central; private weak var chita: JanelaChita?
     /// Lugar já ocupado pelo balão: a conversa se afasta para não cobrir um pedido.
     var ocupado: () -> NSRect? = { nil }
@@ -156,17 +177,18 @@ final class JanelaProsa {
     }
     var aberta: Bool { painel.isVisible }
     func alternar() { aberta ? fechar() : abrir() }
-    func abrir(ouvindo: Bool = false) { arrumar(); painel.makeKeyAndOrderFront(nil); if ouvindo { prosa.ouvir() } }
+    func abrir(ouvindo: Bool = false) { prosa.recarregar(); arrumar(); painel.makeKeyAndOrderFront(nil); if ouvindo { prosa.ouvir() } }
     func fechar() { if prosa.escuta.ouvindo { prosa.escuta.encerrar(cancelar: true) }; prosa.desfazer(); painel.orderOut(nil) }
     func arrumar() {
         guard let c = chita else { return }
         painel.level = central.ajustes.sempreFrente ? .statusBar : .normal; painel.sharingType = central.ajustes.ocultarNaTransmissao && !central.demonstracao ? .none : .readOnly
         let v = (c.painel.screen ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame; var base = c.painel.frame
         if let b = ocupado() { base = base.union(b) }
-        let t = CGSize(width: 360, height: min(440, v.height - 20)); painel.setFrame(NSRect(origin: Vizinhanca.aoLado(t, de: base, em: v), size: t), display: true)
+        let t = CGSize(width: 380, height: min(500, v.height - 20)); painel.setFrame(NSRect(origin: Vizinhanca.aoLado(t, de: base, em: v), size: t), display: true)
     }
 }
 
+/// A conversa com a Faísca no padrão visual da casa: faixa escura com a marca, papel claro, Poppins, tinta e laranja.
 struct ProsaView: View {
     @ObservedObject var prosa: Prosa
     @ObservedObject var central: Central
@@ -175,55 +197,111 @@ struct ProsaView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Text("Faísca").font(GT.fonte(15, .forte)).foregroundStyle(.primary)
-                Spacer()
-                Menu { ForEach([Catalogo.claude, Catalogo.gpt, Catalogo.manus] + (central.danteComChave ? [Catalogo.dante] : [])) { ia in Button { prosa.escolherPrincipal(ia) } label: { if ia == prosa.principal { Label(ia.nome, systemImage: "checkmark") } else { Text(ia.nome) } } } } label: {
-                    HStack(spacing: 5) { Circle().fill(Color(hex: prosa.principal.cor)).frame(width: 8, height: 8); Text(prosa.principal.nome).font(GT.fonte(12.5, .medio)); Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .bold)) }
-                        .foregroundStyle(.primary).padding(.horizontal, 11).padding(.vertical, 5).background(Capsule().fill(Color.primary.opacity(0.07))).contentShape(Capsule())
-                }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("A sua IA principal")
-                Button(action: fechar) { Image(systemName: "xmark").font(.system(size: 10.5, weight: .bold)).foregroundStyle(.secondary).frame(width: 24, height: 24).background(Circle().fill(Color.primary.opacity(0.07))).contentShape(Circle()) }.buttonStyle(.plain).help("Fechar")
-            }.padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
+            topo
             ScrollViewReader { r in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        if prosa.linhas.isEmpty { boasVindas }
+                    VStack(alignment: .leading, spacing: 12) {
+                        if prosa.linhas.isEmpty { inicio }
                         ForEach(prosa.linhas) { l in linha(l).id(l.id) }
-                        if prosa.ocupada { ProgressView().controlSize(.small).padding(.leading, 4) }
+                        if prosa.ocupada { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Entregando o pedido…").font(GT.fonte(12.5)).foregroundStyle(GT.corpo) }.padding(.leading, 4) }
                         Color.clear.frame(height: 1).id("fim")
-                    }.padding(.horizontal, 16).frame(maxWidth: .infinity, alignment: .leading)
+                    }.padding(.horizontal, 18).padding(.top, 16).frame(maxWidth: .infinity, alignment: .leading)
                 }.onChange(of: prosa.linhas.count) { withAnimation(.easeOut(duration: 0.2)) { r.scrollTo("fim", anchor: .bottom) } }
             }
-            caixa.padding(12)
-        }.frame(width: 360).frame(maxHeight: .infinity).onAppear { foco = true }
+            rodape
+        }.frame(width: 380).frame(maxHeight: .infinity).background(GT.papel).environment(\.colorScheme, .light).onAppear { foco = true }
     }
 
-    private var boasVindas: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text("O que você precisa?").font(GT.fonte(15, .medio)).foregroundStyle(.primary)
-            Text(prosa.principal == Catalogo.dante ? "Escreva ou fale. O pedido segue para o Dante, e a resposta chega aqui e no balão." : "Escreva ou fale. Sem dizer a conversa, o pedido segue para a conversa Faísca, no \(prosa.principal.nome). Para o Dante, comece por \u{201C}Dante,\u{201D}.").font(GT.fonte(13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            ForEach(["Agenda uma reunião com a equipe na terça, às 10h", "Abre a conversa da proposta e pede um resumo", "Cria uma nova conversa no GPT sobre o curso"], id: \.self) { e in
-                Button { prosa.rascunho = e; foco = true } label: { Text(e).font(GT.fonte(12.5)).foregroundStyle(.primary).multilineTextAlignment(.leading).padding(.horizontal, 12).padding(.vertical, 8).background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Color.primary.opacity(0.06))).contentShape(Rectangle()) }.buttonStyle(.plain) }
-        }.padding(.top, 4)
+    // MARK: Faixa escura com a marca
+
+    private var topo: some View {
+        ZStack {
+            GT.escuro
+            HStack(spacing: 0) { Spacer(); ForEach(0..<3) { i in Hexagono().stroke(GT.ouro.opacity([0.16, 0.36, 0.22][i]), lineWidth: 1.1).frame(width: 40, height: 40).offset(y: [10, -9, 12][i]) } }.padding(.trailing, 128)
+            HStack(spacing: 10) {
+                if let l = GT.imagem("logo-gt-mark") { Image(nsImage: l).resizable().interpolation(.high).aspectRatio(contentMode: .fit).frame(height: 26) }
+                VStack(alignment: .leading, spacing: 0) {
+                    (Text("Conversa com a ").foregroundColor(GT.cremeClaro) + Text("Faísca").foregroundColor(GT.laranja)).font(GT.fonte(15, .forte))
+                    Text("RETHINKING LEARNING").font(GT.fonte(8.5, .medio)).tracking(1.8).foregroundStyle(Color(hex: 0xA8998A))
+                }
+                Spacer(minLength: 6)
+                Menu { ForEach([Catalogo.claude, Catalogo.gpt, Catalogo.manus] + (central.danteComChave ? [Catalogo.dante] : [])) { ia in Button { prosa.escolherPrincipal(ia) } label: { if ia == prosa.principal { Label(ia.nome, systemImage: "checkmark") } else { Text(ia.nome) } } } } label: {
+                    HStack(spacing: 5) { Circle().fill(Color(hex: prosa.principal.cor)).frame(width: 8, height: 8); Text(prosa.principal.nome).font(GT.fonte(12.5, .medio)); Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .bold)) }
+                        .foregroundStyle(GT.cremeClaro).padding(.horizontal, 11).padding(.vertical, 5).background(Capsule().fill(GT.escuroCartao)).overlay(Capsule().strokeBorder(GT.escuroFio)).contentShape(Capsule())
+                }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("A sua IA principal: recebe o que você pede sem citar outra IA")
+                Button(action: fechar) { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(GT.creme).frame(width: 24, height: 24).background(Circle().fill(GT.escuroCartao)).overlay(Circle().strokeBorder(GT.escuroFio)).contentShape(Circle()) }.buttonStyle(.plain).help("Fechar")
+            }.padding(.horizontal, 16)
+        }.frame(height: 58).overlay(alignment: .bottom) { Rectangle().fill(GT.laranja).frame(height: 2) }
     }
+
+    // MARK: Começo da conversa: o que está acontecendo e o que você costuma pedir
+
+    private var inicio: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            (Text("O que você ").foregroundColor(GT.tinta) + Text("precisa?").foregroundColor(GT.laranja)).font(GT.fonte(19, .forte))
+            Text(prosa.principal == Catalogo.dante ? "Escreva ou fale. O pedido segue para o Dante, e a resposta chega aqui e no balão." : "Escreva ou fale. Sem dizer a conversa, o pedido segue para a conversa Faísca, no \(prosa.principal.nome). Para o Dante, comece por \u{201C}Dante,\u{201D}.")
+                .font(GT.fonte(12.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
+            if !prosa.sugestoesAgora.isEmpty {
+                Sobrancelha(texto: "Agora").padding(.top, 4)
+                ForEach(prosa.sugestoesAgora) { cartao($0) }
+            }
+            let f = prosa.sugestoesFrequentes
+            Sobrancelha(texto: f.first?.origem == .exemplo ? "Para começar" : "Você costuma pedir").padding(.top, 4)
+            ForEach(f) { cartao($0) }
+        }
+    }
+    private func cartao(_ s: Sugestao) -> some View {
+        Button { usar(s) } label: {
+            HStack(spacing: 11) {
+                Image(systemName: s.icone).font(.system(size: 12, weight: .semibold)).foregroundStyle(GT.laranja).frame(width: 28, height: 28).background(Circle().fill(GT.pessego))
+                Text(s.texto).font(GT.fonte(13, .medio)).foregroundStyle(GT.tinta).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }.padding(.horizontal, 10).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(.white)).overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(GT.fio)).contentShape(Rectangle())
+        }.buttonStyle(.plain).help("Escrever este pedido na caixa de texto")
+    }
+    private func usar(_ s: Sugestao) { prosa.rascunho = s.texto; foco = true }
+
+    // MARK: Conversa
 
     private func linha(_ l: Prosa.Linha) -> some View {
-        VStack(alignment: l.minha ? .trailing : .leading, spacing: 7) {
-            Text(l.texto).font(GT.fonte(13.5)).foregroundStyle(l.minha ? AnyShapeStyle(.white) : AnyShapeStyle(.primary)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 13).padding(.vertical, 9).background(RoundedRectangle(cornerRadius: 17, style: .continuous).fill(l.minha ? AnyShapeStyle(GT.terra) : AnyShapeStyle(Color.primary.opacity(0.07))))
+        VStack(alignment: l.minha ? .trailing : .leading, spacing: 6) {
+            if !l.minha { Text((l.ia?.nome ?? "Faísca").uppercased()).font(GT.fonte(10, .forte)).tracking(1.3).foregroundStyle(l.ia.map { Color(hex: $0.cor) } ?? GT.terra).padding(.leading, 4) }
+            Text(l.texto).font(GT.fonte(13.5)).foregroundStyle(l.minha ? Color.white : GT.tinta).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 13).padding(.vertical, 9)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(l.minha ? GT.terra : Color.white))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(l.minha ? Color.clear : GT.fio))
             ForEach(l.opcoes) { o in if o.principal { Button(o.rotulo, action: o.acao).buttonStyle(BotaoPrincipal()) } else { Button(o.rotulo, action: o.acao).buttonStyle(BotaoClaro()) } }
-        }.frame(maxWidth: .infinity, alignment: l.minha ? .trailing : .leading).padding(l.minha ? .leading : .trailing, 30)
+        }.frame(maxWidth: .infinity, alignment: l.minha ? .trailing : .leading).padding(l.minha ? .leading : .trailing, 34)
     }
 
-    private var caixa: some View {
-        VStack(spacing: 8) {
-            if let c = prosa.contagem { HStack(spacing: 8) { ProgressView().controlSize(.small); Text(c).font(GT.fonte(13, .medio)).foregroundStyle(.primary).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading); Button("Desfazer") { prosa.desfazer(); foco = true }.buttonStyle(BotaoClaro()) } }
-            else if prosa.escuta.ouvindo { HStack(spacing: 8) { Image(systemName: "waveform").foregroundStyle(GT.laranja); Text(prosa.escuta.texto.isEmpty ? "Pode falar…" : prosa.escuta.texto).font(GT.fonte(13, .medio)).foregroundStyle(.primary).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading) } }
+    // MARK: Sugestões e caixa de texto
+
+    private var rodape: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            let digitando = prosa.sugestoesDigitando
+            if !digitando.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(digitando) { s in
+                        Button { usar(s) } label: { HStack(spacing: 8) { Image(systemName: "arrow.counterclockwise").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(GT.laranja); Text(s.texto).font(GT.fonte(12.5)).foregroundStyle(GT.tinta).lineLimit(1).truncationMode(.tail); Spacer(minLength: 0) }.padding(.horizontal, 12).padding(.vertical, 7).contentShape(Rectangle()) }.buttonStyle(.plain)
+                        if s != digitando.last { Rectangle().fill(GT.fio).frame(height: 1).padding(.horizontal, 10) }
+                    }
+                }.background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white)).overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(GT.fio))
+            } else if !prosa.linhas.isEmpty, prosa.rascunho.isEmpty, prosa.contagem == nil, !prosa.escuta.ouvindo, !prosa.faixa.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) { ForEach(prosa.faixa) { s in
+                        Button { usar(s) } label: { HStack(spacing: 5) { Image(systemName: s.icone).font(.system(size: 10, weight: .semibold)).foregroundStyle(GT.laranja); Text(s.texto.aparado(38)).font(GT.fonte(12, .medio)).foregroundStyle(GT.tinta).lineLimit(1) }
+                            .padding(.horizontal, 11).padding(.vertical, 6).background(Capsule().fill(.white)).overlay(Capsule().strokeBorder(GT.fio)).contentShape(Capsule()) }.buttonStyle(.plain).help(s.texto) } }
+                }
+            }
+            if let c = prosa.contagem { HStack(spacing: 8) { ProgressView().controlSize(.small); Text(c).font(GT.fonte(13, .medio)).foregroundStyle(GT.tinta).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading); Button("Desfazer") { prosa.desfazer(); foco = true }.buttonStyle(BotaoClaro()) } }
+            else if prosa.escuta.ouvindo { HStack(spacing: 8) { Image(systemName: "waveform").foregroundStyle(GT.laranja); Text(prosa.escuta.texto.isEmpty ? "Pode falar…" : prosa.escuta.texto).font(GT.fonte(13, .medio)).foregroundStyle(GT.tinta).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading) } }
             HStack(alignment: .bottom, spacing: 8) {
-                TextField("Peça algo à Faísca", text: $prosa.rascunho, axis: .vertical).textFieldStyle(.plain).lineLimit(1...5).font(GT.fonte(13.5)).foregroundStyle(.primary).focused($foco).onSubmit { prosa.enviar() }.padding(.vertical, 7)
+                TextField("", text: $prosa.rascunho, prompt: Text("Peça algo à Faísca").foregroundColor(GT.suave), axis: .vertical).textFieldStyle(.plain).lineLimit(1...5).font(GT.fonte(13.5)).foregroundStyle(GT.tinta).focused($foco).onSubmit { prosa.enviar() }.padding(.vertical, 7)
                 let vazio = prosa.rascunho.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 Button { vazio ? prosa.ouvir() : prosa.enviar() } label: { Image(systemName: vazio ? (prosa.escuta.ouvindo ? "stop.fill" : "mic.fill") : "arrow.up").font(.system(size: 13.5, weight: .bold)).foregroundStyle(.white).frame(width: 32, height: 32).background(Circle().fill(GT.laranja)).contentShape(Circle()) }.buttonStyle(.plain).help(vazio ? "Falar" : "Enviar")
-            }.padding(.leading, 14).padding(.trailing, 5).padding(.vertical, 4).background(RoundedRectangle(cornerRadius: 21, style: .continuous).fill(Color.primary.opacity(0.06))).overlay(RoundedRectangle(cornerRadius: 21, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
-        }
+            }.padding(.leading, 14).padding(.trailing, 5).padding(.vertical, 4)
+                .background(RoundedRectangle(cornerRadius: 21, style: .continuous).fill(.white)).overlay(RoundedRectangle(cornerRadius: 21, style: .continuous).strokeBorder(foco ? GT.laranja.opacity(0.55) : GT.fio, lineWidth: foco ? 1.4 : 1))
+        }.padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 14).background(GT.papel.overlay(alignment: .top) { Rectangle().fill(GT.fio).frame(height: 1) })
     }
 }

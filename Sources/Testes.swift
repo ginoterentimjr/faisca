@@ -163,6 +163,28 @@ enum Testes {
         let lateral = Array(repeating: n("AXStaticText", "texto", -1), count: 150) + [n("AXLink", "Proposta da oficina, Em execução", -1), n("AXLink", "Relatório do trimestre", -1), n("AXImage", "Running", 151), n("AXLink", "Agenda, janeiro", -1), n("AXLink", "Plano de aula", -1), n("AXStaticText", "Aguardando sua resposta", 154)]
         prova("Lista lateral: conversas em andamento", Detector.naLista(lateral) == ["Proposta da oficina", "Relatório do trimestre"])
         prova("Lista lateral: conversa à espera da sua resposta", Detector.naLista(lateral, Detector.ehEspera) == ["Plano de aula"])
+        // Sugestões da conversa com a Faísca
+        let d0 = Date(timeIntervalSince1970: 1_800_000_000)
+        var us: [Sugestoes.Uso] = []
+        for (t, k) in [("Dante, quais são os meus compromissos de amanhã?", 3), ("Resume os e-mails de hoje", 1), ("Abre a conversa Proposta da oficina no Claude", 2)] { for _ in 0..<k { us = Sugestoes.registrar(t, em: us, agora: d0) } }
+        us = Sugestoes.registrar("dante,  QUAIS são os meus compromissos de amanhã", em: us, agora: d0)
+        prova("Sugestões: o pedido repetido, escrito de outro jeito, conta como o mesmo", us.count == 3 && us.first { Sugestoes.chave($0.texto) == Sugestoes.chave("Dante, quais são os meus compromissos de amanhã?") }?.vezes == 4)
+        prova("Sugestões: os mais frequentes primeiro, e o recente quando falta repetição", Sugestoes.frequentes(us, agora: d0) == ["Dante, quais são os meus compromissos de amanhã?", "Abre a conversa Proposta da oficina no Claude", "Resume os e-mails de hoje"])
+        prova("Sugestões: o que foi pedido há meses pesa menos que o da semana", Sugestoes.nota(.init(texto: "a", vezes: 6, ultima: d0.addingTimeInterval(-120 * 86400)), d0) < Sugestoes.nota(.init(texto: "b", vezes: 2, ultima: d0), d0))
+        prova("Sugestões: enquanto você escreve, os pedidos parecidos", Sugestoes.completar("compromissos ama", us, agora: d0).count == 1 && Sugestoes.completar("e-mails", us, agora: d0) == ["Resume os e-mails de hoje"] && Sugestoes.completar("x", us).isEmpty && Sugestoes.registrar("oi", em: us) == us)
+        let pr = Trabalho(id: "p", ia: Catalogo.claude, titulo: "Proposta da oficina", app: nil, endereco: nil, desde: d0)
+        let ag = Sugestoes.agora(esperas: [], prontas: [pr], compromissos: [Compromisso(id: "c", titulo: "Alinhamento", inicio: d0.addingTimeInterval(3600), fim: nil, local: "", link: nil, diaInteiro: false)], comDante: true, agora: d0)
+        prova("Sugestões: o que está acontecendo agora vira pedido pronto", ag.map(\.texto) == ["Abre a conversa Proposta da oficina no Claude", "Dante, confere se a reunião Alinhamento tem pauta e link"] && Sugestoes.agora(esperas: [], prontas: [], compromissos: [], comDante: false, agora: d0).isEmpty)
+        prova("Sugestões: o pedido pronto abre a conversa certa", Ordem.ler(ag[0].texto) == Ordem(ia: Catalogo.claude, alvo: .conversa("Proposta da oficina"), mensagem: "") && Ordem.ler(ag[1].texto).ia == Catalogo.dante)
+
+        func m(_ p: String, _ t: String, _ pai: Int, sub: String = "", cls: String = "") -> NoAX { NoAX(el: nil, papel: p, texto: t, pai: pai, sub: sub, classes: cls) }
+        let barra = [m("AXGroup", "", -1, sub: "AXLandmarkNavigation"), m("AXLink", "Proposta da oficina", 0), m("AXImage", "", 1, cls: "size-4 animate-spin text-orange"),
+                     m("AXLink", "Plano de aula", 0), m("AXButton", "Parar", 3), m("AXLink", "Agenda de janeiro", 0), m("AXImage", "", 5, cls: "size-4"), m("AXRow", "Relatório, Em execução", 0)]
+        prova("Lista lateral: ícone girando e botão de parar marcam a conversa da própria linha", Detector.emAndamento(barra, desde: 0) == ["Relatório", "Proposta da oficina", "Plano de aula"])
+        prova("Lista lateral: o botão de parar de uma linha não marca a conversa aberta", !Detector.trabalhando(barra) && Detector.trabalhando(barra + [m("AXButton", "Parar resposta", -1)]))
+        prova("Lista lateral: indicador dentro da conversa não vira conversa", Detector.girando([m("AXGroup", "", -1, sub: "AXLandmarkMain"), m("AXLink", "Executando comando", 0), m("AXImage", "", 1, cls: "animate-spin")]).isEmpty && Detector.girando([m("AXButton", "Lendo arquivo", -1), m("AXImage", "", 0, cls: "animate-spin")]).isEmpty)
+        prova("Lista lateral: enfeite repetido em todas as linhas não conta", Detector.girando((0..<14).flatMap { k in [m("AXLink", "Conversa \(k)", -1), m("AXImage", "", 2 * k, cls: "animate-pulse")] }).isEmpty)
+        prova("Lista lateral: nomes listados, sem o estado", Detector.titulos(barra).contains("Proposta da oficina") && Detector.nomeDaLinha("Relatório, Em execução") == "Relatório" && Detector.nomeDaLinha("Reunião: pauta") == "Reunião: pauta")
         prova("Espera: cartão de pergunta com opções e botão de enviar", Detector.esperando([n("AXButton", "Enviar", -1), n("AXRadioButton", "Sim", -1), n("AXRadioButton", "Não", -1)]) && Detector.esperando([n("AXStaticText", "Needs your input", -1)]) && !Detector.esperando([n("AXButton", "Enviar", -1), n("AXStaticText", "Qual prefere?", -1)]))
         prova("Espera: a fala diz que a IA aguarda resposta, sem falar em autorização", { var p = pedido(Catalogo.claude, "x", canal: .aviso); p = Pedido(id: "espera:claude:c", ia: p.ia, conversaID: "c", conversa: "Plano de aula", texto: p.texto, respostas: [], canal: .aviso, risco: Risco(), endereco: nil, app: nil); return Fala.frase(p, inteira: true) == "Gino, o Claude espera a sua resposta, na conversa Plano de aula." }())
 

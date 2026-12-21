@@ -11,7 +11,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     @Published private(set) var diario: [Registro] = []
     @Published private(set) var trabalhando: [String: Date] = [:]          // conversa em andamento, por fonte
     @Published private(set) var prontas: [Trabalho] = []                   // terminaram e esperam você
-    private var detalhes: [String: Trabalho] = [:], certos = Set<String>(), ausencias: [String: Int] = [:]
+    private var detalhes: [String: Trabalho] = [:], certos = Set<String>(), ausencias: [String: Int] = [:], vezes: [String: Int] = [:]
     let caderno: Caderno
     @Published private(set) var silencioAte: Date?
     @Published private(set) var recado: String?                            // faixa curta no balão
@@ -276,10 +276,14 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         for k in trabalhando.keys where k.hasPrefix("tela:") && vivos[k] == nil {
             ausencias[k, default: 0] += 1; guard ausencias[k]! >= 2 else { continue }
             let t = detalhes[k], aberta = visoes.contains { $0.ia == t?.ia && $0.titulo == t?.titulo }
+            // Saiu da lista dos que trabalham e continua listada: terminou. Se a lista sumiu (barra lateral fechada), não se sabe.
+            let listada = t.map { t in visoes.contains { $0.ia == t.ia && $0.listados.contains(t.titulo) } } ?? false
+            let certo = certos.remove(k) != nil, firme = (vezes.removeValue(forKey: k) ?? 0) >= 3
             trabalhando[k] = nil; detalhes[k] = nil; ausencias[k] = nil
-            if let t, certos.remove(k) != nil, aberta, agora.timeIntervalSince(t.desde) > 20, aFrente != t.ia { terminou(t) }
+            if let t, agora.timeIntervalSince(t.desde) > 20, aFrente != t.ia, (certo && aberta) || (firme && listada && !aberta) { terminou(t) }
         }
-        for (k, t) in vivos { ausencias[k] = nil; if trabalhando[k] == nil { trabalhando[k] = agora; detalhes[k] = t } }
+        for (k, t) in vivos { ausencias[k] = nil; vezes[k, default: 0] += 1; if trabalhando[k] == nil { trabalhando[k] = agora; detalhes[k] = t } }
+        vezes = vezes.filter { trabalhando[$0.key] != nil || vivos[$0.key] != nil }
         if let ia = aFrente { prontas.removeAll { p in p.ia == ia && visoes.contains { $0.ia == ia && $0.titulo == p.titulo } } }
     }
 

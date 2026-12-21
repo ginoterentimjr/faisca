@@ -2,7 +2,11 @@ import AppKit
 import ApplicationServices
 
 /// Um elemento da janela, reduzido ao que interessa. A detecção trabalha só com estes dados e por isso é testável.
-struct NoAX { var el: AXUIElement?; var papel: String; var texto: String; var pai: Int }
+struct NoAX {
+    var el: AXUIElement?; var papel: String; var texto: String; var pai: Int
+    /// Papel complementar (AXLandmarkNavigation, AXLandmarkMain…) e classes da página, quando o aplicativo é feito para a web.
+    var sub = "", classes = ""
+}
 
 enum Detector {
     struct Achado { let permitir: Int; let negar: Int; let texto: String; let respostas: [String] }
@@ -33,14 +37,65 @@ enum Detector {
         return opcoes >= 2 && fim.contains { n in botao(n) && n.texto.count <= 24 && fechaPergunta.contains { limpo(n.texto).hasPrefix($0) } }
     }
     /// A leitura começa pelo fim da conversa: um "Pensando…" entre os primeiros itens é da resposta em curso.
-    static func trabalhando(_ nos: [NoAX]) -> Bool { nos.contains { botao($0) && ehParar($0.texto) } || nos.prefix(140).contains { $0.papel == "AXStaticText" && ehAndamento($0.texto) } }
+    /// O botão de parar que aparece numa linha da lista lateral (ao passar o mouse) é daquela conversa, e não da que está aberta.
+    static func trabalhando(_ nos: [NoAX]) -> Bool { nos.indices.contains { botao(nos[$0]) && ehParar(nos[$0].texto) && linha(nos, $0) == nil } || nos.prefix(140).contains { $0.papel == "AXStaticText" && ehAndamento($0.texto) } }
+
+    // MARK: Lista lateral
+
+    private static let papeisDeLinha: Set<String> = ["AXLink", "AXRow", "AXCell", "AXButton", "AXMenuItem"]
+    private static func cadeia(_ nos: [NoAX], _ i: Int) -> [Int] { var c: [Int] = [], p = nos[i].pai; while p >= 0, c.count < 60 { c.append(p); p = nos[p].pai }; return c }
+    /// A linha da lista lateral que contém o item: um link, ou uma linha dentro da navegação. Nulo fora da lista.
+    static func linha(_ nos: [NoAX], _ i: Int) -> Int? {
+        let acima = cadeia(nos, i)
+        if acima.contains(where: { nos[$0].sub == "AXLandmarkMain" }) { return nil }
+        let naNavegacao = acima.contains { nos[$0].sub == "AXLandmarkNavigation" || nos[$0].papel == "AXOutline" }
+        for p in acima.prefix(7) where papeisDeLinha.contains(nos[p].papel) && !nos[p].texto.isEmpty && !ehParar(nos[p].texto) {
+            if nos[p].papel == "AXLink" || nos[p].papel == "AXRow" || naNavegacao { return p }
+        }
+        return nil
+    }
+    /// Indicador de trabalho sem texto: barra de progresso, ícone girando ou pulsando (classes da página).
+    static func indicador(_ n: NoAX) -> Bool {
+        if n.papel == "AXProgressIndicator" || n.papel == "AXBusyIndicator" { return true }
+        for c in n.classes.split(separator: " ") {
+            if c.hasPrefix("animate-spin") || c.hasPrefix("animate-pulse") || c.hasPrefix("animate-bounce") || c.hasPrefix("animate-ping") { return true }
+            if c.contains("spinner") || c.contains("spinning") || c.contains("loader") || c.contains("loading") { return true }
+            if ["running", "is-running", "streaming", "is-streaming", "generating", "is-generating", "thinking", "in-progress", "busy", "is-busy"].contains(String(c)) { return true }
+        }
+        return n.papel != "AXStaticText" && !n.texto.isEmpty && n.texto.count <= 40 && (ehAndamento(n.texto) || ["loading", "carregando", "spinner"].contains(limpo(n.texto)))
+    }
+    /// O nome da conversa, sem o estado que algumas listas acrescentam ("Proposta, Em execução").
+    static func nomeDaLinha(_ t: String) -> String {
+        var s = t.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let v = s.range(of: #"[,·:(]\s*[^,·:()]{4,40}\)?$"#, options: .regularExpression) {
+            let fim = String(s[v]).trimmingCharacters(in: CharacterSet(charactersIn: ",·:() "))
+            if ehAndamento(fim) || ehEspera(fim) { s = String(s[..<v.lowerBound]) }
+        }
+        return s.aparado(70)
+    }
+    /// Conversas da lista lateral com um indicador de trabalho ou com o botão de parar à vista.
+    static func girando(_ nos: [NoAX]) -> [String] {
+        var r: [String] = []
+        for i in nos.indices where indicador(nos[i]) || (botao(nos[i]) && ehParar(nos[i].texto)) {
+            guard let l = linha(nos, i) else { continue }
+            let t = nomeDaLinha(nos[l].texto.replacingOccurrences(of: nos[i].texto, with: "").trimmingCharacters(in: CharacterSet(charactersIn: ",·: ")))
+            if t.count > 2, !ehAndamento(t), !r.contains(t) { r.append(t) }
+        }
+        // Um indicador que aparece em quase todas as linhas é enfeite, e não sinal de trabalho.
+        let linhas = nos.filter { $0.papel == "AXLink" }.count
+        return r.count > 12 && Double(r.count) > Double(max(linhas, 1)) * 0.6 ? [] : r
+    }
+    /// Conversas em andamento na lista: pelo texto e pelos indicadores.
+    static func emAndamento(_ nos: [NoAX], desde: Int = 140) -> [String] { var r = naLista(nos, desde: desde); for t in girando(nos) where !r.contains(t) { r.append(t) }; return r }
+    /// Todas as conversas listadas: quem sai da lista dos que trabalham e continua aqui terminou.
+    static func titulos(_ nos: [NoAX]) -> Set<String> { Set(nos.filter { $0.papel == "AXLink" && $0.texto.count > 2 }.prefix(300).map { nomeDaLinha($0.texto) }) }
     /// Conversas marcadas na lista lateral (em execução ou à espera de você), mesmo sem estarem abertas.
-    static func naLista(_ nos: [NoAX], _ marca: (String) -> Bool = ehAndamento) -> [String] {
+    static func naLista(_ nos: [NoAX], _ marca: (String) -> Bool = ehAndamento, desde: Int = 140) -> [String] {
         let itens: Set<String> = ["AXLink", "AXRow", "AXButton", "AXCell"]; var r: [String] = []
         func juntar(_ t: String) { let s = t.aparado(70); if s.count > 2, !marca(s), !r.contains(s) { r.append(s) } }
         for (i, n) in nos.enumerated() {
             if itens.contains(n.papel), let v = n.texto.range(of: #"[,·:(]\s*[^,·:()]{4,40}\)?$"#, options: .regularExpression), marca(String(n.texto[v]).trimmingCharacters(in: CharacterSet(charactersIn: ",·:() "))) { juntar(String(n.texto[..<v.lowerBound])); continue }
-            guard i >= 140 || n.papel != "AXStaticText", !n.texto.isEmpty, n.texto.count <= 52, marca(n.texto) else { continue }
+            guard i >= desde || n.papel != "AXStaticText", !n.texto.isEmpty, n.texto.count <= 52, marca(n.texto) else { continue }
             var p = n.pai, passos = 0
             while p >= 0, passos < 5 { if itens.contains(nos[p].papel), !nos[p].texto.isEmpty { juntar(nos[p].texto.replacingOccurrences(of: n.texto, with: "").trimmingCharacters(in: CharacterSet(charactersIn: ",·: "))); break }; p = nos[p].pai; passos += 1 }
         }
@@ -104,7 +159,7 @@ enum Detector {
 
 /// Lê, pela Acessibilidade do macOS, as janelas das IAs e as notificações que elas emitem. Não captura imagem da tela.
 final class FonteTelas {
-    struct Visao { let chave: String; let titulo: String; let ia: IA; let app: String; let pid: pid_t; let achado: Detector.Achado?; let trabalhando: Bool; let certo: Bool; let naLista: [String]; let esperando: Bool; let esperandoNaLista: [String]; let daFaisca: Bool; let pagina: URL?; let elementos: (AXUIElement?, AXUIElement?)?; let endereco: URL? }
+    struct Visao { let chave: String; let titulo: String; let ia: IA; let app: String; let pid: pid_t; let achado: Detector.Achado?; let trabalhando: Bool; let certo: Bool; let naLista: [String]; let esperando: Bool; let esperandoNaLista: [String]; let listados: Set<String>; let daFaisca: Bool; let pagina: URL?; let elementos: (AXUIElement?, AXUIElement?)?; let endereco: URL? }
     struct Aviso { let ia: IA; let titulo: String; let corpo: String; let tipo: Detector.TipoAviso; let app: String }
 
     var leu: (([Visao]) -> Void)?
@@ -115,7 +170,9 @@ final class FonteTelas {
     private var preparados = Set<pid_t>()
     private var recentes: [String: Date] = [:]
     private var marcas: [String: (marca: Int, seguidas: Int, sinal: Date)] = [:]
-    private var listas: [String: ([String], [String])] = [:]          // a lista lateral é lida por inteiro a cada 15 segundos
+    private var listas: [String: ([String], [String], Set<String>)] = [:]   // sem a lista lateral à parte, ela é lida por inteiro a cada 15 segundos
+    /// A lista lateral de cada janela, achada uma vez e lida à parte a cada volta: numa conversa longa, a leitura da janela inteira não chega até ela.
+    private var laterais: [String: [AXUIElement]] = [:]
     private var relatorio: [String] = [], querRelatorio: ((String) -> Void)?
     /// Lista os rótulos que a Faísca enxerga nas janelas das IAs, para ajustar a detecção. Não inclui o texto das conversas.
     func diagnosticar(_ f: @escaping (String) -> Void) { fila.async { self.querRelatorio = f } }
@@ -143,7 +200,7 @@ final class FonteTelas {
         guard conta % 2 == 1 || querRelatorio != nil else { return }
         let vez = (conta + 1) / 2; relatorio = []
         if ProcessInfo.processInfo.isLowPowerModeEnabled && vez % 3 != 0 && querRelatorio == nil { return }
-        var visoes: [Visao] = []
+        var visoes: [Visao] = [], usadas = Set<String>()
         let vivos = NSWorkspace.shared.runningApplications
         preparados.formIntersection(vivos.map(\.processIdentifier))
         for app in vivos where app.activationPolicy == .regular {
@@ -151,12 +208,16 @@ final class FonteTelas {
             if let ia = Catalogo.porApp(nome, extras: ajustes.extras), ajustes.ligada(ia) {
                 let raiz = preparar(pid, navegador: false)
                 let funda = vez % 6 == 1 || querRelatorio != nil
-                for j in (Self.lista(raiz, kAXWindowsAttribute)).prefix(5) {
+                for (i, j) in (Self.lista(raiz, kAXWindowsAttribute)).prefix(5).enumerated() {
                     let nos = colher(j, limite: funda ? 9000 : 3500, tempo: funda ? 0.9 : 0.35)
+                    let cj = "\(pid)#\(i)"; usadas.insert(cj)
+                    if funda && (laterais[cj]?.isEmpty ?? true) { laterais[cj] = acharLateral(j) }
+                    let lat = lerLateral(laterais[cj] ?? [])
+                    if lat.isEmpty, laterais[cj]?.isEmpty == false { laterais[cj] = nil }
                     let web = nos.first { $0.papel == "AXWebArea" && !$0.texto.isEmpty }?.texto
                     var t = web ?? (Self.texto(j, kAXTitleAttribute) ?? nome)
                     for s in [" - " + ia.nome, " | " + ia.nome, " – " + ia.nome, " \\ " + ia.nome] where t.hasSuffix(s) { t = String(t.dropLast(s.count)) }
-                    visoes.append(visao(nos, titulo: t, ia: ia, app: nome, pid: pid, url: nil, funda: funda))
+                    visoes.append(visao(nos, lateral: lat, titulo: t, ia: ia, app: nome, pid: pid, url: nil, funda: funda))
                     if funda && vez % 18 == 1 { colherConversas(nos, ia) }
                 }
             } else if ajustes.vigiarNavegador, let b = app.bundleIdentifier, Self.navegadores.contains(b) {
@@ -164,39 +225,81 @@ final class FonteTelas {
                 for j in (Self.lista(raiz, kAXWindowsAttribute)).prefix(8) {
                     guard let (area, url) = areaWeb(j), let host = url.host, let ia = Catalogo.porSite(host), ajustes.ligada(ia) else { continue }
                     let t = (Self.texto(area, kAXTitleAttribute) ?? Self.texto(area, kAXDescriptionAttribute) ?? ia.nome)
-                    let nos = colher(area); visoes.append(visao(nos, titulo: t, ia: ia, app: nome, pid: pid, url: url, funda: true)); if vez % 18 == 1 { colherConversas(nos, ia) }
+                    let nos = colher(area); visoes.append(visao(nos, lateral: [], titulo: t, ia: ia, app: nome, pid: pid, url: url, funda: true)); if vez % 18 == 1 { colherConversas(nos, ia) }
                 }
             }
         }
-        let vivas = Set(visoes.map(\.chave)); marcas = marcas.filter { vivas.contains($0.key) }; listas = listas.filter { vivas.contains($0.key) }
+        let vivas = Set(visoes.map(\.chave)); marcas = marcas.filter { vivas.contains($0.key) }; listas = listas.filter { vivas.contains($0.key) }; laterais = laterais.filter { usadas.contains($0.key) }
         if let f = querRelatorio { querRelatorio = nil; let t = relatorio.isEmpty ? "Nenhuma janela das IAs ligadas está aberta neste Mac." : relatorio.joined(separator: "\n\n"); DispatchQueue.main.async { f(t) } }
         DispatchQueue.main.async { self.leu?(visoes) }
     }
 
-    private func visao(_ nos: [NoAX], titulo: String, ia: IA, app: String, pid: pid_t, url: URL?, funda: Bool) -> Visao {
+    private func visao(_ nos: [NoAX], lateral: [NoAX], titulo: String, ia: IA, app: String, pid: pid_t, url: URL?, funda: Bool) -> Visao {
         let a = Detector.achar(nos)
         // Os botões só são guardados para IAs que aceitam resposta pela Faísca. Os do Claude nunca são.
         let els = ia.soObserva ? nil : a.map { (nos[$0.permitir].el, nos[$0.negar].el) }
         let chave = "\(pid)|\(titulo)", certo = Detector.trabalhando(nos), m = Detector.marca(nos), agora = Date()
         var e = marcas[chave] ?? (m, 0, .distantPast)
-        e.seguidas = e.marca == m ? 0 : e.seguidas + 1; e.marca = m
+        // O que muda enquanto você digita, rola ou passa o mouse na janela é seu, e não da IA.
+        e.seguidas = e.marca == m ? 0 : Self.voceMexe(pid) ? e.seguidas : e.seguidas + 1; e.marca = m
         // Três leituras seguidas com texto novo: a resposta está chegando, mesmo sem um botão reconhecido.
         if certo || e.seguidas >= 3 { e.sinal = agora }
         marcas[chave] = e
-        if funda || listas[chave] == nil { listas[chave] = (Detector.naLista(nos), Detector.naLista(nos, Detector.ehEspera)) }
-        let (lista, esperas) = listas[chave]!, esperando = Detector.esperando(nos), pagina = url ?? nos.first { $0.papel == "AXWebArea" && $0.el != nil }.flatMap { Self.endereco($0.el!) }.flatMap { $0.host.flatMap(Catalogo.porSite) == ia ? $0 : nil }
+        if !lateral.isEmpty { listas[chave] = (Detector.emAndamento(lateral, desde: 0), Detector.naLista(lateral, Detector.ehEspera, desde: 0), Detector.titulos(lateral)) }
+        else if funda || listas[chave] == nil { listas[chave] = (Detector.emAndamento(nos), Detector.naLista(nos, Detector.ehEspera), Detector.titulos(nos)) }
+        let (lista, esperas, listados) = listas[chave]!, esperando = Detector.esperando(nos), pagina = url ?? nos.first { $0.papel == "AXWebArea" && $0.el != nil }.flatMap { Self.endereco($0.el!) }.flatMap { $0.host.flatMap(Catalogo.porSite) == ia ? $0 : nil }
         if querRelatorio != nil {
             let botoes = nos.prefix(260).filter { Detector.botao($0) && !$0.texto.isEmpty }.map { $0.texto.aparado(34) }
             let curtos = nos.filter { $0.papel != "AXStaticText" && !$0.texto.isEmpty && $0.texto.count <= 40 && (Detector.ehAndamento($0.texto) || Detector.ehEspera($0.texto) || ["AXImage", "AXProgressIndicator", "AXBusyIndicator"].contains($0.papel)) }.map { "\($0.papel): \($0.texto.aparado(34))" }
-            relatorio.append("\(app): \(nos.count) itens lidos, página \(pagina?.host ?? "sem endereço")\nTrabalhando: \(certo ? "sim, pelo botão ou pelo texto" : e.seguidas >= 3 ? "sim, pelo texto novo" : "não")\nBotões no fim da conversa: \(Array(botoes.prefix(26)).joined(separator: " | "))\nEsperando você: \(esperando ? "sim" : "não")\nMarcas: \(curtos.isEmpty ? "nenhuma" : curtos.prefix(14).joined(separator: " | "))\nNa lista lateral: \(lista.count) em andamento, \(esperas.count) à sua espera")
+            relatorio.append("\(app): \(nos.count) itens lidos, página \(pagina?.host ?? "sem endereço")\nTrabalhando: \(certo ? "sim, pelo botão ou pelo texto" : e.seguidas >= 3 ? "sim, pelo texto novo" : "não")\nBotões no fim da conversa: \(Array(botoes.prefix(26)).joined(separator: " | "))\nEsperando você: \(esperando ? "sim" : "não")\nMarcas: \(curtos.isEmpty ? "nenhuma" : curtos.prefix(14).joined(separator: " | "))\nNa lista lateral: \(lista.count) em andamento, \(esperas.count) à sua espera, \(listados.count) conversas listadas; \(lateral.isEmpty ? "lida com a janela" : "lida à parte, \(lateral.count) itens")\nÍcones da lista: \(Self.amostra(lateral.isEmpty ? nos : lateral))")
         }
-        return Visao(chave: chave, titulo: titulo.aparado(70), ia: ia, app: app, pid: pid, achado: a, trabalhando: agora.timeIntervalSince(e.sinal) < 8, certo: certo, naLista: lista, esperando: esperando, esperandoNaLista: esperas, daFaisca: nos.contains { $0.papel == "AXStaticText" && $0.texto.hasPrefix("Esta é a conversa Faísca. Aqui chegam os pedidos") }, pagina: pagina, elementos: els, endereco: url)
+        return Visao(chave: chave, titulo: titulo.aparado(70), ia: ia, app: app, pid: pid, achado: a, trabalhando: agora.timeIntervalSince(e.sinal) < 8, certo: certo, naLista: lista, esperando: esperando, esperandoNaLista: esperas, listados: listados, daFaisca: nos.contains { $0.papel == "AXStaticText" && $0.texto.hasPrefix("Esta é a conversa Faísca. Aqui chegam os pedidos") }, pagina: pagina, elementos: els, endereco: url)
     }
 
     private func colherConversas(_ nos: [NoAX], _ ia: IA) {
         var l: [ConversaIA] = []
         for n in nos where n.papel == "AXLink" && n.texto.count > 1 && l.count < 120 { if let e = n.el, let u = Self.endereco(e), ConversaIA.ehConversa(u), u.host.flatMap(Catalogo.porSite) == ia { l.append(ConversaIA(ia: ia.id, titulo: n.texto.aparado(90), endereco: u)) } }
         if !l.isEmpty { let r = l; DispatchQueue.main.async { self.viu?(r) } }
+    }
+    /// Você está usando este aplicativo agora: ele está à frente e houve teclado, mouse ou rolagem há menos de 3 segundos.
+    private static func voceMexe(_ pid: pid_t) -> Bool {
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return false }
+        let tipos: [CGEventType] = [.keyDown, .mouseMoved, .scrollWheel, .leftMouseDown, .leftMouseDragged]
+        return (tipos.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? 99) < 3
+    }
+    private static let atributosLeves = [kAXRoleAttribute, kAXSubroleAttribute, kAXDescriptionAttribute, "AXDOMClassList", kAXChildrenAttribute] as CFArray
+    /// Procura, por níveis, a navegação lateral da janela: a que tem pelo menos três conversas listadas.
+    private func acharLateral(_ janela: AXUIElement) -> [AXUIElement] {
+        var fila: [(AXUIElement, Int)] = [(janela, 0)], i = 0, achados: [AXUIElement] = []
+        let fim = Date().addingTimeInterval(0.35)
+        while i < fila.count, i < 1200, Date() < fim, achados.count < 3 {
+            let (e, nivel) = fila[i]; i += 1
+            var v: CFArray?
+            guard AXUIElementCopyMultipleAttributeValues(e, Self.atributosLeves, AXCopyMultipleAttributeOptions(), &v) == .success, let a = v as? [Any], a.count == 5 else { continue }
+            let papel = a[0] as? String ?? "", sub = a[1] as? String ?? "", desc = (a[2] as? String ?? "").lowercased(), cls = ((a[3] as? [String]) ?? []).joined(separator: " ").lowercased()
+            if sub == "AXLandmarkNavigation" || papel == "AXOutline" || desc.contains("sidebar") || desc.contains("barra lateral") || cls.split(separator: " ").contains(where: { $0.contains("sidebar") }) {
+                if colher(e, limite: 1500, tempo: 0.25).filter({ $0.papel == "AXLink" || $0.papel == "AXRow" }).count >= 3 { achados.append(e); continue }
+            }
+            if nivel < 40 { for f in a[4] as? [AXUIElement] ?? [] { fila.append((f, nivel + 1)) } }
+        }
+        return achados
+    }
+    /// Lê as listas laterais guardadas, num só conjunto de itens.
+    private func lerLateral(_ els: [AXUIElement]) -> [NoAX] {
+        var r: [NoAX] = []
+        for e in els { let base = r.count; r += colher(e, limite: 1500, tempo: 0.25).map { var n = $0; if n.pai >= 0 { n.pai += base }; return n } }
+        return r
+    }
+    /// Para o diagnóstico: os ícones das primeiras linhas da lista, sem os nomes das conversas.
+    private static func amostra(_ nos: [NoAX]) -> String {
+        var r: [String] = []
+        for i in nos.indices where nos[i].papel != "AXStaticText" && (nos[i].texto.isEmpty || Detector.indicador(nos[i])) && Detector.linha(nos, i) != nil {
+            let c = nos[i].classes.split(separator: " ").filter { $0.contains("anim") || $0.contains("spin") || $0.contains("load") || $0.contains("status") || $0.contains("dot") || $0.contains("pulse") || $0.contains("progress") }.prefix(3).joined(separator: " ")
+            let x = nos[i].papel.replacingOccurrences(of: "AX", with: "") + (c.isEmpty ? "" : "[\(c)]") + (Detector.indicador(nos[i]) ? "*" : "")
+            if !r.contains(x) { r.append(x) }
+            if r.count == 14 { break }
+        }
+        return r.isEmpty ? "nenhum" : r.joined(separator: " | ")
     }
     /// A caixa de mensagem da conversa pedida, na janela em uso. Nulo se a página à frente for outra.
     static func caixaDeMensagem(_ pid: pid_t, codigo: String) -> AXUIElement? {
@@ -222,13 +325,13 @@ final class FonteTelas {
         return e
     }
 
-    private static let atributos = [kAXRoleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute, kAXChildrenAttribute] as CFArray
+    private static let atributos = [kAXRoleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute, kAXChildrenAttribute, kAXSubroleAttribute, "AXDOMClassList"] as CFArray
     private func colher(_ raiz: AXUIElement, limite: Int = 3500, tempo: TimeInterval = 0.35) -> [NoAX] {
         var nos: [NoAX] = [], pilha: [(AXUIElement, Int)] = [(raiz, -1)]
         let fim = Date().addingTimeInterval(tempo)
         while let (e, pai) = pilha.popLast(), nos.count < limite, Date() < fim {
             var v: CFArray?
-            guard AXUIElementCopyMultipleAttributeValues(e, Self.atributos, AXCopyMultipleAttributeOptions(), &v) == .success, let a = v as? [Any], a.count == 5 else { continue }
+            guard AXUIElementCopyMultipleAttributeValues(e, Self.atributos, AXCopyMultipleAttributeOptions(), &v) == .success, let a = v as? [Any], a.count == 7 else { continue }
             let papel = a[0] as? String ?? ""
             var t = a[1] as? String ?? ""
             if t.isEmpty { t = a[2] as? String ?? "" }
@@ -236,7 +339,7 @@ final class FonteTelas {
             let filhos = a[4] as? [AXUIElement] ?? []
             // Botões da web costumam guardar o rótulo num texto interno.
             if t.isEmpty, papel == "AXButton" || papel == "AXMenuButton" { t = filhos.prefix(4).compactMap { Self.texto($0, kAXValueAttribute) ?? Self.texto($0, kAXTitleAttribute) }.joined(separator: " ") }
-            nos.append(NoAX(el: e, papel: papel, texto: String(t.prefix(1200)), pai: pai))
+            nos.append(NoAX(el: e, papel: papel, texto: String(t.prefix(1200)), pai: pai, sub: a[5] as? String ?? "", classes: ((a[6] as? [String]) ?? []).joined(separator: " ").lowercased().aparado(240)))
             let eu = nos.count - 1
             if papel == "AXTextArea" || papel == "AXTextField" || papel == "AXMenuBar" { continue }
             // O fim da conversa é onde os pedidos aparecem: ele é lido primeiro.

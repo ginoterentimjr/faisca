@@ -1,6 +1,6 @@
-- Pedidos das IAs em português claro: "O Claude quer apagar o arquivo proposta.docx, na pasta Documentos". O texto original continua no balão, para você conferir.
-- Silenciar uma conversa: no balão do pedido ou no botão direito. Para voltar a avisar, use o botão direito ou Ajustes, Avisos.
-- Avisos assunto por assunto, já com a sua regra: resposta do Dante e agenda sempre com voz; e-mail e WhatsApp, só os importantes. Com o microfone em reunião, a voz vem depois.
-- Pedidos ao Dante pela Faísca: "Dante, marca uma reunião com a equipe na terça". Cole a chave da Faísca em Ajustes, Conexões.
-- Compromissos da agenda avisados 10 minutos antes e na hora, com o botão para entrar na reunião. Notificações das IAs percebidas duas vezes mais depressa.
+- Trabalhando agora: a Faísca lê a lista lateral do Claude à parte e mostra todas as conversas em processamento, e não só a que está aberta. Quando uma delas termina, ela avisa.
+- O botão de parar que aparece ao passar o mouse numa conversa da lista não é mais atribuído à conversa aberta, e o que muda enquanto você digita ou rola a tela não conta como trabalho da IA.
+- Conversa com a Faísca no padrão visual da casa, com sugestões: o que está acontecendo agora (conversas prontas ou à sua espera, o próximo compromisso) e os pedidos que você mais faz.
+- Pedidos das IAs em português claro, com o texto original logo abaixo para conferir.
+- Silenciar uma conversa no balão do pedido; para voltar a avisar, use o botão direito ou Ajustes, Avisos.
 - Autorizar, Recusar e Auto também para o Claude e o Claude Code, isolados em serviço dedicado.
