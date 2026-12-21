@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "Faísca — Ponte de Baixo Nível para IAs",
+  "version": "1.0.0",
+  "description": "Acompanha em tempo real todas as abas abertas de Claude, ChatGPT e Manus (mesmo minimizadas ou em segundo plano) e conecta direto com a Faísca no Mac.",
+  "permissions": [
+    "tabs",
+    "storage",
+    "alarms"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:47831/*",
+    "https://claude.ai/*",
+    "https://*.claude.ai/*",
+    "https://claude.com/*",
+    "https://chatgpt.com/*",
+    "https://chat.openai.com/*",
+    "https://manus.im/*",
+    "https://manus.ai/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://claude.ai/*",
+        "https://*.claude.ai/*",
+        "https://claude.com/*",
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://manus.im/*",
+        "https://manus.ai/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Faísca — Ponte das IAs"
+  }
+}

@@ -20,6 +20,9 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     @Published private(set) var codexLigado = false
     @Published private(set) var claudeCodeLigado = false
     @Published private(set) var manusComChave = false
+    // ARQUITETURA DE BAIXO NÍVEL — estados dos monitores em segundo plano (não remover).
+    @Published private(set) var notificacoesMacAtivas = false
+    @Published private(set) var ponteNavegadorConectada = false
     /// O consumo de cada IA escolhida em Ajustes, para os anéis do painel.
     @Published private(set) var consumos: [Consumo] = []
     /// Os números do dia: conversas concluídas e tempo de trabalho.
@@ -54,6 +57,10 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
 
     let demonstracao: Bool
     private let ganchos = GanchoServidor(), telas = FonteTelas(), dante = FonteDante()
+    // ARQUITETURA DE BAIXO NÍVEL — Camadas 1, 3 e 4 isoladas em módulos dedicados (não remover).
+    private let sessoesLocais = MonitorSessoesLocais()
+    private let notasMac = MonitorNotificacoesMac()
+    let ponte = PonteNavegador()
     /// Apaga o que a Faísca aprendeu sobre as listas das IAs.
     func esquecerAprendizado() { telas.esquecerAprendizado() }
     let manus = FonteManus()
@@ -89,6 +96,14 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         telas.avisou = { [weak self] a in MainActor.assumeIsolated { self?.receber(a); self?.gravarDiagnosticoLogo() } }
         telas.viu = { [weak self] l in MainActor.assumeIsolated { self?.caderno.anotar(l) } }
         telas.ligar()
+        // ARQUITETURA DE BAIXO NÍVEL — liga Camadas 1 (sessões locais), 3 (banco usernoted) e 4 (ponte do navegador).
+        sessoesLocais.mudou = { [weak self] s in MainActor.assumeIsolated { self?.receberSessoesLocais(s) } }
+        sessoesLocais.ligar()
+        notasMac.avisou = { [weak self] a in MainActor.assumeIsolated { self?.receber(a); self?.gravarDiagnosticoLogo() } }
+        notasMac.ligar()
+        ponte.recebeuAbas = { [weak self] abas in MainActor.assumeIsolated { self?.receberAbasWeb(abas) } }
+        ponte.recebeuConsumo = { [weak self] _, _ in MainActor.assumeIsolated { self?.atualizarConsumo(forcar: true) } }
+        ponte.ligar()
         manus.mudou = { [weak self] p, n in MainActor.assumeIsolated { self?.receberManus(p, ativas: n) } }
         manus.situacao = { [weak self] s in MainActor.assumeIsolated { self?.situacaoManus = s } }
         dante.chegou = { [weak self] r in MainActor.assumeIsolated { self?.receber(r) } }
@@ -118,7 +133,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         }
         if emSilencio { return "dormindo" }
         if atualizando { return "atualizando" }
-        if !temAcessibilidade && !codexLigado && !claudeCodeLigado && !manusComChave && !danteComCanal && !demonstracao { return "confusa" }
+        if !temAcessibilidade && !codexLigado && !claudeCodeLigado && !manusComChave && !danteComCanal && !notificacoesMacAtivas && !ponteNavegadorConectada && !demonstracao { return "confusa" }
         return trabalhando.isEmpty ? "tranquila" : "trabalhando"
     }
     private var fimMomento: DispatchWorkItem?
@@ -195,6 +210,20 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
                           respostas: m.aguarda ? ["Autorizar", "Recusar"] : ["Permitir uma vez", "Permitir sempre", "Negar"],
                           canal: m.aguarda && !ia.soObserva ? .gancho(m.fd) : .aviso, risco: Risco.ler(t + " " + entrada), endereco: nil, app: ServicoResposta.nomeApp(origem: m.origem)))
         case "PostToolUse": comecou(chaveTitulo, ia, ServicoResposta.nomeApp(origem: m.origem)); resolver(sessao: sessao, ia: ia)
+        // ARQUITETURA DE BAIXO NÍVEL (Camada 2): SessionStart, PreToolUse e Notification oficiais do Claude Code.
+        case "SessionStart", "PreToolUse":
+            comecou(chaveTitulo, ia, ServicoResposta.nomeApp(origem: m.origem))
+        case "Notification":
+            let tipoNotif = (ev["notification_type"] as? String) ?? ""
+            let msgNotif = ((ev["message"] as? String) ?? (ev["title"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let tituloConv = GanchoLeitor.titulo(ev, guardado: titulos[chaveTitulo])
+            if tipoNotif == "permission_prompt", pedidos.contains(where: { $0.ia == ia && $0.conversaID == sessao && $0.id.hasPrefix("gancho:") }) { break }
+            if tipoNotif == "elicitation_dialog" || tipoNotif == "idle_prompt" || tipoNotif == "permission_prompt" || !msgNotif.isEmpty {
+                anotar(ia, tituloConv, "espera você (\(tipoNotif.isEmpty ? "notificação" : tipoNotif))", fonte: "gancho Notification")
+                let id = "espera:gancho:\(ia.id):\(sessao)"
+                let texto = msgNotif.isEmpty ? "Esta conversa do \(ia.nome) parou e espera a sua resposta." : msgNotif.aparado(260)
+                chegou(Pedido(id: id, ia: ia, conversaID: sessao, conversa: tituloConv, texto: texto, respostas: [], canal: .aviso, risco: Risco.ler(texto), endereco: nil, app: ServicoResposta.nomeApp(origem: m.origem)))
+            }
         case "Stop", "SessionEnd":
             let ativa = trabalhando.removeValue(forKey: chaveTitulo) != nil; detalhes[chaveTitulo] = nil
             resolver(sessao: sessao, ia: ia)
@@ -218,7 +247,14 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     func abrir(_ t: Trabalho) {
         prontas.removeAll { $0.id == t.id }
         guard !demonstracao else { return }
-        if let u = t.endereco { let c = ConversaIA(ia: t.ia.id, titulo: t.titulo, endereco: u); if t.ia.id == "manus" || c.paraAbrir.scheme == "claude" || t.app == nil { NSWorkspace.shared.open(c.paraAbrir); return } }
+        if t.id.hasPrefix("web:"), let tabId = Int(t.id.split(separator: ":").last ?? "") {
+            ponte.enfileirarComando(tabId: tabId, url: t.endereco?.absoluteString ?? "", acao: "focus")
+        }
+        if let u = t.endereco {
+            if u.scheme == "claude" || u.scheme == "codex" { NSWorkspace.shared.open(u); return }
+            let c = ConversaIA(ia: t.ia.id, titulo: t.titulo, endereco: u)
+            if t.ia.id == "manus" || c.paraAbrir.scheme == "claude" || t.app == nil { NSWorkspace.shared.open(c.paraAbrir); return }
+        }
         FonteTelas.abrir(app: t.app, ia: t.ia, titulo: t.titulo, url: nil)
     }
     private var aFrente: IA? { NSWorkspace.shared.frontmostApplication?.localizedName.flatMap { Catalogo.porApp($0, extras: ajustes.extras) } }
@@ -248,8 +284,9 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         let v = "Voz: \(ajustes.voz ? "ligada" : "desligada"), avisos \(PerfilDeAvisos.de(ajustes.avisos)?.nome.lowercased() ?? "personalizados"), microfone \(ajustes.vozMicrofone.nome.lowercased()). \(vozCalada ?? "Sem registro de silêncio.") Conversas silenciadas: \(ajustes.silenciadas.count). Agenda: \(compromissos.count) compromissos lidos\(agendaLidaEm.map { " às " + AjustesView.dia($0) } ?? "")."
         let sinal = FonteDante.ultimoSinal.map { AjustesView.dia($0) } ?? "nunca"
         let dn = "Dante: " + (!danteComCanal ? "canal de avisos não informado em Ajustes, Conexões." : iaDanteLigada != true ? "canal informado, mas o Dante está desligado em Ajustes, IAs." : (situacaoDante ?? "conectado") + ". Último sinal do canal: \(sinal).") + (historicoDante.isEmpty ? " Nenhum recado recebido desde que a Faísca abriu." : "\nÚltimos recados:\n" + historicoDante.joined(separator: "\n"))
+        let bn = "Arquitetura de baixo nível:\n- \(sessoesLocais.resumoDiagnostico)\n- \(notasMac.resumoDiagnostico)\n- \(ponte.resumoDiagnostico)"
         let dt = "Detecções das IAs, na hora exata: " + (deteccoes.isEmpty ? "nenhuma desde que a Faísca abriu." : "\n" + deteccoes.joined(separator: "\n"))
-        if demonstracao { f(v + "\n\n" + dn + "\n\n" + dt) } else { telas.diagnosticar { f(v + "\n\n" + dn + "\n\n" + dt + "\n\n" + $0) } }
+        if demonstracao { f(v + "\n\n" + dn + "\n\n" + bn + "\n\n" + dt) } else { telas.diagnosticar { f(v + "\n\n" + dn + "\n\n" + bn + "\n\n" + dt + "\n\n" + $0) } }
     }
 
     private func receberManus(_ lista: [Pedido], ativas: [FonteManus.Tarefa]) {
@@ -274,6 +311,8 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             for t in v.esperandoNaLista where t != v.titulo { esperar(v.ia, t, v.app, caderno.lista.first { $0.ia == v.ia.id && $0.titulo == t }?.endereco, &vistos, fonte: "lista lateral") }
         }
         for p in pedidos where p.ehEspera && !vistos.contains(p.id) && visoes.contains(where: { $0.ia == p.ia }) {
+            // Pedidos de espera das camadas de baixo nível (sessões locais, gancho Notification e ponte web) têm ciclo próprio.
+            if p.id.hasPrefix("espera:local:") || p.id.hasPrefix("espera:web:") || p.id.hasPrefix("espera:gancho:") { continue }
             let aberta = visoes.contains { $0.ia == p.ia && $0.titulo == p.conversaID && $0.esperando }
             faltas[p.id, default: 0] += aberta ? 0 : 1; if faltas[p.id]! >= 3 { sair(p.id, .resolvido, festa: false) }
         }
@@ -380,6 +419,11 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         case .tela:
             let e = elementos[p.id]
             if FonteTelas.pressionar(aceitar ? e?.0 : e?.1, permitir: aceitar) { dispensados[p.id] = Date(); concluir(); DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in self?.dispensados[p.id] = nil } } else { falhar() }
+        case .navegador(let tabId, _, _):
+            // ARQUITETURA DE BAIXO NÍVEL (Camada 4): executa Autorizar/Recusar direto na aba em segundo plano.
+            ponte.enfileirarComando(tabId: tabId, url: p.endereco?.absoluteString ?? "", acao: aceitar ? "allow" : "deny")
+            dispensados[p.id] = Date(); concluir()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in self?.dispensados[p.id] = nil }
         case .aviso, .dante: abrir(p)
         }
     }
@@ -391,6 +435,9 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         guard !demonstracao else { return }
         voz.calar()
         if case .dante(let r) = p.canal { if let u = r.ver { NSWorkspace.shared.open(u) } else { visto(p) }; return }
+        if case .navegador(let tabId, _, _) = p.canal {
+            ponte.enfileirarComando(tabId: tabId, url: p.endereco?.absoluteString ?? "", acao: "focus")
+        }
         FonteTelas.abrir(app: p.app, ia: p.ia, titulo: p.conversa, url: p.endereco)
     }
     func dispensar(_ p: Pedido) { liberar(p); dispensados[p.id] = Date(); sair(p.id, .dispensado, festa: false) }
@@ -645,7 +692,125 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         let a = FonteTelas.permitido; if a != temAcessibilidade { temAcessibilidade = a }
         let c = GanchoInstalador.ligado(.codex); if c != codexLigado { codexLigado = c }
         let k = GanchoInstalador.ligado(.claude); if k != claudeCodeLigado { claudeCodeLigado = k }
+        // ARQUITETURA DE BAIXO NÍVEL — atualiza estado das Camadas 3 e 4 para os Ajustes.
+        let nm = notasMac.temAcesso; if nm != notificacoesMacAtivas { notificacoesMacAtivas = nm }
+        let pn = ponte.conectada; if pn != ponteNavegadorConectada { ponteNavegadorConectada = pn }
         UNUserNotificationCenter.current().getNotificationSettings { s in let ok = s.authorizationStatus != .denied; Task { @MainActor in if self.notificacoesPermitidas != ok { self.notificacoesPermitidas = ok } } }
+    }
+
+    // MARK: ARQUITETURA DE BAIXO NÍVEL — Integração das Camadas 1, 3 e 4 (não remover)
+
+    /// Solicita permissão somente leitura na pasta `group.com.apple.usernoted` (sem Acesso Total ao Disco).
+    func liberarNotificacoesMac() {
+        notasMac.solicitarAcesso { [weak self] ok in
+            self?.notificacoesMacAtivas = ok
+            self?.dizer(ok ? "Banco de notificações do macOS liberado." : "Pasta de notificações ainda não liberada.")
+        }
+    }
+
+    /// Copia o token local da ponte do navegador para a área de transferência.
+    func copiarTokenNavegador() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(ponte.token, forType: .string)
+        dizer("Token da extensão copiado.")
+    }
+
+    /// Abre no Finder a pasta `ExtensaoNavegador` empacotada dentro do aplicativo.
+    func abrirPastaExtensao() {
+        if let u = Bundle.main.resourceURL?.appendingPathComponent("ExtensaoNavegador"), FileManager.default.fileExists(atPath: u.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([u])
+        } else {
+            dizer("Pasta ExtensaoNavegador não encontrada no pacote.")
+        }
+    }
+
+    private func receberSessoesLocais(_ sessoes: [MonitorSessoesLocais.Sessao]) {
+        let agora = Date()
+        var vivosTrabalho = Set<String>()
+        var vivosEspera = Set<String>()
+        for s in sessoes where ajustes.ligada(s.ia) {
+            if let u = s.endereco { caderno.anotar([ConversaIA(ia: s.ia.id, titulo: s.titulo, endereco: u)]) }
+            switch s.estado {
+            case .trabalhando:
+                vivosTrabalho.insert(s.id)
+                if trabalhando[s.id] == nil {
+                    trabalhando[s.id] = s.desde
+                    detalhes[s.id] = Trabalho(id: s.id, ia: s.ia, titulo: s.titulo, app: s.app, endereco: s.endereco, desde: s.desde)
+                } else {
+                    detalhes[s.id] = Trabalho(id: s.id, ia: s.ia, titulo: s.titulo, app: s.app, endereco: s.endereco, desde: detalhes[s.id]?.desde ?? s.desde)
+                }
+            case .esperando(let texto):
+                let pid = "espera:" + s.id
+                vivosEspera.insert(pid)
+                // Não duplica se já existe um gancho síncrono aberto para a mesma IA.
+                if pedidos.contains(where: { $0.ia == s.ia && $0.id.hasPrefix("gancho:") }) { continue }
+                if !pedidos.contains(where: { $0.id == pid }) { anotar(s.ia, s.titulo, "espera você", fonte: "sessão local em disco") }
+                chegou(Pedido(id: pid, ia: s.ia, conversaID: s.titulo, conversa: s.titulo, texto: texto, respostas: [], canal: .aviso, risco: Risco.ler(texto), endereco: s.endereco, app: s.app))
+            case .concluida:
+                if let antigo = detalhes.removeValue(forKey: s.id) {
+                    trabalhando[s.id] = nil
+                    if agora.timeIntervalSince(antigo.desde) > 6 {
+                        anotar(s.ia, s.titulo, "terminou", fonte: "sessão local em disco")
+                        terminou(antigo)
+                    }
+                }
+            case .inativa:
+                break
+            }
+        }
+        for k in trabalhando.keys where k.hasPrefix("local:") && !vivosTrabalho.contains(k) {
+            trabalhando[k] = nil; detalhes[k] = nil
+        }
+        for p in pedidos where p.id.hasPrefix("espera:local:") && !vivosEspera.contains(p.id) {
+            sair(p.id, .resolvido, festa: false)
+        }
+    }
+
+    private func receberAbasWeb(_ abas: [PonteNavegador.Aba]) {
+        if !ponteNavegadorConectada { ponteNavegadorConectada = true }
+        let agora = Date()
+        var vivosTrabalho = Set<String>()
+        var vivosPedidos = Set<String>()
+        for a in abas where ajustes.ligada(a.ia) {
+            if let u = a.url, ConversaIA.ehConversa(u) { caderno.anotar([ConversaIA(ia: a.ia.id, titulo: a.titulo, endereco: u)]) }
+            switch a.estado {
+            case "trabalhando":
+                vivosTrabalho.insert(a.id)
+                if trabalhando[a.id] == nil {
+                    trabalhando[a.id] = agora
+                    detalhes[a.id] = Trabalho(id: a.id, ia: a.ia, titulo: a.titulo, app: nil, endereco: a.url, desde: agora)
+                }
+            case "pedido":
+                let pid = "web:" + a.id + ":" + a.textoPedido
+                vivosPedidos.insert(pid)
+                let canal: Canal = (a.podeAutorizar || a.podeRecusar) ? .navegador(tabId: a.tabId, permite: a.podeAutorizar, nega: a.podeRecusar) : .aviso
+                let texto = a.textoPedido.isEmpty ? "Pedido de confirmação na aba \(a.titulo)." : a.textoPedido
+                if !pedidos.contains(where: { $0.id == pid }) { anotar(a.ia, a.titulo, "pedido de autorização", fonte: "extensão do navegador") }
+                chegou(Pedido(id: pid, ia: a.ia, conversaID: a.titulo, conversa: a.titulo, texto: texto, respostas: a.respostas.isEmpty ? ["Autorizar", "Recusar"] : a.respostas, canal: canal, risco: Risco.ler(texto), endereco: a.url, app: nil))
+            case "esperando":
+                let pid = "espera:" + a.id
+                vivosPedidos.insert(pid)
+                let texto = a.textoPedido.isEmpty ? "Esta conversa no navegador parou e espera a sua resposta." : a.textoPedido
+                if !pedidos.contains(where: { $0.id == pid }) { anotar(a.ia, a.titulo, "espera você", fonte: "extensão do navegador") }
+                chegou(Pedido(id: pid, ia: a.ia, conversaID: a.titulo, conversa: a.titulo, texto: texto, respostas: [], canal: .aviso, risco: Risco.ler(texto), endereco: a.url, app: nil))
+            case "concluida":
+                if let antigo = detalhes.removeValue(forKey: a.id) {
+                    trabalhando[a.id] = nil
+                    if agora.timeIntervalSince(antigo.desde) > 6 {
+                        anotar(a.ia, a.titulo, "terminou", fonte: "extensão do navegador")
+                        terminou(antigo)
+                    }
+                }
+            default:
+                break
+            }
+        }
+        for k in trabalhando.keys where k.hasPrefix("web:") && !vivosTrabalho.contains(k) {
+            trabalhando[k] = nil; detalhes[k] = nil
+        }
+        for p in pedidos where (p.id.hasPrefix("web:") || p.id.hasPrefix("espera:web:")) && !vivosPedidos.contains(p.id) {
+            sair(p.id, .resolvido, festa: false)
+        }
     }
     func ganchos(_ destino: GanchoInstalador.Destino, ligar: Bool) -> String? {
         do { try GanchoInstalador.aplicar(destino, ligar: ligar); conferirLigacoes(); return nil }
@@ -662,24 +827,46 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         let pedir = ajustes.consumo, manusVelho = manusConsumo.map { Date().timeIntervalSince($0.0) > 600 } ?? true, comManus = manusComChave && ajustes.ligada(Catalogo.manus)
         Task.detached(priority: .utility) { [weak self] in
             var lidos: [String: Consumo] = [:]
-            if pedir.contains("claude") { lidos["claude"] = FonteConsumo.claude() }
-            if pedir.contains("gpt") { lidos["gpt"] = FonteConsumo.codex() }
+            // ARQUITETURA DE BAIXO NÍVEL — consumo unificado (statusLine + extensão web + OAuth local + Codex 30 dias + Manus).
+            if pedir.contains("claude") { lidos["claude"] = ServicoConsumo.claude() }
+            if pedir.contains("gpt") { lidos["gpt"] = ServicoConsumo.gpt() }
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 if pedir.contains("manus") {
-                    if !comManus { lidos["manus"] = Consumo(ia: Catalogo.manus, quando: Date(), dica: "Informe a chave do Manus em Ajustes") }
-                    else if let m = self.manusConsumo?.1 { lidos["manus"] = m }
+                    if !comManus {
+                        lidos["manus"] = ServicoConsumo.manusWeb() ?? Consumo(ia: Catalogo.manus, quando: Date(), dica: "Informe a chave do Manus em Ajustes ou abra manus.im com a extensão")
+                    } else if let m = self.manusConsumo?.1 {
+                        lidos["manus"] = m
+                    } else {
+                        lidos["manus"] = ServicoConsumo.manusWeb() ?? Consumo(ia: Catalogo.manus, quando: Date(), dica: "Consultando créditos do Manus…")
+                    }
                 }
                 self.consumos = pedir.compactMap { lidos[$0] }
+                if pedir.contains("claude") {
+                    Task { [weak self] in
+                        if let atualizado = await ServicoConsumo.atualizarClaudeOAuthSeDisponivel() {
+                            await MainActor.run { [weak self] in
+                                guard let self else { return }
+                                if let i = self.consumos.firstIndex(where: { $0.ia == Catalogo.claude }),
+                                   self.consumos[i].quando < atualizado.quando {
+                                    self.consumos[i] = atualizado
+                                }
+                            }
+                        }
+                    }
+                }
                 if pedir.contains("manus"), comManus, manusVelho {
                     self.manusConsumo = (Date(), self.manusConsumo?.1)
                     Task { [weak self] in
                         let o = await self?.manus.creditos()
                         await MainActor.run { [weak self] in
                             guard let self else { return }
-                            let c = o.flatMap { FonteConsumo.lerManus($0, quando: Date()) } ?? Consumo(ia: Catalogo.manus, quando: Date(), dica: "A API do Manus não respondeu")
+                            let c = o.flatMap { ServicoConsumo.lerManusFlexivel($0, quando: Date()) }
+                                ?? ServicoConsumo.manusWeb()
+                                ?? Consumo(ia: Catalogo.manus, quando: Date(), dica: "A API do Manus não respondeu")
                             self.manusConsumo = (Date(), c)
                             if let i = self.consumos.firstIndex(where: { $0.ia == Catalogo.manus }) { self.consumos[i] = c }
+                            else if self.ajustes.consumo.contains("manus") { self.consumos.append(c) }
                         }
                     }
                 }
@@ -693,6 +880,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         if querBarra != barraAplicada { barraAplicada = querBarra; if querBarra != BarraDoClaude.ligada() { try? BarraDoClaude.aplicar(ligar: querBarra) } }
         atualizarConsumo(forcar: true)
         telas.configurar(ajustes)
+        notasMac.configurar(extras: ajustes.extras)
         let m = ajustes.ligada(Catalogo.manus)
         if m != iaManusLigada { iaManusLigada = m; manusComChave = !(Cofre.ler("manus") ?? "").isEmpty; if m && manusComChave { manus.ligar() } else { manus.desligar() } }
         let t = ajustes.ligada(Catalogo.dante)
@@ -786,3 +974,4 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         if cena == "ajustes" { ajustes.silenciadas = [Silenciada(iaID: "claude", conversaID: "s", titulo: "Rascunho do artigo", ate: nil)]; diario = [Registro(quando: Date().addingTimeInterval(-300), ia: "GPT", conversa: "Organização das planilhas", texto: "Executar no terminal: python3 consolidar.py", desfecho: .autonomia), Registro(quando: Date().addingTimeInterval(-900), ia: "Claude", conversa: "Relatório do trimestre", texto: "Enviar mensagem para a equipe", desfecho: .resolvido), Registro(quando: Date().addingTimeInterval(-4000), ia: "Manus", conversa: "Agenda de janeiro", texto: "Criar compromisso no Google Agenda", desfecho: .autorizado)] }
     }
 }
+        if !temAcessibilidade && !codexLigado && !claudeCodeLigado && !manusComChave && !danteComCanal && !notificacoesMacAtivas && !ponteNavegadorConectada && !demonstracao { return "confusa" }

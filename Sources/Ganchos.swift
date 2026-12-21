@@ -119,7 +119,8 @@ enum GanchoInstalador {
         var arquivo: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(self == .codex ? ".codex/hooks.json" : ".claude/settings.json") }
         var pasta: URL { arquivo.deletingLastPathComponent() }
         var nome: String { self == .codex ? "codex" : "claude" }
-        var eventos: [String] { self == .codex ? ["PermissionRequest", "UserPromptSubmit", "Stop"] : ["PermissionRequest", "PostToolUse", "UserPromptSubmit", "Stop", "SessionEnd"] }
+        // ARQUITETURA DE BAIXO NÍVEL (Camada 2 — não remover): eventos oficiais centralizados em ServicoResposta.swift.
+        var eventos: [String] { ServicoResposta.eventosGancho(self) }
     }
     static let marca = "--gancho"
 
