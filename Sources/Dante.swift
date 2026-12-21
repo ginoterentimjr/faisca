@@ -120,14 +120,15 @@ final class FonteDante {
         guard let canal = Cofre.ler("dante-canal") ?? (Self.prova != nil ? "prova-local" : nil) else { return nil }
         // Retoma do último momento em que o canal deu sinal: o que chegou durante a queda (Mac dormindo, rede trocada) não se perde.
         let agora = Date().timeIntervalSince1970, vivo = d.double(forKey: "danteVivo"), desde = d.double(forKey: "danteDesde")
-        let inicio = vivo > 0 && agora - vivo < 12 * 3600 ? vivo - 10 : desde > 0 ? desde : agora
+        // Na primeira conexão, as últimas 12 horas: é o tempo que o ntfy guarda os recados (docs/AVISOS_DO_DANTE.md).
+        let inicio = vivo > 0 && agora - vivo < 12 * 3600 ? vivo - 10 : desde > 0 ? desde : agora - 12 * 3600
         var r = URLRequest(url: URL(string: "\(Self.canais)/\(canal)/json?since=\(Int(inicio))")!)
         if let t = Cofre.ler("dante-token") { r.setValue("Bearer \(t)", forHTTPHeaderField: "Authorization") }
         var abriu = false
         do {
             let (linhas, resp) = try await sessao.bytes(for: r)
             let cod = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            guard cod == 200 else { await avisar(cod == 401 || cod == 403 ? "O canal pede um token válido do ntfy." : cod == 429 ? "O ntfy limitou as conexões. Nova tentativa em instantes." : "O canal do Dante respondeu com o erro \(cod)."); return false }
+            guard cod == 200 else { await avisar(cod == 401 || cod == 403 ? "O ntfy recusou o token guardado (erro \(cod)). O canal do Dante não precisa de token: apague o campo Token do ntfy abaixo e salve." : cod == 429 ? "O ntfy limitou as conexões. Nova tentativa em instantes." : "O canal do Dante respondeu com o erro \(cod)."); return false }
             abriu = true; await avisar(nil); sinal()
             for try await l in linhas.lines { if Task.isCancelled { break }; sinal(); guard let m = RecadoDante.ler(l), novo(m) else { continue }; await MainActor.run { chegou?(m) } }
         } catch { if !Task.isCancelled && !abriu { await avisar("Sem conexão com o canal do Dante no momento.") } }

@@ -85,7 +85,7 @@ struct AjustesView: View {
                 else { Button("Onde encontrar") { NSWorkspace.shared.open(URL(string: "https://open.manus.ai/docs/v2/introduction")!) }.buttonStyle(BotaoClaro()) }
             }.padding(.leading, 46)
             Sobrancelha(texto: "Dante")
-            cartaoIA(Catalogo.dante, central.situacaoDante ?? (central.danteComCanal ? "Conectado. Os recados do Dante chegam na hora, com as respostas no balão." : "Perguntas, aprovações, lembretes e respostas do Dante chegam pela Faísca, e você responde por aqui."), central.danteComCanal && central.situacaoDante == nil) { EmptyView() }
+            cartaoIA(Catalogo.dante, escutaDante, central.danteEscutando != nil) { EmptyView() }
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     SecureField(central.danteComCanal ? "Canal guardado nas Chaves do macOS" : "Canal de avisos (dante-…)", text: $canalDante).textFieldStyle(.roundedBorder).font(GT.fonte(13)).frame(width: 250)
@@ -304,6 +304,15 @@ struct AjustesView: View {
         }.padding(.horizontal, 12).padding(.vertical, 8).background(RoundedRectangle(cornerRadius: 12).fill(GT.cartao)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(GT.fio))
     }
     private func ligada(_ ia: IA) -> Binding<Bool> { Binding(get: { central.ajustes.ligada(ia) }, set: { central.ajustes.ligadas[ia.id] = $0 }) }
+    /// A escuta do canal do Dante, dita com clareza: ligada (desde quando e o último sinal), com erro (qual) ou desligada (por quê).
+    private var escutaDante: String {
+        if !central.danteComCanal { return "Escuta desligada: falta colar o canal de avisos do Dante (painel do Dante, Base e voz, cartão 02c)." }
+        if !central.ajustes.ligada(Catalogo.dante) { return "Escuta desligada: o Dante está desligado aqui ao lado." }
+        if let e = central.situacaoDante { return "Escuta com erro: " + e }
+        guard let d = central.danteEscutando else { return "Abrindo a escuta do canal…" }
+        let s = FonteDante.ultimoSinal.map { ", último sinal às " + AjustesView.dia($0) } ?? ""
+        return "Escuta ligada desde \(AjustesView.dia(d))\(s). Os recados do Dante chegam na hora, com as respostas no balão."
+    }
     private func cartaoIA<V: View>(_ ia: IA, _ t: String, _ ok: Bool, @ViewBuilder _ acao: () -> V) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Toggle("", isOn: ligada(ia)).labelsHidden().toggleStyle(.switch).controlSize(.small).padding(.top, 2)

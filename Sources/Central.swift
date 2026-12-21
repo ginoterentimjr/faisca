@@ -24,6 +24,8 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     @Published var atualizando = false
     @Published private(set) var danteComCanal = false
     @Published private(set) var situacaoDante: String?
+    /// Desde quando a escuta do canal do Dante está aberta; nulo quando desligada ou com erro.
+    @Published private(set) var danteEscutando: Date?
     @Published private(set) var recadosQuietos: [RecadoDante] = []         // informes do Dante: guardados, sem chamar você
     @Published private(set) var enviando: Set<String> = []
     @Published private(set) var vozCalada: String?                         // por que a última fala não saiu
@@ -81,7 +83,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         manus.mudou = { [weak self] p, n in MainActor.assumeIsolated { self?.receberManus(p, ativas: n) } }
         manus.situacao = { [weak self] s in MainActor.assumeIsolated { self?.situacaoManus = s } }
         dante.chegou = { [weak self] r in MainActor.assumeIsolated { self?.receber(r) } }
-        dante.situacao = { [weak self] s in MainActor.assumeIsolated { self?.situacaoDante = s } }
+        dante.situacao = { [weak self] s in MainActor.assumeIsolated { guard let self else { return }; self.situacaoDante = s; self.danteEscutando = s == nil ? (self.danteEscutando ?? Date()) : nil } }
         danteComChave = FonteDante.chave != nil; voz.aquecer(ajustes)
         UNUserNotificationCenter.current().delegate = self
         UNUserNotificationCenter.current().setNotificationCategories([
@@ -601,7 +603,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         let m = ajustes.ligada(Catalogo.manus)
         if m != iaManusLigada { iaManusLigada = m; manusComChave = !(Cofre.ler("manus") ?? "").isEmpty; if m && manusComChave { manus.ligar() } else { manus.desligar() } }
         let t = ajustes.ligada(Catalogo.dante)
-        if t != iaDanteLigada { iaDanteLigada = t; danteComCanal = Cofre.ler("dante-canal") != nil; if t && danteComCanal { dante.ligar() } else { dante.desligar() } }
+        if t != iaDanteLigada { iaDanteLigada = t; danteComCanal = Cofre.ler("dante-canal") != nil; if t && danteComCanal { dante.ligar() } else { dante.desligar(); danteEscutando = nil } }
         for p in pedidos where !ajustes.ligada(p.ia) { liberar(p); sair(p.id, nil, festa: false) }
     }
 
