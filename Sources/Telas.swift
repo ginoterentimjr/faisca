@@ -207,6 +207,11 @@ final class FonteTelas {
     /// A lista lateral de cada janela, achada uma vez e lida à parte a cada volta: numa conversa longa, a leitura da janela inteira não chega até ela.
     private var laterais: [String: [AXUIElement]] = [:]
     private var relatorio: [String] = [], querRelatorio: ((String) -> Void)?
+    /// O que a Faísca aprendeu sobre a lista lateral de cada IA, e quem acompanha cada janela.
+    private lazy var aprendiz: [String: AprendizLista] = AprendizLista.carregar()
+    private var observadores: [String: ObservadorDaLista] = [:], aprendizMudou = false, gravouAprendiz = Date.distantPast
+    /// Apaga o que a Faísca aprendeu sobre as listas das IAs. Ela recomeça a aprender a partir das próximas conversas abertas.
+    func esquecerAprendizado() { fila.async { self.aprendiz = [:]; self.observadores = [:]; AprendizLista.gravar([:]) } }
     /// Lista os rótulos que a Faísca enxerga nas janelas das IAs, para ajustar a detecção. Não inclui o texto das conversas.
     func diagnosticar(_ f: @escaping (String) -> Void) { fila.async { self.querRelatorio = f } }
     private var ajustes = Ajustes()
@@ -250,7 +255,7 @@ final class FonteTelas {
                     let web = nos.first { $0.papel == "AXWebArea" && !$0.texto.isEmpty }?.texto
                     var t = web ?? (Self.texto(j, kAXTitleAttribute) ?? nome)
                     for s in [" - " + ia.nome, " | " + ia.nome, " – " + ia.nome, " \\ " + ia.nome] where t.hasSuffix(s) { t = String(t.dropLast(s.count)) }
-                    visoes.append(visao(nos, lateral: lat, titulo: t, ia: ia, app: nome, pid: pid, url: nil, funda: funda))
+                    visoes.append(visao(nos, lateral: lat, titulo: t, ia: ia, app: nome, pid: pid, url: nil, funda: funda, janela: cj))
                     if funda && vez % 18 == 1 { colherConversas(nos, ia) }
                 }
             } else if ajustes.vigiarNavegador, let b = app.bundleIdentifier, Self.navegadores.contains(b) {
@@ -258,10 +263,12 @@ final class FonteTelas {
                 for j in (Self.lista(raiz, kAXWindowsAttribute)).prefix(8) {
                     guard let (area, url) = areaWeb(j), let host = url.host, let ia = Catalogo.porSite(host), ajustes.ligada(ia) else { continue }
                     let t = (Self.texto(area, kAXTitleAttribute) ?? Self.texto(area, kAXDescriptionAttribute) ?? ia.nome)
-                    let nos = colher(area); visoes.append(visao(nos, lateral: [], titulo: t, ia: ia, app: nome, pid: pid, url: url, funda: true)); if vez % 18 == 1 { colherConversas(nos, ia) }
+                    let nos = colher(area); visoes.append(visao(nos, lateral: [], titulo: t, ia: ia, app: nome, pid: pid, url: url, funda: true, janela: "\(pid)@\(host)")); if vez % 18 == 1 { colherConversas(nos, ia) }
                 }
             }
         }
+        if aprendizMudou, Date().timeIntervalSince(gravouAprendiz) > 30 { AprendizLista.gravar(aprendiz); aprendizMudou = false; gravouAprendiz = Date() }
+        observadores = observadores.filter { k, _ in usadas.contains(k) || k.contains("@") }
         let vivas = Set(visoes.map(\.chave)); marcas = marcas.filter { vivas.contains($0.key) }; listas = listas.filter { vivas.contains($0.key) }; fundas = fundas.filter { vivas.contains($0.key) }; laterais = laterais.filter { usadas.contains($0.key) }
         if let f = querRelatorio {
             querRelatorio = nil
@@ -272,7 +279,7 @@ final class FonteTelas {
         DispatchQueue.main.async { self.leu?(visoes) }
     }
 
-    private func visao(_ nos: [NoAX], lateral: [NoAX], titulo: String, ia: IA, app: String, pid: pid_t, url: URL?, funda: Bool) -> Visao {
+    private func visao(_ nos: [NoAX], lateral: [NoAX], titulo: String, ia: IA, app: String, pid: pid_t, url: URL?, funda: Bool, janela: String) -> Visao {
         let a = Detector.achar(nos)
         // Os botões só são guardados para IAs que aceitam resposta pela Faísca. Os do Claude nunca são.
         let els = ia.soObserva ? nil : a.map { (nos[$0.permitir].el, nos[$0.negar].el) }
@@ -295,11 +302,28 @@ final class FonteTelas {
             let l = ler(lateral, 0), esp = l.1 + f.1.filter { !l.1.contains($0) }
             listas[chave] = (l.0 + f.0.filter { !l.0.contains($0) && !esp.contains($0) && !Self.saiu($0, l.2, l.0) }, esp, l.2.union(f.2))
         }
-        let (lista, esperas, listados) = listas[chave]!, esperando = Detector.esperando(nos), pagina = url ?? nos.first { $0.papel == "AXWebArea" && $0.el != nil }.flatMap { Self.endereco($0.el!) }.flatMap { $0.host.flatMap(Catalogo.porSite) == ia ? $0 : nil }
+        // O aprendizado: o estado da conversa aberta ensina as marcas da lista, e as marcas aprendidas valem para as outras linhas.
+        let esperando = Detector.esperando(nos), linhasLista = AprendizLista.linhas(lateral.isEmpty ? nos : lateral)
+        let estadoAberta: AprendizLista.Estado? = esperando || a != nil ? .esperando : certo || agora.timeIntervalSince(e.sinal) < 8 ? .trabalhando : agora.timeIntervalSince(e.sinal) > 12 ? .parada : nil
+        var obs = observadores[janela] ?? ObservadorDaLista()
+        let amostras = obs.ver(aberta: titulo, linhas: linhasLista, estado: estadoAberta, agora: agora)
+        observadores[janela] = obs
+        if !amostras.isEmpty {
+            var ap = aprendiz[ia.id] ?? AprendizLista()
+            for s in amostras { ap.observar(s.marcas, estado: s.estado, origem: s.origem, populacao: s.populacao) }
+            aprendiz[ia.id] = ap; aprendizMudou = true
+        }
+        let pelaLista = aprendiz[ia.id]?.classificar(linhasLista, aberta: titulo) ?? ([], [])
+        let guardada = listas[chave]!, listados = guardada.2
+        var lista = guardada.0, esperas = guardada.1
+        for t in pelaLista.esperando where !esperas.contains(t) { esperas.append(t) }
+        lista = lista.filter { !esperas.contains($0) }
+        for t in pelaLista.trabalhando where !lista.contains(t) && !esperas.contains(t) { lista.append(t) }
+        let pagina = url ?? nos.first { $0.papel == "AXWebArea" && $0.el != nil }.flatMap { Self.endereco($0.el!) }.flatMap { $0.host.flatMap(Catalogo.porSite) == ia ? $0 : nil }
         if querRelatorio != nil {
             let botoes = nos.prefix(260).filter { Detector.botao($0) && !$0.texto.isEmpty }.map { $0.texto.aparado(34) }
             let curtos = nos.filter { $0.papel != "AXStaticText" && !$0.texto.isEmpty && $0.texto.count <= 40 && (Detector.ehAndamento($0.texto) || Detector.ehEspera($0.texto) || ["AXImage", "AXProgressIndicator", "AXBusyIndicator"].contains($0.papel)) }.map { "\($0.papel): \($0.texto.aparado(34))" }
-            relatorio.append("\(app): \(nos.count) itens lidos, página \(pagina?.host ?? "sem endereço")\nTrabalhando: \(certo ? "sim, pelo botão ou pelo texto" : e.seguidas >= 3 ? "sim, pelo texto novo" : "não")\nBotões no fim da conversa: \(Array(botoes.prefix(26)).joined(separator: " | "))\nEsperando você: \(esperando ? "sim" : "não")\nMarcas: \(curtos.isEmpty ? "nenhuma" : curtos.prefix(14).joined(separator: " | "))\nNa lista lateral: \(lista.count) em andamento, \(esperas.count) à sua espera, \(listados.count) conversas listadas; \(lateral.isEmpty ? "lida com a janela" : "lida à parte, \(lateral.count) itens")\nÍcones da lista: \(Self.amostra(lateral.isEmpty ? nos : lateral))\nLinhas da lista (sem os nomes):\n\(Self.linhas(lateral.isEmpty ? nos : lateral, andando: lista, esperas: esperas))")
+            relatorio.append("\(app): \(nos.count) itens lidos, página \(pagina?.host ?? "sem endereço")\nTrabalhando: \(certo ? "sim, pelo botão ou pelo texto" : e.seguidas >= 3 ? "sim, pelo texto novo" : "não")\nBotões no fim da conversa: \(Array(botoes.prefix(26)).joined(separator: " | "))\nEsperando você: \(esperando ? "sim" : "não")\nMarcas: \(curtos.isEmpty ? "nenhuma" : curtos.prefix(14).joined(separator: " | "))\nNa lista lateral: \(lista.count) em andamento, \(esperas.count) à sua espera, \(listados.count) conversas listadas; \(lateral.isEmpty ? "lida com a janela" : "lida à parte, \(lateral.count) itens")\nÍcones da lista: \(Self.amostra(lateral.isEmpty ? nos : lateral))\nLinhas da lista (sem os nomes):\n\(Self.linhas(lateral.isEmpty ? nos : lateral, andando: lista, esperas: esperas))\nAprendizado da lista: \(aprendiz[ia.id]?.resumo ?? "nenhuma amostra ainda. A Faísca aprende quando você abre conversas em execução, à sua espera e paradas.")\nPelo aprendizado, nesta leitura: \(pelaLista.trabalhando.count) em execução, \(pelaLista.esperando.count) à sua espera.")
         }
         return Visao(chave: chave, titulo: titulo.aparado(70), ia: ia, app: app, pid: pid, achado: a, trabalhando: agora.timeIntervalSince(e.sinal) < 8, certo: certo, naLista: lista, esperando: esperando, esperandoNaLista: esperas, listados: listados, daFaisca: nos.contains { $0.papel == "AXStaticText" && $0.texto.hasPrefix("Esta é a conversa Faísca. Aqui chegam os pedidos") }, pagina: pagina, elementos: els, endereco: url)
     }

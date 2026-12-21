@@ -52,6 +52,8 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
 
     let demonstracao: Bool
     private let ganchos = GanchoServidor(), telas = FonteTelas(), dante = FonteDante()
+    /// Apaga o que a Faísca aprendeu sobre as listas das IAs.
+    func esquecerAprendizado() { telas.esquecerAprendizado() }
     let manus = FonteManus()
     private var elementos: [String: (AXUIElement?, AXUIElement?)] = [:]
     private var faltas: [String: Int] = [:]
