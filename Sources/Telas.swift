@@ -61,6 +61,8 @@ enum Detector {
             if c.hasPrefix("animate-spin") || c.hasPrefix("animate-pulse") || c.hasPrefix("animate-bounce") || c.hasPrefix("animate-ping") { return true }
             if c.contains("spinner") || c.contains("spinning") || c.contains("loader") || c.contains("loading") { return true }
             if ["running", "is-running", "streaming", "is-streaming", "generating", "is-generating", "thinking", "in-progress", "busy", "is-busy"].contains(String(c)) { return true }
+            // A bolinha amarela ao lado do nome: a conversa está em andamento.
+            if n.texto.isEmpty, c.contains("yellow") || c.contains("amber") { return true }
         }
         return n.papel != "AXStaticText" && !n.texto.isEmpty && n.texto.count <= 40 && (ehAndamento(n.texto) || ["loading", "carregando", "spinner"].contains(limpo(n.texto)))
     }
@@ -145,7 +147,8 @@ enum Detector {
         var raiz = comum, texto = "", passos = 0
         while true {
             var vistos = Set<String>()
-            texto = dentro(raiz).filter { ["AXStaticText", "AXHeading"].contains(nos[$0].papel) && !dentroDeBotao($0) }
+            // Os nomes das conversas da lista lateral não entram no texto do pedido.
+            texto = dentro(raiz).filter { ["AXStaticText", "AXHeading"].contains(nos[$0].papel) && !dentroDeBotao($0) && linha(nos, $0) == nil }
                 .map { nos[$0].texto.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty && vistos.insert($0).inserted }.joined(separator: " ")
             if texto.count >= 20 || passos >= 4 || nos[raiz].pai < 0 { break }
             raiz = nos[raiz].pai; passos += 1
@@ -324,7 +327,7 @@ final class FonteTelas {
     private static func amostra(_ nos: [NoAX]) -> String {
         var r: [String] = []
         for i in nos.indices where nos[i].papel != "AXStaticText" && (nos[i].texto.isEmpty || Detector.indicador(nos[i]) || Detector.atencao(nos[i])) && Detector.linha(nos, i) != nil {
-            let c = nos[i].classes.split(separator: " ").filter { $0.contains("anim") || $0.contains("spin") || $0.contains("load") || $0.contains("status") || $0.contains("dot") || $0.contains("pulse") || $0.contains("progress") || $0.contains("attent") || $0.contains("wait") || $0.contains("badge") || $0.contains("alert") || $0.contains("warn") || $0.contains("perm") || $0.contains("input") }.prefix(3).joined(separator: " ")
+            let c = nos[i].classes.split(separator: " ").filter { $0.contains("anim") || $0.contains("spin") || $0.contains("load") || $0.contains("status") || $0.contains("dot") || $0.contains("pulse") || $0.contains("progress") || $0.contains("attent") || $0.contains("wait") || $0.contains("badge") || $0.contains("alert") || $0.contains("warn") || $0.contains("perm") || $0.contains("input") || $0.contains("yellow") || $0.contains("amber") || $0.contains("green") || $0.contains("blue") || $0.contains("red-") || $0.contains("rounded-full") }.prefix(4).joined(separator: " ")
             let x = nos[i].papel.replacingOccurrences(of: "AX", with: "") + (c.isEmpty ? "" : "[\(c)]") + (Detector.indicador(nos[i]) ? "*" : "") + (Detector.atencao(nos[i]) ? "!" : "")
             if !r.contains(x) { r.append(x) }
             if r.count == 14 { break }

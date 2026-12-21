@@ -48,16 +48,19 @@ enum Fala {
             default: return "Gino, o Dante precisa de você. " + (inteira ? limpar(p.conversa, 90) + ". " + limpar(p.texto, 320) : "")
             }
         }
-        if p.ehEspera { return "Gino, o \(p.ia.nome) espera a sua resposta" + (inteira && !p.conversa.isEmpty ? ", na conversa \(limpar(p.conversa, 70))." : ".") }
-        guard inteira else { return "Gino, o \(p.ia.nome) precisa da sua autorização." }
-        // Em português claro: o que a IA quer fazer, e só depois o pedido de autorização.
-        if let t = Traducao.frase(p.texto, ia: p.ia) {
-            let critico = p.risco.assuntos.first { [.pagamento, .credencial].contains($0) }.map { " Atenção: \($0.efeito)." } ?? ""
-            return "Gino, " + minuscula(limpar(t, 260)) + " Precisa da sua autorização." + critico
-        }
-        let risco = p.risco.assuntos.first.map { " Atenção: \($0.efeito)." } ?? ""
-        let conversa = p.conversa.isEmpty ? "" : " Conversa: \(limpar(p.conversa, 70))."
-        return "Gino, o \(p.ia.nome) precisa da sua autorização." + conversa + " " + pedido(p.texto) + risco
+        // Simples: quem chama, em qual conversa e para quê. O texto original fica no balão, nunca é lido.
+        let conversa = Self.naConversa(p)
+        if p.ehEspera { return "Gino, o \(p.ia.nome) espera a sua resposta" + (inteira ? conversa : "") + "." }
+        guard inteira else { return "Gino, o \(p.ia.nome) precisa da sua atenção." }
+        let risco = p.risco.assuntos.first { [.pagamento, .credencial, .exclusao].contains($0) }.map { " Atenção: \($0.efeito)." } ?? ""
+        if let a = Traducao.acao(p.texto) { return "Gino, o \(p.ia.nome) precisa da sua atenção\(conversa). É para decidir se ele pode \(limpar(a, 200))." + risco }
+        return "Gino, o \(p.ia.nome) precisa da sua atenção\(conversa). É para tomar uma decisão." + risco
+    }
+    /// ", na conversa Proposta da oficina", só quando o nome da conversa é conhecido e diz algo.
+    static func naConversa(_ p: Pedido) -> String {
+        let c = p.conversa.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard c.count > 2, c.lowercased() != p.ia.nome.lowercased(), !c.hasPrefix("/"), c.range(of: #"^[0-9a-f-]{16,}$"#, options: .regularExpression) == nil else { return "" }
+        return ", na conversa \(limpar(c, 70))"
     }
     private static func minuscula(_ t: String) -> String { t.hasPrefix("O ") ? "o " + t.dropFirst(2) : t }
     /// Comando de terminal não se lê em voz alta: fica a explicação, quando há.

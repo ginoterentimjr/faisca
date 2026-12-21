@@ -32,11 +32,24 @@ enum Traducao {
         for p in [#"(?i)\bwants? to use ([\w.:-]+)(?: (?:from|on|in) ([\w .-]+?))?[.?!]?$"#, #"(?i)\bto use ([\w.:-]+)(?: (?:from|on|in) ([\w .-]+?))?\?$"#, #"(?i)\bquer usar (?:a ferramenta )?([\w.:-]+)(?: (?:d[aeo]|n[ao]) ([\w .-]+?))?[.?!]?$"#] {
             if let m = achar(p, texto), m[1].contains("_") || m[1].contains(where: \.isUppercase) || !m[2].isEmpty { return conector(m[2], m[1], argumentos: "") }
         }
+        // Claude no Chrome e extensões: "Allow Claude in Chrome to extract page text on platform.openai.com?"
+        if let m = achar(#"(?i)\ballow (?:claude(?: in chrome)?|chatgpt|codex|(?:the |this )?extension) to (.+?)(?: (?:on|in|at|from) ((?:[\w-]+\.)+[a-z]{2,}))?[.?!]?$"#, texto), let v = navegador(m[1]) {
+            return v + (m[2].isEmpty ? "" : " em " + semWww(m[2].lowercased()))
+        }
         // Já escrito como ação em português (Manus, notificações): só ajusta a frase.
         if let m = achar(#"^(Criar|Enviar|Alterar|Apagar|Excluir|Publicar|Responder|Gerar|Agendar|Marcar|Compartilhar|Instalar|Baixar|Conectar|Reconectar)\b(.*)$"#, texto) {
             return (m[1].lowercased() + m[2]).aparado(220).trimmingCharacters(in: CharacterSet(charactersIn: ". "))
         }
         return nil
+    }
+
+    /// O que a extensão quer fazer na página, em português.
+    static func navegador(_ bruto: String) -> String? {
+        let t = bruto.lowercased().trimmingCharacters(in: .whitespaces)
+        let mapa: [(String, String)] = [("extract page text", "ler o texto da página"), ("read page", "ler a página"), ("read the page", "ler a página"), ("take a screenshot", "fotografar a página"), ("take screenshot", "fotografar a página"),
+            ("click", "clicar na página"), ("navigate", "abrir outra página"), ("open", "abrir a página"), ("fill", "preencher um formulário"), ("type", "escrever na página"), ("submit", "enviar um formulário"), ("download", "baixar um arquivo"),
+            ("upload", "enviar um arquivo"), ("access", "acessar a página"), ("use", "usar a página"), ("run javascript", "executar um código na página"), ("execute javascript", "executar um código na página")]
+        return mapa.first { t.hasPrefix($0.0) }?.1
     }
 
     // MARK: Terminal
