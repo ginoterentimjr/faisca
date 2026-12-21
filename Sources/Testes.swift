@@ -173,6 +173,15 @@ enum Testes {
         let lateral = Array(repeating: n("AXStaticText", "texto", -1), count: 150) + [n("AXLink", "Proposta da oficina, Em execução", -1), n("AXLink", "Relatório do trimestre", -1), n("AXImage", "Running", 151), n("AXLink", "Agenda, janeiro", -1), n("AXLink", "Plano de aula", -1), n("AXStaticText", "Aguardando sua resposta", 154)]
         prova("Lista lateral: conversas em andamento", Detector.naLista(lateral) == ["Proposta da oficina", "Relatório do trimestre"])
         prova("Lista lateral: conversa à espera da sua resposta", Detector.naLista(lateral, Detector.ehEspera) == ["Plano de aula"])
+        // Lugar na tela
+        let lugarTeste = UserDefaults(suiteName: "faisca.teste.lugar")!
+        lugarTeste.removePersistentDomain(forName: "faisca.teste.lugar")
+        prova("Lugar: sem lugar guardado, a Faísca vai ao canto", JanelaChita.lugarGuardado(lugarTeste) == nil)
+        lugarTeste.set(NSStringFromPoint(NSPoint(x: 1840, y: 120)), forKey: "lugar"); lugarTeste.set("LG UltraFine", forKey: "lugarTela")
+        let lg = JanelaChita.lugarGuardado(lugarTeste)
+        prova("Lugar: o ponto e a tela guardados voltam iguais", lg?.ponto == NSPoint(x: 1840, y: 120) && lg?.tela == "LG UltraFine" && Ajustes().lembrarLugar)
+        lugarTeste.removePersistentDomain(forName: "faisca.teste.lugar")
+
         // Consumo das IAs
         let barraJSON = #"{"model":{"display_name":"Opus"},"rate_limits":{"five_hour":{"used_percentage":38.4,"resets_at":1893456000},"seven_day":{"used_percentage":61,"resets_at":"2030-01-05T12:00:00Z"}}}"#
         let cl = FonteConsumo.lerClaude(Data(barraJSON.utf8), quando: Date())

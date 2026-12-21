@@ -115,6 +115,7 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.addItem(faz("Situação das IAs", icone: "waveform.path.ecg") { [weak self] in self?.chita?.restaurar(); self?.balao?.abrirSituacao() })
         m.addItem(.separator())
 
+        if chita?.espiando != true && chita?.escondida != true { m.addItem(faz("Voltar ao canto da tela", icone: "arrow.down.right.square") { [weak self] in self?.chita?.irAoCanto() }) }
         m.addItem(chita?.espiando == true || chita?.escondida == true ? faz("Mostrar a Faísca", icone: "eye") { [weak self] in self?.chita?.restaurar() } : faz("Minimizar a Faísca", icone: "minus.circle") { [weak self] in self?.chita?.minimizar() })
         func calar(_ d: Date) -> () -> Void { { c.silenciar(ate: d) } }
         m.addItem(c.emSilencio ? faz("Encerrar o silêncio", icone: "bell") { c.silenciar(ate: nil) }
@@ -174,6 +175,7 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         e.submenu = em; b.addItem(a); b.addItem(e); NSApp.mainMenu = b
     }
     @objc private func encerrar() { NSApp.terminate(nil) }
+    func applicationWillTerminate(_ n: Notification) { chita?.guardarLugar() }
     func abrirAjustes(_ aba: AjustesView.Aba) { _ = janelaAjustes(aba); NSApp.activate(ignoringOtherApps: true); ajustes?.makeKeyAndOrderFront(nil) }
     @objc func abrirAjustes() { _ = janelaAjustes(nil); NSApp.activate(ignoringOtherApps: true); ajustes?.makeKeyAndOrderFront(nil) }
 

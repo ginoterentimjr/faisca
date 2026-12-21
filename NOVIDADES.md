@@ -1,3 +1,4 @@
+- Lugar na tela: a Faísca guarda onde você a deixou (e em qual tela) e volta para lá ao abrir, também quando a tela externa demora a ligar. Em Ajustes, Aparência, você escolhe se ela lembra o lugar ou aparece sempre no canto direito; pelo botão direito, "Voltar ao canto da tela".
 - Botão direito: logo abaixo da versão instalada aparece "Atualizar para a versão…" quando houver uma nova, e "a mais recente" quando você já estiver em dia.
 - Consumo das IAs ao passar o mouse: anéis com o que ainda está livre no plano do Claude (pela barra do Claude Code), do GPT (pelos registros do Codex) e do Manus (créditos, pela API), e os números do dia: conversas concluídas, tempo de trabalho, em andamento e à sua espera. Em Ajustes, você escolhe quais IAs aparecem.
 - Trabalhando agora: a Faísca lê a lista lateral do Claude à parte e mostra todas as conversas em processamento, e não só a que está aberta. Quando uma delas termina, ela avisa.

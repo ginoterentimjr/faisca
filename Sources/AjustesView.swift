@@ -239,6 +239,7 @@ struct AjustesView: View {
             linha("Tamanho") { Slider(value: $central.ajustes.tamanho, in: 90...640).frame(width: 300) }
             linha("Opacidade") { Slider(value: $central.ajustes.opacidade, in: 0.3...1).frame(width: 300) }
             chave("Sempre na frente", "Acima das outras janelas, em todas as mesas e também em tela cheia.", $central.ajustes.sempreFrente)
+            chave("Lembrar o lugar na tela", "Ao abrir, a Faísca volta ao último lugar em que você a deixou, inclusive em outra tela. Desligado, ela aparece sempre no canto direito, embaixo. Pelo botão direito, \u{201C}Voltar ao canto da tela\u{201D} a devolve ao canto a qualquer momento.", $central.ajustes.lembrarLugar)
             linha("Ao minimizar") { Picker("", selection: $central.ajustes.minimizar) { ForEach(Ajustes.Minimizar.allCases, id: \.self) { Text($0.nome) } }.labelsHidden().pickerStyle(.segmented).frame(width: 330) }
             chave("Abrir ao iniciar o Mac", "", Binding(get: { iniciar }, set: { v in do { if v { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } } catch { erro = error.localizedDescription }; iniciar = SMAppService.mainApp.status == .enabled }))
             chave("Mostrar no Dock", "O ícone da Faísca fica na barra do Mac. Para fixá-lo mesmo com ela fechada, clique nele com o botão direito e escolha Opções, Manter no Dock.", $central.ajustes.noDock)

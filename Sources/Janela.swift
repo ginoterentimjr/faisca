@@ -168,10 +168,41 @@ final class JanelaChita {
     // MARK: Lugar na tela
 
     private var tela: NSScreen { painel.screen ?? NSScreen.screens.first { $0.frame.intersects(painel.frame) } ?? NSScreen.main ?? NSScreen.screens[0] }
+    /// O lugar guardado: o canto inferior esquerdo da Faísca e a tela em que ela estava.
+    static func lugarGuardado(_ d: UserDefaults) -> (ponto: NSPoint, tela: String?)? {
+        guard let t = d.string(forKey: "lugar") else { return nil }
+        return (NSPointFromString(t), d.string(forKey: "lugarTela"))
+    }
+    /// Guarda onde a Faísca está, com o nome da tela, para voltar a ela ao abrir.
+    func guardarLugar() {
+        guard !espiando, !escondida, !central.demonstracao else { return }
+        d.set(NSStringFromPoint(painel.frame.origin), forKey: "lugar")
+        d.set((NSScreen.screens.first { $0.frame.intersects(painel.frame) } ?? tela).localizedName, forKey: "lugarTela")
+    }
+    private var esperandoTela: NSObjectProtocol?
     private func posicionarInicial() {
+        if !central.demonstracao, central.ajustes.lembrarLugar, let g = Self.lugarGuardado(d) {
+            painel.setFrameOrigin(g.ponto)
+            // Ao ligar o Mac, a tela externa pode demorar a aparecer: a Faísca espera por ela até dois minutos, sem esquecer o lugar.
+            if let nome = g.tela, !NSScreen.screens.contains(where: { $0.localizedName == nome }) {
+                irAoCanto(guardar: false)
+                esperandoTela = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        guard let self, NSScreen.screens.contains(where: { $0.localizedName == nome }) else { return }
+                        self.painel.setFrameOrigin(g.ponto); self.trazerParaTela(); self.pararDeEsperarTela(); self.mudouLugar?()
+                    }
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak self] in self?.pararDeEsperarTela() }
+            } else { trazerParaTela() }
+        } else { irAoCanto(guardar: false) }
+    }
+    private func pararDeEsperarTela() { if let o = esperandoTela { NotificationCenter.default.removeObserver(o); esperandoTela = nil } }
+    /// O canto direito, embaixo, da tela principal.
+    func irAoCanto(guardar: Bool = true) {
         let s = painel.frame.size
-        if let t = d.string(forKey: "lugar"), !central.demonstracao { painel.setFrameOrigin(NSPointFromString(t)); trazerParaTela() }
-        else if let v = NSScreen.main?.visibleFrame { painel.setFrameOrigin(NSPoint(x: v.maxX - s.width - 24, y: v.minY + 8)) }
+        guard let v = NSScreen.main?.visibleFrame ?? NSScreen.screens.first?.visibleFrame else { return }
+        painel.setFrameOrigin(NSPoint(x: v.maxX - s.width - 24, y: v.minY + 8))
+        if guardar { pararDeEsperarTela(); guardarLugar(); mudouLugar?() }
     }
     private func trazerParaTela() {
         let f = painel.frame
@@ -187,7 +218,7 @@ final class JanelaChita {
     }
     func soltou() {
         trazerParaTela()
-        if !espiando { d.set(NSStringFromPoint(painel.frame.origin), forKey: "lugar") } else { painel.setFrameOrigin(NSPoint(x: painel.frame.minX, y: tela.visibleFrame.minY)) }
+        if !espiando { pararDeEsperarTela(); guardarLugar() } else { painel.setFrameOrigin(NSPoint(x: painel.frame.minX, y: tela.visibleFrame.minY)) }
         if central.ajustes.tamanho != Double(painel.frame.width) { central.ajustes.tamanho = Double(painel.frame.width) }
         mudouLugar?()
     }
