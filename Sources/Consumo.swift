@@ -26,14 +26,15 @@ struct Consumo: Equatable, Identifiable {
     var resta: String {
         if let l = livre, creditos == nil { return "\(Int((l * 100).rounded()))% livre" }
         if let c = creditos { return "\(Consumo.numero(c)) créditos" }
-        return dica ?? "Sem dado ainda"
+        return "Sem dado"
     }
     /// A linha de baixo: quanto já foi gasto, ou quando renova.
     var detalhe: String {
         if let g = gastoNaCota, let c = cota { return "gastos \(Consumo.numero(g)) de \(Consumo.numero(c))" }
         let j = [curta, longa].compactMap { $0 }.max { $0.usado < $1.usado }
         if let r = j?.renova { return "renova " + Consumo.quando(r) }
-        return creditos == nil && livre == nil ? "" : "às " + DateFormatter.localizedString(from: quando, dateStyle: .none, timeStyle: .short)
+        if creditos == nil && livre == nil { return ia == Catalogo.claude ? "vem do Claude Code" : ia == Catalogo.gpt ? "vem do Codex" : "sem chave" }
+        return "às " + DateFormatter.localizedString(from: quando, dateStyle: .none, timeStyle: .short)
     }
     /// Ao parar o mouse no anel: tudo o que se sabe.
     var explicacao: String {
@@ -76,7 +77,7 @@ enum FonteConsumo {
     static func claude() -> Consumo {
         if let a = try? FileManager.default.attributesOfItem(atPath: barraClaude.path), let q = a[.modificationDate] as? Date,
            let d = try? Data(contentsOf: barraClaude), let c = lerClaude(d, quando: q) { return c }
-        return Consumo(ia: Catalogo.claude, quando: Date(), dica: "Aparece depois de usar o Claude Code")
+        return Consumo(ia: Catalogo.claude, quando: Date(), dica: BarraDoClaude.existe() ? "Só com o Claude Code: o percentual chega na próxima vez que você usar o Claude Code (o Claude no terminal)." : "O aplicativo do Claude não informa o consumo do plano. O percentual chega pelo Claude Code (o Claude no terminal), que não está instalado neste Mac.")
     }
 
     // MARK: GPT, pelos registros de sessão do Codex (o aplicativo e o terminal gravam ali)
@@ -109,7 +110,7 @@ enum FonteConsumo {
             }
         }
         for (u, _) in arquivos.sorted(by: { $0.1 > $1.1 }).prefix(6) { if let t = cauda(u, bytes: 400_000), let c = lerCodex(t) { return c } }
-        return Consumo(ia: Catalogo.gpt, quando: agora, dica: fm.fileExists(atPath: raiz.path) ? "Aparece depois de usar o Codex" : "Aparece quando o Codex for usado neste Mac")
+        return Consumo(ia: Catalogo.gpt, quando: agora, dica: fm.fileExists(atPath: raiz.path) ? "O percentual chega na próxima vez que você usar o Codex." : "O percentual vem do Codex, que ainda não foi usado neste Mac. O ChatGPT não informa o consumo do plano.")
     }
     static func cauda(_ u: URL, bytes: Int) -> String? {
         guard let h = try? FileHandle(forReadingFrom: u) else { return nil }
