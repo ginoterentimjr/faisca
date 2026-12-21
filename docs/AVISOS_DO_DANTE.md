@@ -1,0 +1,87 @@
+# Avisos do Dante para a Faísca
+
+Este é o combinado entre o Dante (sistema de operações em `zoom-mentor-ao-vivo.gino-bd3.workers.dev`) e a Faísca. O caminho é um só e já existe dos dois lados: o Dante publica cada aviso num canal do ntfy, e a Faísca mantém uma conexão aberta com esse canal e mostra o aviso ao Gino no Mac.
+
+## 1. O canal
+
+- Serviço: `https://ntfy.sh`
+- Canal: o mesmo que aparece no painel do Dante, em **Base e voz › 02c · Canal de avisos no celular (ntfy)**. O Gino cola o nome em **Ajustes › Conexões** da Faísca (fica nas Chaves do macOS como `dante-canal`). O nome do canal não vai para este repositório, que é público.
+- Conexão: `GET https://ntfy.sh/<canal>/json?since=<último horário visto>`, uma só, sempre aberta. O ntfy guarda as mensagens por 12 horas, então o que chegou com a Faísca fechada aparece quando ela abre.
+- Token: o canal não é reservado, então a leitura não precisa de token. Se houver um token salvo na Faísca (`dante-token`) e ele estiver errado, o ntfy responde 401 e nada chega. Na dúvida, apague esse token.
+
+## 2. Como o Dante publica
+
+O Dante publica em JSON (`POST https://ntfy.sh/`, com o token da conta Supporter do Gino; se o ntfy recusar, o mesmo JSON sai pelo Apps Script do Google). Cada linha que a Faísca recebe tem este formato:
+
+```json
+{
+  "event": "message",
+  "id": "abc123",
+  "time": 1797821943,
+  "title": "🔔 Dante: teste da Faísca",
+  "message": "Gino, este é um aviso de teste do Dante. Se apareceu na Faísca, no seu Mac, está tudo certo.",
+  "priority": 4,
+  "tags": ["bell"],
+  "actions": [
+    { "action": "http", "label": "Enviar", "url": "https://zoom-mentor-ao-vivo.gino-bd3.workers.dev/api/dante/acao?id=1&k=...&f=enviar", "method": "POST" },
+    { "action": "view", "label": "Ver", "url": "https://zoom-mentor-ao-vivo.gino-bd3.workers.dev/api/dante/acao?id=1&k=..." }
+  ],
+  "click": "https://..."
+}
+```
+
+`actions` e `click` são opcionais.
+
+## 3. O que cada campo quer dizer
+
+**Prioridade: quando chamar o Gino**
+
+| priority | Significado | O que a Faísca faz |
+|---|---|---|
+| 4 ou 5 | Precisa do Gino: pergunta, aprovação, e-mail ou mensagem importante, cliente sem resposta, possível abuso, lembrete, falha | Chama: som, voz (pela regra do assunto) e notificação |
+| 3 com a etiqueta `white_check_mark` | Resposta a um pedido do Gino (trabalho pronto) | Mostra como resposta |
+| 1 a 3 | Informativo | Guarda, sem chamar |
+
+**Etiquetas (`tags`): o assunto**
+
+| Etiqueta | Assunto |
+|---|---|
+| `speech_balloon` (ou "WhatsApp" no título) | WhatsApp |
+| `envelope`, `incoming_envelope` | E-mail |
+| `question` | Pergunta do Dante (inclusive as que ele faz pelo Telegram) |
+| `calendar` | Agenda |
+| `alarm_clock` | Lembrete |
+| `white_check_mark` | Pronto |
+| `warning`, `x`, `rotating_light` | Problema ou aviso sério (abuso, falha) |
+| `hammer_and_wrench` | Trabalho em produção na sessão completa |
+| `bell` | Aviso geral (o teste usa esta) |
+| `importante` | Marca extra: o próprio Dante julgou que o assunto importa ao Gino |
+
+**Botões (`actions`)**
+
+- `http` com `method: POST`: responde direto ao Dante. A Faísca só aceita endereços do próprio Dante (`zoom-mentor-ao-vivo.gino-bd3.workers.dev`, caminhos `/api/dante/...`). Os mais comuns:
+  - `/api/dante/tarefa?id=..&k=..&op=N`: escolhe a opção N de uma pergunta;
+  - `/api/dante/acao?id=..&k=..&f=enviar` ou `f=descartar`: aprova ou descarta um envio.
+- `view`: abre a página (para escrever uma orientação livre ou ver os detalhes).
+- Resposta em texto livre: `POST` em `/api/dante/tarefa?id=..&k=..`, com o corpo `resposta=<texto>` (formulário).
+
+## 4. O caminho contrário (Faísca para o Dante)
+
+Com a chave própria da Faísca (gerada no painel do Dante, `Authorization: Bearer fsk_...`):
+
+- `POST /api/dante/faisca/pedido` com `{"texto": "..."}` cria um pedido, como se fosse um e-mail do Gino;
+- `GET /api/dante/faisca/pedido?id=N` dá o andamento;
+- `GET /api/dante/faisca/agenda?horas=36` traz os próximos compromissos;
+- `GET /api/dante/faisca/estado` confere a chave.
+
+A resposta do Dante volta pelo canal de avisos (item 2).
+
+## 5. Teste
+
+No painel do Dante, o aviso de teste publica:
+
+- título `🔔 Dante: teste da Faísca`;
+- prioridade 4;
+- etiqueta `bell`.
+
+Se ele aparece no app do ntfy do celular e não na Faísca, o problema está do lado da Faísca: canal não colado, token errado, Faísca fechada ou regra do assunto "Aviso" em "Só guarda". O primeiro teste foi publicado em 20/12/2026, às 23h59 (horário de Brasília), e está no canal.
