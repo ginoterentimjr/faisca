@@ -71,6 +71,12 @@ enum Testes {
         let av = Detector.aviso(["Claude", "Relatório do trimestre", "Claude precisa da sua permissão para usar o Gmail"])
         prova("Notificação: pedido do Claude", av?.ia.id == "claude" && av?.tipo == .pedido && av?.titulo == "Relatório do trimestre")
         prova("Notificação: conclusão", Detector.aviso(["Manus, Sua tarefa, Task completed"])?.tipo == .conclusao)
+        prova("Notificação: todo aviso da IA chega, mesmo sem dizer o que quer", Detector.aviso(["Claude", "Relatório do trimestre", "Tenho uma novidade"])?.tipo == .outro && Detector.aviso(["Claude", "Proposta", "Action required"])?.tipo == .pedido && Detector.aviso(["Claude", "Proposta", "Allow Claude to edit files?"])?.tipo == .pedido)
+        func cartao(_ d: String, _ t: [String], imagem: String? = nil) -> [NoAX] { [NoAX(el: nil, papel: "AXGroup", texto: d, pai: -1)] + (imagem.map { [NoAX(el: nil, papel: "AXImage", texto: $0, pai: 0)] } ?? []) + t.map { NoAX(el: nil, papel: "AXStaticText", texto: $0, pai: 0) } }
+        prova("Notificação: o aplicativo vem da descrição do cartão", FonteTelas.textosDoCartao(cartao("Claude, Proposta, Precisa da sua autorização", ["Proposta", "Precisa da sua autorização"])) == ["Claude", "Proposta", "Precisa da sua autorização"])
+        prova("Notificação: sem descrição, o aplicativo vem do ícone", FonteTelas.textosDoCartao(cartao("", ["Proposta", "Precisa da sua autorização"], imagem: "Claude")).first == "Claude")
+        prova("Notificação: um contato chamado Claude continua sendo do WhatsApp", Detector.aviso(FonteTelas.textosDoCartao(cartao("WhatsApp, Claude, Preciso da sua aprovação", ["Claude", "Preciso da sua aprovação"]))) == nil)
+        prova("Notificação: o aviso sai quando você abre a conversa dele, e não por estar no Claude", Central.vendo("Proposta da oficina", ia: Catalogo.claude, abertas: ["Proposta da oficina"]) && !Central.vendo("Proposta da oficina", ia: Catalogo.claude, abertas: ["Relatório do trimestre"]) && Central.vendo("Claude", ia: Catalogo.claude, abertas: ["Relatório"]))
         prova("Notificação: outros aplicativos são ignorados", Detector.aviso(["WhatsApp", "Claude", "Preciso da sua aprovação"]) == nil && Detector.aviso(["Mail", "Fulano", "Aprovação do orçamento"]) == nil)
         prova("Endereços: reconhece só os das IAs", Catalogo.porSite("chatgpt.com") == gpt && Catalogo.porSite("www.manus.im") == manus && Catalogo.porSite("falsochatgpt.com") == nil)
 
@@ -180,6 +186,10 @@ enum Testes {
         func m(_ p: String, _ t: String, _ pai: Int, sub: String = "", cls: String = "") -> NoAX { NoAX(el: nil, papel: p, texto: t, pai: pai, sub: sub, classes: cls) }
         let barra = [m("AXGroup", "", -1, sub: "AXLandmarkNavigation"), m("AXLink", "Proposta da oficina", 0), m("AXImage", "", 1, cls: "size-4 animate-spin text-orange"),
                      m("AXLink", "Plano de aula", 0), m("AXButton", "Parar", 3), m("AXLink", "Agenda de janeiro", 0), m("AXImage", "", 5, cls: "size-4"), m("AXRow", "Relatório, Em execução", 0)]
+        let esperas = [m("AXGroup", "", -1, sub: "AXLandmarkNavigation"), m("AXLink", "Proposta da oficina", 0), m("AXImage", "", 1, cls: "size-2 rounded-full needs-attention"),
+                       m("AXLink", "Plano de aula", 0), m("AXStaticText", "Needs input", 3), m("AXLink", "Agenda de janeiro", 0), m("AXImage", "", 5, cls: "size-4")]
+        prova("Lista lateral: o sinal de espera marca a conversa da própria linha, mesmo sem abri-la", Detector.pedindo(esperas) == ["Proposta da oficina", "Plano de aula"])
+        prova("Lista lateral: sinal de espera dentro da conversa aberta não conta", Detector.pedindo([m("AXGroup", "", -1, sub: "AXLandmarkMain"), m("AXLink", "Ver arquivo", 0), m("AXImage", "", 1, cls: "needs-attention")]).isEmpty)
         prova("Lista lateral: ícone girando e botão de parar marcam a conversa da própria linha", Detector.emAndamento(barra, desde: 0) == ["Relatório", "Proposta da oficina", "Plano de aula"])
         prova("Lista lateral: o botão de parar de uma linha não marca a conversa aberta", !Detector.trabalhando(barra) && Detector.trabalhando(barra + [m("AXButton", "Parar resposta", -1)]))
         prova("Lista lateral: indicador dentro da conversa não vira conversa", Detector.girando([m("AXGroup", "", -1, sub: "AXLandmarkMain"), m("AXLink", "Executando comando", 0), m("AXImage", "", 1, cls: "animate-spin")]).isEmpty && Detector.girando([m("AXButton", "Lendo arquivo", -1), m("AXImage", "", 0, cls: "animate-spin")]).isEmpty)

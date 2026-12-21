@@ -85,6 +85,26 @@ enum Detector {
         let linhas = nos.filter { $0.papel == "AXLink" }.count
         return r.count > 12 && Double(r.count) > Double(max(linhas, 1)) * 0.6 ? [] : r
     }
+    /// Indicador de que a conversa espera você: classe da página ou rótulo curto ("Needs input", "Aguardando").
+    static func atencao(_ n: NoAX) -> Bool {
+        for c in n.classes.split(separator: " ") {
+            let c = String(c)
+            if ["attention", "needs-input", "needsinput", "needs_input", "awaiting", "waiting", "awaiting-input", "needs-attention", "requires-action", "action-required", "permission", "pending-permission", "approval", "needs-approval", "blocked", "is-blocked", "is-waiting"].contains(c) { return true }
+            if c.contains("needs-input") || c.contains("needsinput") || c.contains("attention") || c.contains("awaiting") || c.contains("permission") { return true }
+        }
+        return !n.texto.isEmpty && n.texto.count <= 40 && ehEspera(n.texto)
+    }
+    /// Conversas da lista lateral com um sinal de que esperam você.
+    static func pedindo(_ nos: [NoAX]) -> [String] {
+        var r: [String] = []
+        for i in nos.indices where atencao(nos[i]) {
+            guard let l = linha(nos, i) else { continue }
+            let t = nomeDaLinha(nos[l].texto.replacingOccurrences(of: nos[i].texto, with: "").trimmingCharacters(in: CharacterSet(charactersIn: ",·: ")))
+            if t.count > 2, !ehEspera(t), !r.contains(t) { r.append(t) }
+        }
+        let linhas = nos.filter { $0.papel == "AXLink" }.count
+        return r.count > 8 && Double(r.count) > Double(max(linhas, 1)) * 0.5 ? [] : r
+    }
     /// Conversas em andamento na lista: pelo texto e pelos indicadores.
     static func emAndamento(_ nos: [NoAX], desde: Int = 140) -> [String] { var r = naLista(nos, desde: desde); for t in girando(nos) where !r.contains(t) { r.append(t) }; return r }
     /// Todas as conversas listadas: quem sai da lista dos que trabalham e continua aqui terminou.
@@ -137,8 +157,8 @@ enum Detector {
     }
 
     /// Notificações do macOS emitidas pelas IAs: cobrem as conversas que não estão abertas na tela.
-    enum TipoAviso { case pedido, conclusao }
-    private static let pedeAtencao = ["permiss", "autoriza", "aprova", "approv", "permission", "needs your", "need your", "precisa de você", "precisa da sua", "precisa do seu", "waiting for", "aguardando", "esperando", "your input", "confirm", "wants to", "quer usar", "quer executar", "responder", "question", "pergunta"]
+    enum TipoAviso { case pedido, conclusao, outro }
+    private static let pedeAtencao = ["permiss", "autoriza", "aprova", "approv", "permission", "needs your", "need your", "precisa de você", "precisa da sua", "precisa do seu", "waiting for", "aguardando", "esperando", "your input", "confirm", "wants to", "quer usar", "quer executar", "responder", "question", "pergunta", "allow", "permitir", "action required", "ação necessária", "requires", "requer", "needs input", "input needed", "blocked", "bloquead", "review", "revisar"]
     private static let concluiu = ["finished", "completed", "complete", "done", "is ready", "concluí", "conclui", "terminou", "finalizad", "pronto", "pronta"]
     static func aviso(_ textos: [String], extras: [String] = []) -> (ia: IA, titulo: String, corpo: String, tipo: TipoAviso)? {
         var t = textos.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
@@ -152,7 +172,8 @@ enum Detector {
         let tudo = (titulo + " " + corpo).lowercased()
         if pedeAtencao.contains(where: { tudo.contains($0) }) { return (ia, titulo, corpo, .pedido) }
         if concluiu.contains(where: { tudo.contains($0) }) { return (ia, titulo, corpo, .conclusao) }
-        return nil
+        // Toda notificação da IA chega a você, mesmo quando o texto não diz o que ela quer.
+        return (ia, titulo, corpo, .outro)
     }
     private static func ehHora(_ s: String) -> Bool { let l = s.lowercased(); return ["agora", "now"].contains(l) || l.hasPrefix("há ") || l.hasSuffix(" ago") || l.range(of: #"^\d{1,2}:\d{2}$"#, options: .regularExpression) != nil }
 }
@@ -230,7 +251,12 @@ final class FonteTelas {
             }
         }
         let vivas = Set(visoes.map(\.chave)); marcas = marcas.filter { vivas.contains($0.key) }; listas = listas.filter { vivas.contains($0.key) }; laterais = laterais.filter { usadas.contains($0.key) }
-        if let f = querRelatorio { querRelatorio = nil; let t = relatorio.isEmpty ? "Nenhuma janela das IAs ligadas está aberta neste Mac." : relatorio.joined(separator: "\n\n"); DispatchQueue.main.async { f(t) } }
+        if let f = querRelatorio {
+            querRelatorio = nil
+            let n = "Notificações do macOS: " + (notasVistas.isEmpty ? "nenhuma vista desde que a Faísca abriu (\(janelasDeAviso) janela de avisos agora)." : "\n" + notasVistas.joined(separator: "\n"))
+            let t = (relatorio.isEmpty ? "Nenhuma janela das IAs ligadas está aberta neste Mac." : relatorio.joined(separator: "\n\n")) + "\n\n" + n
+            DispatchQueue.main.async { f(t) }
+        }
         DispatchQueue.main.async { self.leu?(visoes) }
     }
 
@@ -245,7 +271,11 @@ final class FonteTelas {
         // Três leituras seguidas com texto novo: a resposta está chegando, mesmo sem um botão reconhecido.
         if certo || e.seguidas >= 3 { e.sinal = agora }
         marcas[chave] = e
-        if !lateral.isEmpty { listas[chave] = (Detector.emAndamento(lateral, desde: 0), Detector.naLista(lateral, Detector.ehEspera, desde: 0), Detector.titulos(lateral)) }
+        if !lateral.isEmpty {
+            var esp = Detector.naLista(lateral, Detector.ehEspera, desde: 0); for t in Detector.pedindo(lateral) where !esp.contains(t) { esp.append(t) }
+            // Quem espera você não está trabalhando, mesmo com um ícone parado ao lado.
+            listas[chave] = (Detector.emAndamento(lateral, desde: 0).filter { !esp.contains($0) }, esp, Detector.titulos(lateral))
+        }
         else if funda || listas[chave] == nil { listas[chave] = (Detector.emAndamento(nos), Detector.naLista(nos, Detector.ehEspera), Detector.titulos(nos)) }
         let (lista, esperas, listados) = listas[chave]!, esperando = Detector.esperando(nos), pagina = url ?? nos.first { $0.papel == "AXWebArea" && $0.el != nil }.flatMap { Self.endereco($0.el!) }.flatMap { $0.host.flatMap(Catalogo.porSite) == ia ? $0 : nil }
         if querRelatorio != nil {
@@ -293,9 +323,9 @@ final class FonteTelas {
     /// Para o diagnóstico: os ícones das primeiras linhas da lista, sem os nomes das conversas.
     private static func amostra(_ nos: [NoAX]) -> String {
         var r: [String] = []
-        for i in nos.indices where nos[i].papel != "AXStaticText" && (nos[i].texto.isEmpty || Detector.indicador(nos[i])) && Detector.linha(nos, i) != nil {
-            let c = nos[i].classes.split(separator: " ").filter { $0.contains("anim") || $0.contains("spin") || $0.contains("load") || $0.contains("status") || $0.contains("dot") || $0.contains("pulse") || $0.contains("progress") }.prefix(3).joined(separator: " ")
-            let x = nos[i].papel.replacingOccurrences(of: "AX", with: "") + (c.isEmpty ? "" : "[\(c)]") + (Detector.indicador(nos[i]) ? "*" : "")
+        for i in nos.indices where nos[i].papel != "AXStaticText" && (nos[i].texto.isEmpty || Detector.indicador(nos[i]) || Detector.atencao(nos[i])) && Detector.linha(nos, i) != nil {
+            let c = nos[i].classes.split(separator: " ").filter { $0.contains("anim") || $0.contains("spin") || $0.contains("load") || $0.contains("status") || $0.contains("dot") || $0.contains("pulse") || $0.contains("progress") || $0.contains("attent") || $0.contains("wait") || $0.contains("badge") || $0.contains("alert") || $0.contains("warn") || $0.contains("perm") || $0.contains("input") }.prefix(3).joined(separator: " ")
+            let x = nos[i].papel.replacingOccurrences(of: "AX", with: "") + (c.isEmpty ? "" : "[\(c)]") + (Detector.indicador(nos[i]) ? "*" : "") + (Detector.atencao(nos[i]) ? "!" : "")
             if !r.contains(x) { r.append(x) }
             if r.count == 14 { break }
         }
@@ -363,28 +393,49 @@ final class FonteTelas {
         return nil
     }
 
+    /// As últimas notificações vistas, para o diagnóstico. Das outras apps, só o nome; das IAs, o título.
+    private var notasVistas: [String] = [], janelasDeAviso = 0
     private func lerNotificacoes() {
         guard let nc = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui").first else { return }
         let raiz = AXUIElementCreateApplication(nc.processIdentifier)
         AXUIElementSetMessagingTimeout(raiz, 0.3)
-        for j in Self.lista(raiz, kAXWindowsAttribute).prefix(4) {
-            for cartao in cartoes(j) {
+        let janelas = Self.lista(raiz, kAXWindowsAttribute).prefix(4); janelasDeAviso = janelas.count
+        for j in janelas {
+            var achados = cartoes(j); if achados.isEmpty { achados = cartoesPeloNome(j) }
+            for cartao in achados {
                 let nos = colher(cartao, limite: 60, tempo: 0.1)
-                var textos = nos.filter { $0.papel == "AXStaticText" }.map(\.texto)
-                if let d = nos.first?.texto, !d.isEmpty { if textos.isEmpty { textos = [d] } else if let app = d.components(separatedBy: ", ").first { textos.insert(app, at: 0) } }
-                guard let a = Detector.aviso(textos, extras: ajustes.extras), ajustes.ligada(a.ia) else { continue }
-                let chave = a.ia.id + a.titulo + a.corpo, agora = Date()
+                let textos = Self.textosDoCartao(nos, extras: ajustes.extras)
+                let chave = textos.joined(separator: "|"), agora = Date()
                 recentes = recentes.filter { agora.timeIntervalSince($0.value) < 600 }
-                if recentes.updateValue(agora, forKey: chave) == nil {
-                    let av = Aviso(ia: a.ia, titulo: a.titulo, corpo: a.corpo, tipo: a.tipo, app: a.ia.nome)
-                    DispatchQueue.main.async { self.avisou?(av) }
-                }
+                guard recentes.updateValue(agora, forKey: chave) == nil else { continue }
+                let a = Detector.aviso(textos, extras: ajustes.extras)
+                let h = DateFormatter.localizedString(from: agora, dateStyle: .none, timeStyle: .short)
+                notasVistas.insert(a.map { "\(h) \($0.ia.nome): \($0.titulo.aparado(40)) (\($0.tipo == .pedido ? "pedido" : $0.tipo == .conclusao ? "concluída" : "outro aviso"))" } ?? "\(h) \((textos.first ?? "sem texto").aparado(24)): de outro aplicativo, ignorada", at: 0)
+                if notasVistas.count > 6 { notasVistas.removeLast() }
+                guard let a, ajustes.ligada(a.ia) else { continue }
+                let av = Aviso(ia: a.ia, titulo: a.titulo, corpo: a.corpo, tipo: a.tipo, app: a.ia.nome)
+                DispatchQueue.main.async { self.avisou?(av) }
             }
         }
     }
+    /// Os textos do cartão, com o nome do aplicativo primeiro: pela descrição ("Claude, título, texto"), pelo ícone ou por um texto que seja só o nome.
+    static func textosDoCartao(_ nos: [NoAX], extras: [String] = []) -> [String] {
+        var textos = nos.filter { $0.papel == "AXStaticText" }.map(\.texto).filter { !$0.isEmpty }
+        let d = nos.first?.texto ?? ""
+        if textos.isEmpty { return d.isEmpty ? [] : [d] }
+        // Com descrição, quem notifica é o primeiro nome dela: um contato chamado "Claude" no WhatsApp continua sendo do WhatsApp.
+        if let app = d.components(separatedBy: ", ").first, !app.isEmpty { if textos.first != app { textos.insert(app, at: 0) }; return textos }
+        if let app = (nos.filter { $0.papel == "AXImage" }.map(\.texto) + textos).first(where: { Catalogo.porApp($0, extras: extras) != nil }) { textos.removeAll { $0 == app }; textos.insert(app, at: 0) }
+        return textos
+    }
     private func cartoes(_ e: AXUIElement, nivel: Int = 0) -> [AXUIElement] {
-        if let s = Self.texto(e, kAXSubroleAttribute), s.contains("NotificationCenterBanner") || s.contains("NotificationCenterAlert") { return [e] }
+        if let s = Self.texto(e, kAXSubroleAttribute), s.contains("NotificationCenterBanner") || s.contains("NotificationCenterAlert") || s.contains("NotificationCenterNotification") { return [e] }
         return nivel > 8 ? [] : Self.lista(e, kAXChildrenAttribute).prefix(30).flatMap { cartoes($0, nivel: nivel + 1) }
+    }
+    /// Quando o macOS muda o desenho das notificações: grupos cuja descrição começa pelo nome de uma IA.
+    private func cartoesPeloNome(_ e: AXUIElement, nivel: Int = 0) -> [AXUIElement] {
+        if Self.texto(e, kAXRoleAttribute) == "AXGroup", let d = Self.texto(e, kAXDescriptionAttribute), let n = d.components(separatedBy: ", ").first, d.contains(", "), Catalogo.porApp(n, extras: ajustes.extras) != nil { return [e] }
+        return nivel > 9 ? [] : Self.lista(e, kAXChildrenAttribute).prefix(30).flatMap { cartoesPeloNome($0, nivel: nivel + 1) }
     }
 
     static func texto(_ e: AXUIElement, _ a: String) -> String? { var v: CFTypeRef?; return AXUIElementCopyAttributeValue(e, a as CFString, &v) == .success ? v as? String : nil }

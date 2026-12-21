@@ -201,12 +201,13 @@ struct ProsaView: View {
             ScrollViewReader { r in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
+                        Color.clear.frame(height: 0).id("inicio")
                         if prosa.linhas.isEmpty { inicio }
                         ForEach(prosa.linhas) { l in linha(l).id(l.id) }
                         if prosa.ocupada { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Entregando o pedido…").font(GT.fonte(12.5)).foregroundStyle(GT.corpo) }.padding(.leading, 4) }
                         Color.clear.frame(height: 1).id("fim")
                     }.padding(.horizontal, 18).padding(.top, 16).frame(maxWidth: .infinity, alignment: .leading)
-                }.onChange(of: prosa.linhas.count) { withAnimation(.easeOut(duration: 0.2)) { r.scrollTo("fim", anchor: .bottom) } }
+                }.onChange(of: prosa.linhas.count) { _, n in withAnimation(.easeOut(duration: 0.2)) { if n == 0 { r.scrollTo("inicio", anchor: .top) } else { r.scrollTo("fim", anchor: .bottom) } } }
             }
             rodape
         }.frame(width: 380).frame(maxHeight: .infinity).background(GT.papel).environment(\.colorScheme, .light).onAppear { foco = true }
@@ -217,13 +218,13 @@ struct ProsaView: View {
     private var topo: some View {
         ZStack {
             GT.escuro
-            HStack(spacing: 0) { Spacer(); ForEach(0..<3) { i in Hexagono().stroke(GT.ouro.opacity([0.16, 0.36, 0.22][i]), lineWidth: 1.1).frame(width: 40, height: 40).offset(y: [10, -9, 12][i]) } }.padding(.trailing, 128)
+            HStack(spacing: -6) { Spacer(); ForEach(0..<3) { i in Hexagono().stroke(GT.ouro.opacity([0.12, 0.26, 0.16][i]), lineWidth: 1.1).frame(width: 34, height: 34).offset(y: [12, -10, 14][i]) } }.padding(.trailing, 4)
             HStack(spacing: 10) {
                 if let l = GT.imagem("logo-gt-mark") { Image(nsImage: l).resizable().interpolation(.high).aspectRatio(contentMode: .fit).frame(height: 26) }
-                VStack(alignment: .leading, spacing: 0) {
-                    (Text("Conversa com a ").foregroundColor(GT.cremeClaro) + Text("Faísca").foregroundColor(GT.laranja)).font(GT.fonte(15, .forte))
-                    Text("RETHINKING LEARNING").font(GT.fonte(8.5, .medio)).tracking(1.8).foregroundStyle(Color(hex: 0xA8998A))
-                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("CONVERSA COM A").font(GT.fonte(9, .medio)).tracking(1.8).foregroundStyle(Color(hex: 0xA8998A)).lineLimit(1)
+                    Text("Faísca").font(GT.fonte(18, .forte)).foregroundStyle(GT.laranja).lineLimit(1)
+                }.fixedSize()
                 Spacer(minLength: 6)
                 Menu { ForEach([Catalogo.claude, Catalogo.gpt, Catalogo.manus] + (central.danteComChave ? [Catalogo.dante] : [])) { ia in Button { prosa.escolherPrincipal(ia) } label: { if ia == prosa.principal { Label(ia.nome, systemImage: "checkmark") } else { Text(ia.nome) } } } } label: {
                     HStack(spacing: 5) { Circle().fill(Color(hex: prosa.principal.cor)).frame(width: 8, height: 8); Text(prosa.principal.nome).font(GT.fonte(12.5, .medio)); Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .bold)) }

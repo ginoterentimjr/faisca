@@ -231,8 +231,11 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         lista.forEach(chegou)
     }
 
+    /// As conversas abertas nas janelas de cada IA, na última leitura.
+    private var abertas: [String: [String]] = [:]
     private func receber(_ visoes: [FonteTelas.Visao]) {
         var vistos = Set<String>()
+        abertas = Dictionary(grouping: visoes, by: { $0.ia.id }).mapValues { $0.map(\.titulo) }
         acompanhar(visoes)
         for v in visoes {
             // Com a conversa à frente, você já está vendo a pergunta.
@@ -293,6 +296,12 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         chegou(Pedido(id: "aviso:" + a.ia.id + ":" + a.titulo + ":" + a.corpo, ia: a.ia, conversaID: a.titulo, conversa: a.titulo, texto: t, respostas: ["Responder na conversa"], canal: .aviso, risco: Risco.ler(t), endereco: nil, app: a.app))
     }
 
+    /// O aviso é da conversa aberta? Sem o nome da conversa na notificação, basta estar na IA.
+    nonisolated static func vendo(_ conversa: String, ia: IA, abertas: [String]) -> Bool {
+        let c = Sugestoes.chave(conversa)
+        guard c.count > 3, c != Sugestoes.chave(ia.nome) else { return true }
+        return abertas.contains { let a = Sugestoes.chave($0); return a.count > 3 && (a == c || a.contains(c) || c.contains(a)) }
+    }
     private var ultimaConclusao: [String: Date] = [:]
     private func concluiu(_ ia: IA, conversa: String) {
         let k = ia.id + conversa
@@ -594,10 +603,10 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         if let a = adiadas.first, !voz.falando, !escuta.ouvindo, !emSilencio, ajustes.voz, Microfone.impede(ajustes.vozMicrofone) == nil { adiadas.removeFirst(); falandoDe = a.pedido; voz.falar(a.frase, ajustes); vozCalada = nil }
         for (k, v) in trabalhando where !k.hasPrefix("tela:") && !k.hasPrefix("manus:") && agora.timeIntervalSince(v) > 900 { trabalhando[k] = nil; detalhes[k] = nil }
         prontas.removeAll { agora.timeIntervalSince($0.desde) > 3600 }
-        // Você abriu a IA e ficou nela: os avisos vindos de notificação já cumpriram o papel.
+        // Você abriu a conversa do aviso e ficou nela: ele cumpriu o papel. Estar no Claude, em outra conversa, não basta.
         if let ia = NSWorkspace.shared.frontmostApplication?.localizedName.flatMap({ Catalogo.porApp($0, extras: ajustes.extras) }) {
             if frenteDesde?.0 != ia.id { frenteDesde = (ia.id, agora) }
-            else if agora.timeIntervalSince(frenteDesde!.1) > 9 { for p in pedidos where p.ia == ia && p.id.hasPrefix("aviso:") { sair(p.id, .resolvido) } }
+            else if agora.timeIntervalSince(frenteDesde!.1) > 9 { for p in pedidos where p.ia == ia && p.id.hasPrefix("aviso:") && Self.vendo(p.conversaID, ia: ia, abertas: abertas[ia.id] ?? []) { sair(p.id, .resolvido) } }
         } else { frenteDesde = nil }
         for p in pedidos where p.canal == .aviso && agora.timeIntervalSince(p.desde) > 6 * 3600 { sair(p.id, .dispensado, festa: false) }
         // Respostas prontas, compromissos e informes do Dante avisam uma vez só; o que espera a sua resposta é lembrado.
