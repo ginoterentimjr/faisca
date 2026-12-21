@@ -245,13 +245,15 @@ final class MonitorNotificacoesMac: @unchecked Sendable {
     /// Converte uma entrada do banco `usernoted` em `FonteTelas.Aviso` compatível com a `Central`.
     static func converter(_ e: Entrada, extras: [String] = []) -> FonteTelas.Aviso? {
         guard let ia = ia(bundleID: e.bundleID, extras: extras) else { return nil }
-        let textos = [ia.nome, e.titulo, e.subtitulo, e.corpo].filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let appChave = ia.apps.first ?? ia.nome
+        let appExibicao = e.bundleID.lowercased().contains("codex") ? "Codex" : (ia == Catalogo.gpt ? "ChatGPT" : ia.nome)
+        let textos = [appChave, e.titulo, e.subtitulo, e.corpo].filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         if let det = Detector.aviso(textos, extras: extras) {
-            return FonteTelas.Aviso(ia: det.ia, titulo: det.titulo, corpo: det.corpo, tipo: det.tipo, app: ia.nome)
+            return FonteTelas.Aviso(ia: det.ia, titulo: det.titulo, corpo: det.corpo, tipo: det.tipo, app: appExibicao)
         }
         let titulo = e.titulo.isEmpty ? ia.nome : e.titulo
         let corpo = [e.subtitulo, e.corpo].filter { !$0.isEmpty }.joined(separator: " — ")
-        return FonteTelas.Aviso(ia: ia, titulo: titulo, corpo: corpo, tipo: .pedido, app: ia.nome)
+        return FonteTelas.Aviso(ia: ia, titulo: titulo, corpo: corpo, tipo: .pedido, app: appExibicao)
     }
 
     // MARK: Provas unitárias (cria um banco SQLite real temporário)
