@@ -830,18 +830,20 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             // ARQUITETURA DE BAIXO NÍVEL — consumo unificado (statusLine + extensão web + OAuth local + Codex 30 dias + Manus).
             if pedir.contains("claude") { lidos["claude"] = ServicoConsumo.claude() }
             if pedir.contains("gpt") { lidos["gpt"] = ServicoConsumo.gpt() }
+            let baseLidos = lidos
             await MainActor.run { [weak self] in
                 guard let self else { return }
+                var finais = baseLidos
                 if pedir.contains("manus") {
                     if !comManus {
-                        lidos["manus"] = ServicoConsumo.manusWeb() ?? Consumo(ia: Catalogo.manus, quando: Date(), dica: "Informe a chave do Manus em Ajustes ou abra manus.im com a extensão")
+                        finais["manus"] = ServicoConsumo.manusWeb() ?? Consumo(ia: Catalogo.manus, quando: Date(), dica: "Informe a chave do Manus em Ajustes ou abra manus.im com a extensão")
                     } else if let m = self.manusConsumo?.1 {
-                        lidos["manus"] = m
+                        finais["manus"] = m
                     } else {
-                        lidos["manus"] = ServicoConsumo.manusWeb() ?? Consumo(ia: Catalogo.manus, quando: Date(), dica: "Consultando créditos do Manus…")
+                        finais["manus"] = ServicoConsumo.manusWeb() ?? Consumo(ia: Catalogo.manus, quando: Date(), dica: "Consultando créditos do Manus…")
                     }
                 }
-                self.consumos = pedir.compactMap { lidos[$0] }
+                self.consumos = pedir.compactMap { finais[$0] }
                 if pedir.contains("claude") {
                     Task { [weak self] in
                         if let atualizado = await ServicoConsumo.atualizarClaudeOAuthSeDisponivel() {
@@ -974,4 +976,3 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         if cena == "ajustes" { ajustes.silenciadas = [Silenciada(iaID: "claude", conversaID: "s", titulo: "Rascunho do artigo", ate: nil)]; diario = [Registro(quando: Date().addingTimeInterval(-300), ia: "GPT", conversa: "Organização das planilhas", texto: "Executar no terminal: python3 consolidar.py", desfecho: .autonomia), Registro(quando: Date().addingTimeInterval(-900), ia: "Claude", conversa: "Relatório do trimestre", texto: "Enviar mensagem para a equipe", desfecho: .resolvido), Registro(quando: Date().addingTimeInterval(-4000), ia: "Manus", conversa: "Agenda de janeiro", texto: "Criar compromisso no Google Agenda", desfecho: .autorizado)] }
     }
 }
-        if !temAcessibilidade && !codexLigado && !claudeCodeLigado && !manusComChave && !danteComCanal && !notificacoesMacAtivas && !ponteNavegadorConectada && !demonstracao { return "confusa" }

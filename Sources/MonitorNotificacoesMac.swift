@@ -13,7 +13,7 @@ import SQLite3
 
 /// Observa o banco SQLite local do Centro de Notificações do macOS (`usernoted`) via eventos do kernel,
 /// sem depender da leitura visual de banners na Acessibilidade.
-final class MonitorNotificacoesMac {
+final class MonitorNotificacoesMac: @unchecked Sendable {
     struct Entrada: Equatable {
         let recID: Int64
         let bundleID: String
