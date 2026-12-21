@@ -73,7 +73,11 @@ struct AjustesView: View {
             Sobrancelha(texto: "Monitoramento em segundo plano (baixo nível)")
             cartao("doc.text.magnifyingglass", "Sessões locais no Mac (Camada 1)", "Ativo automaticamente. Acompanha arquivos de sessão do Claude Code, Claude Desktop (Code e Chat/Cowork) e Codex em disco, mesmo com os aplicativos minimizados.", true) { EmptyView() }
             cartao("bell.badge", "Notificações nativas do macOS (Camada 3)", central.notificacoesMacAtivas ? "Ativo. Lê direto o banco de notificações do macOS (usernoted) para Claude, GPT e Manus, mesmo com banners fechados." : "Libere a pasta de notificações do macOS (sem precisar de Acesso Total ao Disco) para captar todo aviso do Claude, GPT e Manus em tempo real.", central.notificacoesMacAtivas) {
-                Button(central.notificacoesMacAtivas ? "Escolher de novo" : "Liberar pasta") { central.liberarNotificacoesMac() }.buttonStyle(central.notificacoesMacAtivas ? BotaoClaro() : BotaoPrincipal())
+                if central.notificacoesMacAtivas {
+                    Button("Escolher de novo") { central.liberarNotificacoesMac() }.buttonStyle(BotaoClaro())
+                } else {
+                    Button("Liberar pasta") { central.liberarNotificacoesMac() }.buttonStyle(BotaoPrincipal())
+                }
             }
             cartao("globe", "Extensão do navegador — Claude Web, ChatGPT e Manus (Camada 4)", central.ponteNavegadorConectada ? "Conectada na porta local 47831. Acompanha todas as abas abertas em segundo plano, permite Autorizar/Recusar e envia o consumo do plano." : "Acompanha todas as abas abertas de claude.ai, chatgpt.com e manus.im mesmo minimizadas, lê o consumo do Claude e permite Autorizar/Recusar pela Faísca.", central.ponteNavegadorConectada) {
                 HStack(spacing: 6) {
