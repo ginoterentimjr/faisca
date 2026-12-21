@@ -169,7 +169,7 @@ final class JanelaChita {
 
     private var tela: NSScreen { painel.screen ?? NSScreen.screens.first { $0.frame.intersects(painel.frame) } ?? NSScreen.main ?? NSScreen.screens[0] }
     /// O lugar guardado: o canto inferior esquerdo da Faísca e a tela em que ela estava.
-    static func lugarGuardado(_ d: UserDefaults) -> (ponto: NSPoint, tela: String?)? {
+    nonisolated static func lugarGuardado(_ d: UserDefaults) -> (ponto: NSPoint, tela: String?)? {
         guard let t = d.string(forKey: "lugar") else { return nil }
         return (NSPointFromString(t), d.string(forKey: "lugarTela"))
     }
