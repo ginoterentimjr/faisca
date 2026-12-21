@@ -233,7 +233,7 @@ enum Testes {
         prova("Lista lateral: nomes listados, sem o estado", Detector.titulos(barra).contains("Proposta da oficina") && Detector.nomeDaLinha("Relatório, Em execução") == "Relatório" && Detector.nomeDaLinha("Reunião: pauta") == "Reunião: pauta")
 
         // Aprendizado da lista: marcas que a Faísca não conhecia, aprendidas pela conversa aberta
-        func lista(_ marcadas: [Int: String], selecionada: Int? = nil) -> [NoAX] {
+        func listaSimulada(_ marcadas: [Int: String], selecionada: Int? = nil) -> [NoAX] {
             var r = [m("AXGroup", "", -1, sub: "AXLandmarkNavigation")]
             for k in 0..<10 {
                 let l = r.count; r.append(m("AXLink", "Conversa número \(k)", 0)); r.append(m("AXStaticText", "Conversa número \(k)", l)); r.append(m("AXImage", "", l, cls: "size-4"))
@@ -242,12 +242,12 @@ enum Testes {
             }
             return r
         }
-        let ls = AprendizLista.linhas(lista([3: "kq-x9 size-2", 6: "kq-x9 size-2"]))
+        let ls = AprendizLista.linhas(listaSimulada([3: "kq-x9 size-2", 6: "kq-x9 size-2"]))
         prova("Aprendizado: cada linha da lista com as suas marcas, sem o nome", ls.count == 10 && ls[3].nome == "Conversa número 3" && ls[3].marcas.contains("classe.kq-x9") && !ls[2].marcas.contains("classe.kq-x9") && !ls[3].marcas.contains { $0.contains("número") })
         var obs = ObservadorDaLista(), ap = AprendizLista(), t0 = Date(timeIntervalSince1970: 1_000_000)
         // Uma leitura da lista (a cada 2,5 s na Faísca), com a conversa aberta selecionada e o estado que ela mostra.
         func ler(_ aberta: Int, _ marcadas: [Int: String], _ estado: AprendizLista.Estado?, _ t: TimeInterval) {
-            for s in obs.ver(aberta: "Conversa número \(aberta)", linhas: AprendizLista.linhas(lista(marcadas, selecionada: aberta)), estado: estado, agora: t0 + t) { ap.observar(s.marcas, estado: s.estado, origem: s.origem, populacao: s.populacao) }
+            for s in obs.ver(aberta: "Conversa número \(aberta)", linhas: AprendizLista.linhas(listaSimulada(marcadas, selecionada: aberta)), estado: estado, agora: t0 + t) { ap.observar(s.marcas, estado: s.estado, origem: s.origem, populacao: s.populacao) }
         }
         // Antes de aprender, nada é inventado.
         prova("Aprendizado: sem amostras, nenhuma conversa é marcada", ap.classificar(ls, aberta: "Conversa número 1") == ([], []))
@@ -255,22 +255,22 @@ enum Testes {
         let duas = [3: "kq-x9", 6: "kq-x9"]
         ler(1, duas, .parada, 0); ler(3, duas, .trabalhando, 3); ler(2, duas, nil, 30); ler(2, duas, .parada, 40); ler(6, duas, .trabalhando, 60)
         prova("Aprendizado: a marca das conversas em execução é aprendida pela linha clicada", ap.marcas(de: .trabalhando).contains("classe.kq-x9") && !ap.marcas(de: .trabalhando).contains("linha.bg-escolhida"))
-        let nova = AprendizLista.linhas(lista([4: "kq-x9", 8: "kq-x9", 9: "zz-y7"], selecionada: 1))
+        let nova = AprendizLista.linhas(listaSimulada([4: "kq-x9", 8: "kq-x9", 9: "zz-y7"], selecionada: 1))
         prova("Aprendizado: todas as conversas com a marca aparecem em execução, sem abri-las", ap.classificar(nova, aberta: "Conversa número 1").trabalhando == ["Conversa número 4", "Conversa número 8"])
         prova("Aprendizado: a conversa aberta fica de fora (a Faísca a lê direto)", !ap.classificar(nova, aberta: "Conversa número 4").trabalhando.contains("Conversa número 4"))
         // As conversas 9 e 5 esperam você, com uma marca própria, aprendida também pela linha clicada.
         let espera = [4: "kq-x9", 9: "zz-y7", 5: "zz-y7"]
         ler(6, espera, .trabalhando, 90); ler(9, espera, .esperando, 93); ler(5, espera, .esperando, 120)
-        let mistura = AprendizLista.linhas(lista([4: "kq-x9", 7: "zz-y7"], selecionada: 1))
+        let mistura = AprendizLista.linhas(listaSimulada([4: "kq-x9", 7: "zz-y7"], selecionada: 1))
         prova("Aprendizado: a marca de espera vira aviso para a conversa certa", ap.classificar(mistura, aberta: "Conversa número 1") == (["Conversa número 4"], ["Conversa número 7"]))
         // A marca de "selecionada" da conversa aberta não ensina nada: as paradas abertas a cancelam.
-        var so = AprendizLista(), pop = AprendizLista.linhas(lista([:], selecionada: 1)).map(\.marcas)
+        var so = AprendizLista(), pop = AprendizLista.linhas(listaSimulada([:], selecionada: 1)).map(\.marcas)
         for k in 0..<3 { so.observar(["linha.bg-escolhida", "classe.kq-x9"], estado: .trabalhando, origem: .aberta, populacao: pop); so.observar(["linha.bg-escolhida"], estado: .parada, origem: .aberta, populacao: pop); _ = k }
         prova("Aprendizado: a marca de conversa selecionada não conta como estado", so.marcas(de: .trabalhando) == ["classe.kq-x9"])
-        prova("Aprendizado: marca presente em quase todas as linhas é enfeite", ap.classificar(AprendizLista.linhas(lista(Dictionary(uniqueKeysWithValues: (0..<9).map { ($0, "kq-x9") }))), aberta: "").trabalhando.isEmpty)
+        prova("Aprendizado: marca presente em quase todas as linhas é enfeite", ap.classificar(AprendizLista.linhas(listaSimulada(Dictionary(uniqueKeysWithValues: (0..<9).map { ($0, "kq-x9") }))), aberta: "").trabalhando.isEmpty)
         var obs2 = ObservadorDaLista(), so2 = AprendizLista()
-        _ = obs2.ver(aberta: "Conversa número 1", linhas: AprendizLista.linhas(lista([3: "kq-x9"], selecionada: 1)), estado: .parada, agora: t0)
-        for s in obs2.ver(aberta: "Conversa número 3", linhas: AprendizLista.linhas(lista([3: "kq-x9"], selecionada: 3)), estado: .parada, agora: t0 + 2) { so2.observar(s.marcas, estado: s.estado, origem: s.origem, populacao: s.populacao) }
+        _ = obs2.ver(aberta: "Conversa número 1", linhas: AprendizLista.linhas(listaSimulada([3: "kq-x9"], selecionada: 1)), estado: .parada, agora: t0)
+        for s in obs2.ver(aberta: "Conversa número 3", linhas: AprendizLista.linhas(listaSimulada([3: "kq-x9"], selecionada: 3)), estado: .parada, agora: t0 + 2) { so2.observar(s.marcas, estado: s.estado, origem: s.origem, populacao: s.populacao) }
         prova("Aprendizado: conversa recém-aberta não conta como parada antes de alguns segundos", so2.vazio)
         let guarda = UserDefaults(suiteName: "faisca.teste.aprendiz")!
         AprendizLista.gravar(["claude": ap], guarda)

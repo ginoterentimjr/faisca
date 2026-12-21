@@ -313,7 +313,7 @@ final class FonteTelas {
             for s in amostras { ap.observar(s.marcas, estado: s.estado, origem: s.origem, populacao: s.populacao) }
             aprendiz[ia.id] = ap; aprendizMudou = true
         }
-        let pelaLista = aprendiz[ia.id]?.classificar(linhasLista, aberta: titulo) ?? ([], [])
+        let pelaLista: (trabalhando: [String], esperando: [String]) = aprendiz[ia.id]?.classificar(linhasLista, aberta: titulo) ?? ([], [])
         let guardada = listas[chave]!, listados = guardada.2
         var lista = guardada.0, esperas = guardada.1
         for t in pelaLista.esperando where !esperas.contains(t) { esperas.append(t) }
