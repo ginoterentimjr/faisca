@@ -66,6 +66,11 @@ final class FonteManus {
     private func avisar(_ t: String) async { await MainActor.run { situacao?(t) } }
 
     enum Falha: Error { case chave, servidor(Int) }
+    /// O saldo de créditos, pela consulta oficial da API (usage.availableCredits).
+    func creditos() async -> Any? {
+        guard let chave = Cofre.ler("manus"), !chave.isEmpty else { return nil }
+        return try? await chamar("usage.availableCredits", [:], chave)
+    }
     private func chamar(_ rota: String, _ q: [String: String], _ chave: String, corpo: [String: Any]? = nil) async throws -> Any {
         var u = URLComponents(url: Self.raiz.appendingPathComponent(rota), resolvingAgainstBaseURL: false)!
         if !q.isEmpty { u.queryItems = q.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) } }

@@ -20,6 +20,11 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     @Published private(set) var codexLigado = false
     @Published private(set) var claudeCodeLigado = false
     @Published private(set) var manusComChave = false
+    /// O consumo de cada IA escolhida em Ajustes, para os anéis do painel.
+    @Published private(set) var consumos: [Consumo] = []
+    /// Os números do dia: conversas concluídas e tempo de trabalho.
+    @Published private(set) var hoje: EstatisticaDoDia = (UserDefaults.standard.data(forKey: "estatisticaDoDia")).flatMap { try? JSONDecoder().decode(EstatisticaDoDia.self, from: $0) } ?? EstatisticaDoDia()
+    private var consumoEm: Date?, manusConsumo: (Date, Consumo?)?, barraAplicada: Bool?
     @Published private(set) var notificacoesPermitidas = true
     @Published var atualizando = false
     @Published private(set) var danteComCanal = false
@@ -91,6 +96,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             UNNotificationCategory(identifier: "observa", actions: [UNNotificationAction(identifier: "abrir", title: "Abrir a conversa", options: .foreground)], intentIdentifiers: []),
         ])
         conferirLigacoes(); aplicarAjustes()
+        if !demonstracao { Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.atualizarConsumo() } }; DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.atualizarConsumo(forcar: true) } }
         relogio = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.ciclo() } }
         relogio?.tolerance = 1.5
     }
@@ -216,7 +222,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     private func terminou(_ t: Trabalho) {
         prontas.removeAll { $0.id == t.id }; prontas.insert(Trabalho(id: t.id, ia: t.ia, titulo: t.titulo, app: t.app, endereco: t.endereco, desde: Date()), at: 0)
         if prontas.count > 4 { prontas.removeLast() }
-        concluiu(t.ia, conversa: t.titulo)
+        concluiu(t.ia, conversa: t.titulo, duracao: Date().timeIntervalSince(t.desde))
     }
     func diagnosticar(_ f: @escaping (String) -> Void) {
         let v = "Voz: \(ajustes.voz ? "ligada" : "desligada"), avisos \(PerfilDeAvisos.de(ajustes.avisos)?.nome.lowercased() ?? "personalizados"), microfone \(ajustes.vozMicrofone.nome.lowercased()). \(vozCalada ?? "Sem registro de silêncio.") Conversas silenciadas: \(ajustes.silenciadas.count). Agenda: \(compromissos.count) compromissos lidos\(agendaLidaEm.map { " às " + AjustesView.dia($0) } ?? "")."
@@ -318,10 +324,12 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         return abertas.contains { let a = Sugestoes.chave($0); return a.count > 3 && (a == c || a.contains(c) || c.contains(a)) }
     }
     private var ultimaConclusao: [String: Date] = [:]
-    private func concluiu(_ ia: IA, conversa: String) {
+    private func concluiu(_ ia: IA, conversa: String, duracao: TimeInterval? = nil) {
         let k = ia.id + conversa
         if let u = ultimaConclusao[k], Date().timeIntervalSince(u) < 20 { return }
         ultimaConclusao[k] = Date()
+        hoje.concluiu(ia, duracao: duracao)
+        if !demonstracao, let d = try? JSONEncoder().encode(hoje) { UserDefaults.standard.set(d, forKey: "estatisticaDoDia") }
         guard ajustes.regra(.conclusao).quando != .guardar, !emSilencio, !ajustes.silenciadas.contains(where: { $0.cobre(ia: ia, conversa: conversa) }) else { return }
         dizer("\(ia.nome) concluiu: \(conversa.aparado(60))", por: 6)
         falar("O \(ia.nome) concluiu" + (ajustes.falaInteira && !conversa.isEmpty ? ": " + Fala.limpar(conversa, 70) : "") + ".", tipo: .conclusao)
@@ -597,8 +605,44 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     func guardarChaveManus(_ c: String?) { Cofre.gravar("manus", c?.trimmingCharacters(in: .whitespacesAndNewlines)); manusComChave = !(c ?? "").isEmpty; situacaoManus = nil; if manusComChave { manus.ligar() } else { manus.desligar(); for k in trabalhando.keys where k.hasPrefix("manus:") { trabalhando[k] = nil; detalhes[k] = nil }; for p in pedidos where p.id.hasPrefix("manus:") { sair(p.id, nil, festa: false) } } }
 
     private var iaManusLigada: Bool?, iaDanteLigada: Bool?
+    /// Lê o consumo das IAs escolhidas: o Claude pela barra do Claude Code, o GPT pelos registros do Codex e o Manus pela API (a cada 10 minutos).
+    func atualizarConsumo(forcar: Bool = false) {
+        guard !demonstracao, !ajustes.consumo.isEmpty else { if !demonstracao { consumos = [] }; return }
+        if !forcar, let e = consumoEm, Date().timeIntervalSince(e) < 20 { return }
+        consumoEm = Date(); hoje.virar()
+        let pedir = ajustes.consumo, manusVelho = manusConsumo.map { Date().timeIntervalSince($0.0) > 600 } ?? true, comManus = manusComChave && ajustes.ligada(Catalogo.manus)
+        Task.detached(priority: .utility) { [weak self] in
+            var lidos: [String: Consumo] = [:]
+            if pedir.contains("claude") { lidos["claude"] = FonteConsumo.claude() }
+            if pedir.contains("gpt") { lidos["gpt"] = FonteConsumo.codex() }
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                if pedir.contains("manus") {
+                    if !comManus { lidos["manus"] = Consumo(ia: Catalogo.manus, quando: Date(), dica: "Informe a chave do Manus em Ajustes") }
+                    else if let m = self.manusConsumo?.1 { lidos["manus"] = m }
+                }
+                self.consumos = pedir.compactMap { lidos[$0] }
+                if pedir.contains("manus"), comManus, manusVelho {
+                    self.manusConsumo = (Date(), self.manusConsumo?.1)
+                    Task { [weak self] in
+                        let o = await self?.manus.creditos()
+                        await MainActor.run { [weak self] in
+                            guard let self else { return }
+                            let c = o.flatMap { FonteConsumo.lerManus($0, quando: Date()) } ?? Consumo(ia: Catalogo.manus, quando: Date(), dica: "A API do Manus não respondeu")
+                            self.manusConsumo = (Date(), c)
+                            if let i = self.consumos.firstIndex(where: { $0.ia == Catalogo.manus }) { self.consumos[i] = c }
+                        }
+                    }
+                }
+            }
+        }
+    }
     private func aplicarAjustes() {
         guard !demonstracao else { return }
+        // A barra do Claude Code traz o percentual do plano: ligada enquanto o Claude estiver entre os consumos escolhidos.
+        let querBarra = ajustes.consumo.contains("claude") && BarraDoClaude.existe()
+        if querBarra != barraAplicada { barraAplicada = querBarra; if querBarra != BarraDoClaude.ligada() { try? BarraDoClaude.aplicar(ligar: querBarra) } }
+        atualizarConsumo(forcar: true)
         telas.configurar(ajustes)
         let m = ajustes.ligada(Catalogo.manus)
         if m != iaManusLigada { iaManusLigada = m; manusComChave = !(Cofre.ler("manus") ?? "").isEmpty; if m && manusComChave { manus.ligar() } else { manus.desligar() } }
@@ -660,6 +704,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     // MARK: Demonstração (usada nas capturas da compilação)
 
     func demonstrar(_ cena: String) {
+        consumos = []
         pedidos = []; autonomias = []; trabalhando = [:]; detalhes = [:]; prontas = []; silencioAte = nil; momento = nil; recado = nil; temAcessibilidade = true; codexLigado = true; manusComChave = true
         func p(_ ia: IA, _ conv: String, _ t: String, _ canal: Canal, _ r: [String], min: Double, tipo: String? = nil) -> Pedido {
             Pedido(id: conv, ia: ia, conversaID: conv, conversa: conv, texto: t, respostas: r, canal: canal, desde: Date().addingTimeInterval(-min * 60), risco: Risco.ler(t, tipo: tipo), endereco: nil, app: ia.nome) }
@@ -676,6 +721,11 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         case "brava": momento = cena
         case "trabalhando", "prontas":
             for (i, (ia, t)) in [(Catalogo.claude, "Relatório do trimestre"), (Catalogo.manus, "Agenda de janeiro"), (Catalogo.gpt, "Organização das planilhas")].enumerated() { let d = Date().addingTimeInterval(Double(-260 + i * 100)); trabalhando["tela:\(i)"] = d; detalhes["tela:\(i)"] = Trabalho(id: "tela:\(i)", ia: ia, titulo: t, app: nil, endereco: nil, desde: d) }
+            let agora = Date()
+            consumos = [Consumo(ia: Catalogo.claude, curta: JanelaDeUso(usado: 38, renova: agora.addingTimeInterval(7200), minutos: 300), longa: JanelaDeUso(usado: 61, renova: agora.addingTimeInterval(3 * 86400), minutos: 10080), quando: agora),
+                        Consumo(ia: Catalogo.gpt, curta: JanelaDeUso(usado: 12, renova: agora.addingTimeInterval(9000), minutos: 300), longa: JanelaDeUso(usado: 88, renova: agora.addingTimeInterval(86400), minutos: 10080), quando: agora),
+                        Consumo(ia: Catalogo.manus, creditos: 3140, cota: 4000, restanteDaCota: 1240, quando: agora)]
+            hoje = EstatisticaDoDia(concluidas: ["claude": 5, "gpt": 2], segundos: ["claude": 1980, "gpt": 900])
             if cena == "prontas" { prontas = [Trabalho(id: "p", ia: Catalogo.claude, titulo: "Proposta da oficina", app: nil, endereco: nil, desde: Date().addingTimeInterval(-90))] }
         case "espera": pedidos = [Pedido(id: "espera:claude:x", ia: Catalogo.claude, conversaID: "x", conversa: "Proposta da oficina", texto: "Esta conversa parou e espera a sua resposta.", respostas: [], canal: .aviso, risco: Risco(), endereco: nil, app: "Claude")]
         case "dormindo": silencioAte = Date().addingTimeInterval(3600)

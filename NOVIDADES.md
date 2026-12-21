@@ -1,3 +1,4 @@
+- Consumo das IAs ao passar o mouse: anéis com o que ainda está livre no plano do Claude (pela barra do Claude Code), do GPT (pelos registros do Codex) e do Manus (créditos, pela API), e os números do dia: conversas concluídas, tempo de trabalho, em andamento e à sua espera. Em Ajustes, você escolhe quais IAs aparecem.
 - Trabalhando agora: a Faísca lê a lista lateral do Claude à parte e mostra todas as conversas em processamento, e não só a que está aberta. Quando uma delas termina, ela avisa.
 - Conversa que espera você na lista lateral do Claude (sinal ou rótulo de espera) vira aviso na hora, sem precisar abri-la.
 - Toda notificação das IAs no macOS chega à Faísca, mesmo quando o texto não diz o que a IA quer, e o aviso só sai quando você abre a conversa dele (estar no Claude, em outra conversa, não basta).

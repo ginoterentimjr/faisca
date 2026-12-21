@@ -256,6 +256,8 @@ struct Ajustes: Codable, Equatable {
     var escuta = true
     var principal = "claude"           // para onde vão os pedidos feitos à Faísca
     var noDock = false
+    /// As IAs cujo consumo aparece ao passar o mouse na Faísca.
+    var consumo: [String] = ["claude", "gpt", "manus"]
 
     func ligada(_ ia: IA) -> Bool { ligadas[ia.id] ?? true }
     func regra(_ t: TipoDeAviso) -> RegraDeAviso { avisos[t.rawValue] ?? PerfilDeAvisos.recomendado.regras[t]! }
@@ -273,7 +275,7 @@ struct Ajustes: Codable, Equatable {
         minimizar = v(.minimizar, minimizar); som = v(.som, som); volume = v(.volume, volume); notificacao = v(.notificacao, notificacao)
         repetirMinutos = v(.repetirMinutos, repetirMinutos); horaManha = v(.horaManha, horaManha); sempre = v(.sempre, sempre); atualizacao = v(.atualizacao, atualizacao)
         voz = v(.voz, voz); timbre = v(.timbre, timbre); volumeVoz = v(.volumeVoz, volumeVoz); falaInteira = v(.falaInteira, falaInteira); vozMicrofone = v(.vozMicrofone, vozMicrofone)
-        principal = v(.principal, principal); noDock = v(.noDock, noDock)
+        principal = v(.principal, principal); noDock = v(.noDock, noDock); consumo = v(.consumo, consumo)
         escuta = v(.escuta, escuta); avisos = v(.avisos, avisos); agendaAntes = v(.agendaAntes, agendaAntes); agendaNaHora = v(.agendaNaHora, agendaNaHora); silenciadas = v(.silenciadas, silenciadas); vozID = (try? c.decodeIfPresent(String.self, forKey: .vozID)) ?? nil
         if c.contains(.satelites) { satelites = Satelite.juntar(v(.satelites, satelites), conhecidos: v(.satelitesConhecidos, [])) }
     }

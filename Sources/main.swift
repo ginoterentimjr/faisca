@@ -2,6 +2,7 @@ import Cocoa
 
 // Três modos: gancho (chamado pelo Codex e pelo Claude Code), teste (usado na compilação) e o aplicativo.
 let argumentos = CommandLine.arguments
+if argumentos.contains(BarraDoClaude.marca) { BarraDoClaude.executar() }
 if let i = argumentos.firstIndex(of: "--gancho"), i + 1 < argumentos.count {
     GanchoCliente.executar(origem: argumentos[i + 1])
 }

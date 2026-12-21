@@ -173,6 +173,32 @@ enum Testes {
         let lateral = Array(repeating: n("AXStaticText", "texto", -1), count: 150) + [n("AXLink", "Proposta da oficina, Em execução", -1), n("AXLink", "Relatório do trimestre", -1), n("AXImage", "Running", 151), n("AXLink", "Agenda, janeiro", -1), n("AXLink", "Plano de aula", -1), n("AXStaticText", "Aguardando sua resposta", 154)]
         prova("Lista lateral: conversas em andamento", Detector.naLista(lateral) == ["Proposta da oficina", "Relatório do trimestre"])
         prova("Lista lateral: conversa à espera da sua resposta", Detector.naLista(lateral, Detector.ehEspera) == ["Plano de aula"])
+        // Consumo das IAs
+        let barra = #"{"model":{"display_name":"Opus"},"rate_limits":{"five_hour":{"used_percentage":38.4,"resets_at":1893456000},"seven_day":{"used_percentage":61,"resets_at":"2030-01-05T12:00:00Z"}}}"#
+        let cl = FonteConsumo.lerClaude(Data(barra.utf8), quando: Date())
+        prova("Consumo: o Claude vem da barra do Claude Code, com as duas janelas e a renovação", cl?.curta?.usado == 38.4 && cl?.longa?.usado == 61 && cl?.curta?.renova == Date(timeIntervalSince1970: 1893456000) && cl?.longa?.renova != nil && abs((cl?.livre ?? 0) - 0.39) < 0.001 && FonteConsumo.lerClaude(Data("{}".utf8), quando: Date()) == nil)
+        let codex = #"{"timestamp":"2026-12-21T12:00:00.000Z","type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"primary":{"used_percent":12.0,"window_minutes":300,"resets_at":1893456000},"secondary":{"used_percent":88.0,"window_minutes":10080,"resets_in_seconds":3600}}}}"#
+        let cx = FonteConsumo.lerCodex("{\"type\":\"session_meta\"}\n" + codex + "\n{\"type\":\"event_msg\",\"payload\":{\"type\":\"agent_message\"}}")
+        prova("Consumo: o GPT vem do último registro do Codex com os limites", cx?.curta?.usado == 12 && cx?.longa?.usado == 88 && cx?.longa?.minutos == 10080 && cx?.longa?.renova == FonteConsumo.iso("2026-12-21T13:00:00Z") && abs((cx?.livre ?? 0) - 0.12) < 0.001)
+        let mn = FonteConsumo.lerManus(["ok": true, "data": ["total_credits": 3140, "periodic_credits": 1240, "pro_monthly_credits": 4000, "refresh_credits": 300]], quando: Date())
+        prova("Consumo: o Manus vem da API de créditos, com o saldo e o gasto do mês", mn?.creditos == 3140 && mn?.gastoNaCota == 2760 && abs((mn?.livre ?? 0) - 0.31) < 0.001 && mn?.resta == "3.140 créditos" && FonteConsumo.lerManus(["ok": true, "total_credits": 50], quando: Date())?.creditos == 50)
+        var guardada: [String: Any]? = nil
+        let sua: [String: Any] = ["statusLine": ["type": "command", "command": "~/minha-barra.sh", "padding": 1], "hooks": ["Stop": []]]
+        let comFaisca = BarraDoClaude.mesclar(sua, programa: "/Applications/Faísca.app/Contents/MacOS/Faisca", ligar: true, anterior: &guardada)
+        let nova = comFaisca["statusLine"] as? [String: Any]
+        prova("Consumo: a barra da Faísca guarda a sua e mantém o resto das configurações", (nova?["command"] as? String)?.hasSuffix("Faisca' --barra-claude") == true && nova?["padding"] as? Int == 1 && (guardada?["command"] as? String) == "~/minha-barra.sh" && comFaisca["hooks"] != nil)
+        var outra = guardada
+        _ = BarraDoClaude.mesclar(comFaisca, programa: "/x", ligar: true, anterior: &outra)
+        let devolvida = BarraDoClaude.mesclar(comFaisca, programa: "/x", ligar: false, anterior: &guardada)
+        prova("Consumo: ao desligar, a sua barra volta como era, e ligar de novo não perde a sua", ((devolvida["statusLine"] as? [String: Any])?["command"] as? String) == "~/minha-barra.sh" && guardada == nil && (outra?["command"] as? String) == "~/minha-barra.sh")
+        var nada: [String: Any]? = nil
+        let sem = BarraDoClaude.mesclar(BarraDoClaude.mesclar([:], programa: "/x", ligar: true, anterior: &nada), programa: "/x", ligar: false, anterior: &nada)
+        prova("Consumo: sem barra antes, desligar não deixa nada para trás", sem["statusLine"] == nil)
+        var dia = EstatisticaDoDia(dia: "2026-12-20", concluidas: ["claude": 9])
+        dia.concluiu(Catalogo.claude, duracao: 600, agora: FonteConsumo.iso("2026-12-21T15:00:00Z")!); dia.concluiu(Catalogo.gpt, duracao: 300, agora: FonteConsumo.iso("2026-12-21T15:10:00Z")!)
+        prova("Consumo: os números do dia recomeçam a cada dia e somam o tempo de trabalho", dia.total == 2 && dia.minutos == 15)
+        prova("Consumo: renovação dita em português", Consumo.quando(FonteConsumo.iso("2026-12-21T17:00:00Z")!, agora: FonteConsumo.iso("2026-12-21T13:00:00Z")!).hasPrefix("às "))
+
         // Sugestões da conversa com a Faísca
         let d0 = Date(timeIntervalSince1970: 1_800_000_000)
         var us: [Sugestoes.Uso] = []

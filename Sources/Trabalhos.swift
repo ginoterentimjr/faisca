@@ -56,9 +56,9 @@ final class JanelaTrabalhos {
         assinatura = central.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in DispatchQueue.main.async { if self?.pairando == true { self?.arrumar() } } }
     }
     var aVista: Bool { painel.isVisible && painel.alphaValue > 0.1 }
-    func mostrar(_ sim: Bool) { pairando = sim; arrumar() }
+    func mostrar(_ sim: Bool) { pairando = sim; if sim { central.atualizarConsumo() }; arrumar() }
     private func arrumar() {
-        guard let c = chita, pairando, !(central.trabalhos.isEmpty && central.prontas.isEmpty), !impedida() else {
+        guard let c = chita, pairando, !(central.trabalhos.isEmpty && central.prontas.isEmpty && central.consumos.isEmpty), !impedida() else {
             guard painel.isVisible else { return }
             NSAnimationContext.runAnimationGroup({ $0.duration = 0.14; painel.animator().alphaValue = 0 }, completionHandler: { [weak self] in MainActor.assumeIsolated { if let s = self, s.painel.alphaValue < 0.1 { s.painel.orderOut(nil) } } })
             return
@@ -81,7 +81,11 @@ struct ListaDeTrabalhos: View {
             if central.trabalhos.count > 6 { Text("e mais \(central.trabalhos.count - 6)").font(GT.fonte(12)).foregroundStyle(.secondary).padding(.horizontal, 10) }
             if !central.prontas.isEmpty { titulo("Prontas, esperando você", central.prontas.count).padding(.top, central.trabalhos.isEmpty ? 0 : 8) }
             ForEach(central.prontas) { t in LinhaDeTrabalho(t: t, girando: false) { abrir(t) } }
-        }.padding(.horizontal, 8).padding(.vertical, 12).frame(width: 312, alignment: .leading)
+            if !central.consumos.isEmpty {
+                if !(central.trabalhos.isEmpty && central.prontas.isEmpty) { Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1).padding(.horizontal, 10).padding(.vertical, 6) }
+                PainelDeConsumo(consumos: central.consumos, hoje: central.hoje, andando: central.trabalhos.count, esperando: central.pedidos.filter(\.ehEspera).count)
+            }
+        }.padding(.horizontal, 8).padding(.vertical, 12).frame(width: 340, alignment: .leading)
     }
     private func titulo(_ t: String, _ n: Int) -> some View {
         HStack { Text(t).font(GT.fonte(12, .medio)).foregroundStyle(.secondary); Spacer(); Text("\(n)").font(GT.fonte(12, .forte)).monospacedDigit().foregroundStyle(.secondary) }.padding(.horizontal, 10).padding(.bottom, 2)

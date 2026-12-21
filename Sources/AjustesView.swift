@@ -103,6 +103,20 @@ struct AjustesView: View {
                 Text(resultadoChave ?? (central.danteComChave ? "Com a chave, você fala com o Dante pela conversa da Faísca (\u{201C}Dante, marca uma reunião…\u{201D}), e a Faísca avisa os compromissos da sua agenda." : "A chave é gerada no painel do Dante, em E-mails do Dante, Faísca. Com ela, você faz pedidos ao Dante pela Faísca, e ela avisa os compromissos da sua agenda.")).font(GT.fonte(12.5, resultadoChave == nil ? .regular : .medio)).foregroundStyle(resultadoChave == nil ? GT.corpo : GT.tinta).fixedSize(horizontal: false, vertical: true)
                 Button("Abrir o painel do Dante") { NSWorkspace.shared.open(URL(string: "https://\(FonteDante.casa)/dante/")!) }.buttonStyle(BotaoClaro())
             }.padding(.leading, 46)
+            Sobrancelha(texto: "Consumo ao passar o mouse")
+            Text("Anéis com o que ainda está livre no plano de cada IA. Claude: o percentual do plano que o Claude Code recebe a cada uso, guardado pela Faísca na barra de status dele, sem tirar a barra que você já tinha. GPT: os registros do Codex neste Mac. Manus: a consulta oficial de créditos da API. Nenhuma senha é usada.")
+                .font(GT.fonte(13)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
+            ForEach([Catalogo.claude, Catalogo.gpt, Catalogo.manus]) { ia in
+                HStack(spacing: 10) {
+                    Toggle("", isOn: Binding(get: { central.ajustes.consumo.contains(ia.id) }, set: { s in
+                        var l = central.ajustes.consumo.filter { $0 != ia.id }
+                        if s { l.append(ia.id); l = ["claude", "gpt", "manus"].filter(l.contains) + l.filter { !["claude", "gpt", "manus"].contains($0) } }
+                        central.ajustes.consumo = l
+                    })).labelsHidden().toggleStyle(.switch).controlSize(.small)
+                    SeloIA(ia: ia); Spacer()
+                }
+            }
+            Text("Outras IAs entram nesta lista quando tiverem uma fonte de dados de consumo.").font(GT.fonte(12)).foregroundStyle(GT.suave)
             Sobrancelha(texto: "Outras IAs")
             chave("Acompanhar também as IAs abertas no navegador", "Chrome, Safari, Arc, Edge e Brave. Só a aba à vista em cada janela é lida, e apenas nos endereços das IAs.", $central.ajustes.vigiarNavegador)
             ForEach(Catalogo.outras + central.ajustes.extras.map(Catalogo.extra)) { ia in
