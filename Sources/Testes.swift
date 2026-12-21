@@ -173,9 +173,9 @@ enum Testes {
         prova("Sugestões: o que foi pedido há meses pesa menos que o da semana", Sugestoes.nota(.init(texto: "a", vezes: 6, ultima: d0.addingTimeInterval(-120 * 86400)), d0) < Sugestoes.nota(.init(texto: "b", vezes: 2, ultima: d0), d0))
         prova("Sugestões: enquanto você escreve, os pedidos parecidos", Sugestoes.completar("compromissos ama", us, agora: d0).count == 1 && Sugestoes.completar("e-mails", us, agora: d0) == ["Resume os e-mails de hoje"] && Sugestoes.completar("x", us).isEmpty && Sugestoes.registrar("oi", em: us) == us)
         let pr = Trabalho(id: "p", ia: Catalogo.claude, titulo: "Proposta da oficina", app: nil, endereco: nil, desde: d0)
-        let ag = Sugestoes.agora(esperas: [], prontas: [pr], compromissos: [Compromisso(id: "c", titulo: "Alinhamento", inicio: d0.addingTimeInterval(3600), fim: nil, local: "", link: nil, diaInteiro: false)], comDante: true, agora: d0)
-        prova("Sugestões: o que está acontecendo agora vira pedido pronto", ag.map(\.texto) == ["Abre a conversa Proposta da oficina no Claude", "Dante, confere se a reunião Alinhamento tem pauta e link"] && Sugestoes.agora(esperas: [], prontas: [], compromissos: [], comDante: false, agora: d0).isEmpty)
-        prova("Sugestões: o pedido pronto abre a conversa certa", Ordem.ler(ag[0].texto) == Ordem(ia: Catalogo.claude, alvo: .conversa("Proposta da oficina"), mensagem: "") && Ordem.ler(ag[1].texto).ia == Catalogo.dante)
+        let sa = Sugestoes.agora(esperas: [], prontas: [pr], compromissos: [Compromisso(id: "c", titulo: "Alinhamento", inicio: d0.addingTimeInterval(3600), fim: nil, local: "", link: nil, diaInteiro: false)], comDante: true, agora: d0)
+        prova("Sugestões: o que está acontecendo agora vira pedido pronto", sa.map { $0.texto } == ["Abre a conversa Proposta da oficina no Claude", "Dante, confere se a reunião Alinhamento tem pauta e link"] && Sugestoes.agora(esperas: [], prontas: [], compromissos: [], comDante: false, agora: d0).isEmpty)
+        prova("Sugestões: o pedido pronto abre a conversa certa", Ordem.ler(sa[0].texto) == Ordem(ia: Catalogo.claude, alvo: .conversa("Proposta da oficina"), mensagem: "") && Ordem.ler(sa[1].texto).ia == Catalogo.dante)
 
         func m(_ p: String, _ t: String, _ pai: Int, sub: String = "", cls: String = "") -> NoAX { NoAX(el: nil, papel: p, texto: t, pai: pai, sub: sub, classes: cls) }
         let barra = [m("AXGroup", "", -1, sub: "AXLandmarkNavigation"), m("AXLink", "Proposta da oficina", 0), m("AXImage", "", 1, cls: "size-4 animate-spin text-orange"),
