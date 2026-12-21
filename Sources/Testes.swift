@@ -174,8 +174,8 @@ enum Testes {
         prova("Lista lateral: conversas em andamento", Detector.naLista(lateral) == ["Proposta da oficina", "Relatório do trimestre"])
         prova("Lista lateral: conversa à espera da sua resposta", Detector.naLista(lateral, Detector.ehEspera) == ["Plano de aula"])
         // Consumo das IAs
-        let barra = #"{"model":{"display_name":"Opus"},"rate_limits":{"five_hour":{"used_percentage":38.4,"resets_at":1893456000},"seven_day":{"used_percentage":61,"resets_at":"2030-01-05T12:00:00Z"}}}"#
-        let cl = FonteConsumo.lerClaude(Data(barra.utf8), quando: Date())
+        let barraJSON = #"{"model":{"display_name":"Opus"},"rate_limits":{"five_hour":{"used_percentage":38.4,"resets_at":1893456000},"seven_day":{"used_percentage":61,"resets_at":"2030-01-05T12:00:00Z"}}}"#
+        let cl = FonteConsumo.lerClaude(Data(barraJSON.utf8), quando: Date())
         prova("Consumo: o Claude vem da barra do Claude Code, com as duas janelas e a renovação", cl?.curta?.usado == 38.4 && cl?.longa?.usado == 61 && cl?.curta?.renova == Date(timeIntervalSince1970: 1893456000) && cl?.longa?.renova != nil && abs((cl?.livre ?? 0) - 0.39) < 0.001 && FonteConsumo.lerClaude(Data("{}".utf8), quando: Date()) == nil)
         let codex = #"{"timestamp":"2026-12-21T12:00:00.000Z","type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"primary":{"used_percent":12.0,"window_minutes":300,"resets_at":1893456000},"secondary":{"used_percent":88.0,"window_minutes":10080,"resets_in_seconds":3600}}}}"#
         let cx = FonteConsumo.lerCodex("{\"type\":\"session_meta\"}\n" + codex + "\n{\"type\":\"event_msg\",\"payload\":{\"type\":\"agent_message\"}}")
