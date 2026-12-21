@@ -42,6 +42,7 @@ NOS = [
     no("obj_agenda", "corpo", [260, 270], None, False), no("calendario", "obj_agenda", [350, 192], "calendario"),
     no("obj_lembrete", "corpo", [260, 270], None, False), no("despertador", "obj_lembrete", [350, 190], "despertador"),
     no("obj_pronto", "corpo", [260, 270], None, False), no("medalha", "obj_pronto", [350, 150], "medalha"), no("brilho", "obj_pronto", [389, 95], "brilho"),
+    no("obj_aviso", "corpo", [260, 270], None, False), no("ondas", "obj_aviso", [350, 150], "ondas"), no("sino", "obj_aviso", [350, 104], "sino"),
     no("z1", "tudo", [317, 77], "z1", False),
     no("z2", "tudo", [347, 47], "z2", False),
     no("cora1", "tudo", [61, 89], "cora1", False),
@@ -131,6 +132,10 @@ ESTADOS["recado-agenda"] = recado("obj_agenda", "olhos_aberto", "agenda", [t("ca
 ESTADOS["recado-lembrete"] = recado("obj_lembrete", "olhos_alerta", "relogio", [t("despertador", "rotacao", 1.4, [0, -9, 9, -9, 9, -9, 9, 0, 0], [0, .06, .12, .18, .24, .3, .36, .42, 1], 0, "linear")])
 ESTADOS["recado-pronto"] = recado("obj_pronto", "olhos_feliz", "visto", [t("medalha", "escalaX", 2.2, [1, .12, 1, 1], [0, .12, .24, 1]), t("brilho", "opacidade", 1.1, [.1, 1, .1]), t("brilho", "rotacao", 2.2, [0, 90], None, 0, "linear")])
 
+# Aviso do Dante: o sino balança na pata erguida e as ondas do toque pulsam dos dois lados.
+ESTADOS["recado-aviso"] = recado("obj_aviso", "olhos_alerta", "sino", [t("sino", "rotacao", .9, [0, -16, 13, -10, 7, -4, 0, 0], [0, .08, .18, .28, .38, .48, .58, 1]),
+    t("ondas", "opacidade", .9, [0, 1, .8, 0, 0], [0, .1, .4, .62, 1]), t("ondas", "escalaX", .9, [.78, 1, 1.08, 1.1, .78], [0, .1, .4, .62, 1])], 6)
+
 # O lenço laranja aparece quando há autonomia ligada; balança em qualquer estado.
 LENCO = [t("lenco", "rotacao", 2.2, [-3, 4, -3])]
 
@@ -153,6 +158,8 @@ LCD = {
  "envelope": [quadro("", "..##############", "..##..........##", "..#.##......##.#", "..#...##..##...#", "..#.....##.....#", "..#............#", "..#............#", "..##############"), quadro(".......##", ".....##..##", "...##......##", "..##.######.##", "..#..#....#..#", "..#.##....##.#", "..#...####...#", "..#..........#", "..############")],
  "agenda": [quadro("....##....##", "..############", "..############", "..#..........#", "..#.##.##.##.#", "..#..........#", "..#.##.##.##.#" if i == 0 else "..#.##....##.#", "..#..........#", "..#.##.##.##.#", "..#..........#", "..############") for i in range(2)],
  "relogio": [quadro("...##......##", "..##.######.##", "....##....##", "...##..##..##", "...#...##...#", "...#...##...#" if i == 0 else "...#...####.#", "...#...####.#" if i == 0 else "...#........#", "...##......##", "....##....##", ".....######", "....#......#") for i in range(2)],
+ "sino": [quadro("", "........##", "......######", ".#...########...#", ".#...########...#", ".....########", "....##########", "...############", "..##############", "........##"),
+          quadro("", "........##", "......######", ".....########", ".....########", ".....########", "....##########", "...############", "..##############", ".........##")],
  "duvida": [quadro("", "......#####", ".....##...##", "..........##", ".........##", "........##", "........##", "", "........##", "........##")],
 }
 _D3 = {"0":"###|#.#|#.#|#.#|###","1":".#.|##.|.#.|.#.|###","2":"###|..#|###|#..|###","3":"###|..#|.##|..#|###","4":"#.#|#.#|###|..#|..#",

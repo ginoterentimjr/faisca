@@ -110,9 +110,10 @@ extension RecadoDante {
         case .agenda: return .dantePergunta
         case .whatsapp, .email:
             if !botoes.isEmpty || respostaLivre != nil || titulo.lowercased().hasPrefix("pede ") { return .dantePergunta }
-            if etiquetas.contains("white_check_mark") { return .andamento }          // "E-mail enviado a…": só registro
+            // "E-mail enviado a…": com prioridade 3 é a resposta a um pedido seu; abaixo disso, só registro (docs/AVISOS_DO_DANTE.md).
+            if etiquetas.contains("white_check_mark") { return prioridade >= 3 ? .danteRetorno : .andamento }
             return tipo == .email ? .email : .whatsapp
-        case .pronto: let t = titulo.lowercased(); return prioridade >= 3 && !t.hasPrefix("e-mail enviado") && !t.hasPrefix("caixa do dante") ? .danteRetorno : .andamento
+        case .pronto: return prioridade >= 3 && !titulo.lowercased().hasPrefix("caixa do dante") ? .danteRetorno : .andamento
         }
     }
 }

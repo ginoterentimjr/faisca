@@ -1,6 +1,9 @@
 - Trabalhando agora: a Faísca lê a lista lateral do Claude à parte e mostra todas as conversas em processamento, e não só a que está aberta. Quando uma delas termina, ela avisa.
 - Conversa que espera você na lista lateral do Claude (sinal ou rótulo de espera) vira aviso na hora, sem precisar abri-la.
 - Toda notificação das IAs no macOS chega à Faísca, mesmo quando o texto não diz o que a IA quer, e o aviso só sai quando você abre a conversa dele (estar no Claude, em outra conversa, não basta).
+- Aviso do Dante com animação própria: a chita ergue um sino dourado que balança, com as ondas do toque. Os recados seguem o combinado com o Dante (docs/AVISOS_DO_DANTE.md).
+- Conversa do Claude que termina enquanto você está em outra conversa do Claude também avisa na hora.
+- O diagnóstico das IAs mostra a hora exata (com segundos) e a origem de cada detecção: lista lateral, conversa aberta ou notificação do macOS.
 - Canal do Dante: depois de uma queda (Mac dormindo, troca de rede), a Faísca retoma do último sinal e recebe o que chegou nesse intervalo.
 - O diagnóstico das IAs mostra também o canal do Dante e o que a Faísca fez com cada um dos últimos recados.
 - O diagnóstico das IAs mostra as últimas notificações que a Faísca viu e se as reconheceu.

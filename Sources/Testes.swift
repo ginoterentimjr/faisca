@@ -111,6 +111,7 @@ enum Testes {
         prova("Avisos: cada recado do Dante no seu assunto", RecadoDante.exemplo(.pergunta).aviso == .dantePergunta && RecadoDante.exemplo(.whatsapp).aviso == .dantePergunta && RecadoDante.exemplo(.agenda).aviso == .dantePergunta && RecadoDante.exemplo(.pronto).aviso == .danteRetorno
               && RecadoDante.exemplo(.erro).aviso == .problema && RecadoDante.exemplo(.lembrete).aviso == .lembrete && RecadoDante.exemplo(.email).aviso == .email && rec("🛠️ Em produção: x", 3, ["hammer_and_wrench"]).aviso == .andamento
               && rec("✅ E-mail enviado a Fulano", 2, ["white_check_mark"]).aviso == .andamento && rec("✅ Caixa do Dante voltou", 3, ["white_check_mark"]).aviso == .andamento && rec("✅ Marca a reunião de terça", 3, ["white_check_mark"]).aviso == .danteRetorno)
+        prova("Avisos: o combinado com o Dante (prioridade 4 chama, 3 com visto é resposta, o resto guarda)", rec("🔔 Dante: teste da Faísca", 4, ["bell"]).aviso == .problema && rec("🔔 Dante: teste da Faísca", 4, ["bell"]).tipo.estado == "recado-aviso" && rec("✅ E-mail enviado a Fulano", 3, ["white_check_mark"]).aviso == .danteRetorno && rec("🛠️ Em produção: x", 3, ["hammer_and_wrench"]).aviso == .andamento && RecadoDante.Tipo.allCases.allSatisfy { $0.estado.hasPrefix("recado-") })
         let emailComum = rec("✉️ Fulano: Proposta", 3, ["incoming_envelope"]), emailImp = rec("✉️ Fulano: Proposta", 3, ["incoming_envelope", "importante"])
         prova("Avisos: e-mail e WhatsApp só contam como importantes quando o Dante marca", emailComum.aviso == .email && !emailComum.importante && emailImp.importante && rec("💬 WhatsApp de Fulano", 3, ["speech_balloon", "importante"]).aviso == .whatsapp && rec("💬 WhatsApp de Fulano", 3, ["speech_balloon"]).importante == false)
         let rg = Ajustes()
@@ -237,7 +238,7 @@ enum Testes {
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
         let noite = cal.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 23))!
         prova("Autonomia da noite termina na manhã seguinte", cal.dateComponents([.day, .hour], from: Autonomias.proximaHora(9, depoisDe: noite, calendario: cal)) == DateComponents(day: 21, hour: 9))
-        prova("Recursos: esqueleto da chita completo", Esqueleto.carregar().map { e in ["tranquila", "trabalhando", "chamando", "comemorando", "carinho", "dormindo", "confusa", "atualizando", "brava"].allSatisfy { e.estados[$0] != nil } && RecadoDante.Tipo.allCases.map(\.estado).allSatisfy { e.estados[$0] != nil } && e.numero(12).count == 12 } ?? false)
+        prova("Recursos: esqueleto da chita completo", Esqueleto.carregar().map { e in ["tranquila", "trabalhando", "chamando", "comemorando", "carinho", "dormindo", "confusa", "atualizando", "brava", "recado-aviso", "recado-pronto", "recado-email"].allSatisfy { e.estados[$0] != nil } && RecadoDante.Tipo.allCases.map(\.estado).allSatisfy { e.estados[$0] != nil } && e.numero(12).count == 12 } ?? false)
         print("\(total - falhas) de \(total) provas corretas"); return falhas == 0 ? 0 : 1
     }
 

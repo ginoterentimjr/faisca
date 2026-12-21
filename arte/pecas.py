@@ -226,6 +226,18 @@ P["medalha"] = ([302, 90, 96, 116], f"""
  {pixels(VISTO, 332.500, 121, 5, "#FFB45A")}<path d="M322 118L350 102" stroke="#fff" stroke-opacity=".6" stroke-width="3" stroke-linecap="round"/>""")
 P["brilho"] = ([372, 78, 34, 34], f'<path d="M389 80C390.500 90 394 93.500 404 95C394 96.500 390.500 100 389 110C387.500 100 384 96.500 374 95C384 93.500 387.500 90 389 80Z" fill="{OURO_CL}" stroke="{OURO}" stroke-width="1.400"/>')
 
+# Aviso do Dante: um sino dourado com faixa laranja, que balança, e as ondas do toque.
+P["sino"] = ([302, 94, 96, 114], f"""
+ <circle cx="350" cy="104" r="6.500" fill="none" stroke="#7C5E25" stroke-width="5"/><circle cx="350" cy="104" r="6.500" fill="none" stroke="url(#metal)" stroke-width="2.800"/>
+ <circle cx="350" cy="197" r="7.500" fill="{TERRA}" stroke="{TINTA}" stroke-width="2"/>
+ <path d="M350 110C328 110 320 128 320 150C320 166 316 174 308 183H392C384 174 380 166 380 150C380 128 372 110 350 110Z" fill="url(#metal)" stroke="#7C5E25" stroke-width="2.400" stroke-linejoin="round"/>
+ <path d="M320.600 156H379.400L380.400 166H319.600Z" fill="url(#pano)"/>
+ <rect x="305" y="181" width="90" height="11" rx="5.500" fill="url(#metal)" stroke="#7C5E25" stroke-width="2.200"/>
+ <path d="M333 135C334 124 340 118 347 117" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="3.400" stroke-linecap="round"/>""")
+P["ondas"] = ([274, 112, 152, 76], f"""
+ <path d="M300 130C293 141 293 157 300 168M400 130C407 141 407 157 400 168" fill="none" stroke="{LARANJA}" stroke-width="4.400" stroke-linecap="round"/>
+ <path d="M288 120C278 138 278 160 288 178M412 120C422 138 422 160 412 178" fill="none" stroke="{LARANJA}" stroke-opacity=".6" stroke-width="4.400" stroke-linecap="round"/>""")
+
 def svg(nome, escala=1):
     (x, y, w, h), corpo = P[nome]
     return f'<svg xmlns="http://www.w3.org/2000/svg" width="{w*escala}" height="{h*escala}" viewBox="{x} {y} {w} {h}">{DEFS}{corpo}</svg>'

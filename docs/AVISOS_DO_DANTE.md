@@ -38,9 +38,9 @@ O Dante publica em JSON (`POST https://ntfy.sh/`, com o token da conta Supporter
 
 | priority | Significado | O que a Faísca faz |
 |---|---|---|
-| 4 ou 5 | Precisa do Gino: pergunta, aprovação, e-mail ou mensagem importante, cliente sem resposta, possível abuso, lembrete, falha | Chama: som, voz (pela regra do assunto) e notificação |
-| 3 com a etiqueta `white_check_mark` | Resposta a um pedido do Gino (trabalho pronto) | Mostra como resposta |
-| 1 a 3 | Informativo | Guarda, sem chamar |
+| 4 ou 5 | Precisa do Gino: pergunta, aprovação, e-mail ou mensagem importante, cliente sem resposta, possível abuso, lembrete, falha | Chama: animação do assunto, som, voz (pela regra do assunto) e notificação |
+| 3 com a etiqueta `white_check_mark` | Resposta a um pedido do Gino (trabalho pronto) | Mostra como resposta, com a medalha, e fala |
+| 1 a 3 | Informativo | Guarda em "Recados do Dante" (menu do botão direito e painel de avisos), sem chamar |
 
 **Etiquetas (`tags`): o assunto**
 
@@ -85,3 +85,15 @@ No painel do Dante, o aviso de teste publica:
 - etiqueta `bell`.
 
 Se ele aparece no app do ntfy do celular e não na Faísca, o problema está do lado da Faísca: canal não colado, token errado, Faísca fechada ou regra do assunto "Aviso" em "Só guarda". O primeiro teste foi publicado em 20/12/2026, às 23h59 (horário de Brasília), e está no canal.
+
+## 6. Do lado da Faísca
+
+- **Animação de cada aviso.** Todo recado do Dante tem animação própria: a chita ergue o objeto do assunto na pata direita. WhatsApp, telefone e balão; e-mail, envelope com a carta subindo; pergunta, placa com o ponto de interrogação; agenda, calendário; lembrete, despertador tocando; pronto, medalha com o visto; aviso geral, `hammer_and_wrench` e problema (`bell`, `warning`, `x`, `rotating_light`), sino dourado balançando com as ondas do toque. Na falha, a chita fica brava por alguns segundos antes do sino.
+- **Regras do Gino.** Em **Ajustes › Avisos**, cada assunto tem a sua regra (avisa sempre, só os importantes ou só guarda). Na configuração inicial: resposta do Dante, pergunta, agenda, lembrete e problema avisam sempre; e-mail e WhatsApp só quando importantes (prioridade 4 ou 5, ou a etiqueta `importante`); informativo só guarda.
+- **Exceção.** "Caixa do Dante…" com `white_check_mark` e prioridade 3 é tratado como informativo, porque não responde a um pedido do Gino. O ideal é o Dante publicar esse aviso com prioridade 2.
+- **Queda do canal.** A Faísca anota o último sinal do canal (abertura, presença a cada 45 segundos ou recado) e, ao reconectar, pede ao ntfy tudo o que chegou desde esse momento. Nada se perde quando o Mac dorme ou troca de rede.
+- **Diagnóstico.** No botão direito da Faísca, **Diagnóstico das IAs** mostra se o canal está informado e ligado, a hora do último sinal e os últimos recados, com o que a Faísca fez com cada um (mostrado e falado, mostrado em silêncio ou guardado, e por qual regra).
+
+## 7. Como manter este combinado
+
+Qualquer mudança de um dos lados (prioridade, etiqueta nova, botão novo, caminho novo da API) entra neste arquivo, no ramo `main` do repositório `faisca`, no mesmo dia da mudança. Quem mudar avisa o Gino, e o outro lado confere aqui antes de publicar.

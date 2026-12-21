@@ -16,7 +16,8 @@ struct RecadoDante: Equatable, Identifiable {
         var nome: String { switch self { case .whatsapp: return "WhatsApp"; case .email: return "E-mail"; case .pergunta: return "Pergunta"; case .agenda: return "Agenda"; case .lembrete: return "Lembrete"; case .pronto: return "Pronto"; case .erro: return "Problema"; case .aviso: return "Aviso" } }
         var simbolo: String { switch self { case .whatsapp: return "message.fill"; case .email: return "envelope.fill"; case .pergunta: return "questionmark"; case .agenda: return "calendar"; case .lembrete: return "alarm.fill"; case .pronto: return "checkmark"; case .erro: return "flame.fill"; case .aviso: return "exclamationmark" } }
         var cor: UInt32 { switch self { case .whatsapp: return 0x2F7D50; case .email: return 0x35608F; case .pergunta: return 0x8A6420; case .agenda: return 0xB04A1C; case .lembrete: return 0x9A5A12; case .pronto: return 0x4F6E44; case .erro: return 0xB3261E; case .aviso: return 0xB04A1C } }
-        var estado: String { self == .erro || self == .aviso ? "chamando" : "recado-" + rawValue }
+        /// Todo recado do Dante tem a sua animação: o objeto do assunto, e o sino para avisos gerais e problemas.
+        var estado: String { self == .erro || self == .aviso ? "recado-aviso" : "recado-" + rawValue }
     }
     var tipo: Tipo {
         let t = titulo.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil), e = Set(etiquetas)

@@ -220,7 +220,8 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         let v = "Voz: \(ajustes.voz ? "ligada" : "desligada"), avisos \(PerfilDeAvisos.de(ajustes.avisos)?.nome.lowercased() ?? "personalizados"), microfone \(ajustes.vozMicrofone.nome.lowercased()). \(vozCalada ?? "Sem registro de silêncio.") Conversas silenciadas: \(ajustes.silenciadas.count). Agenda: \(compromissos.count) compromissos lidos\(agendaLidaEm.map { " às " + AjustesView.dia($0) } ?? "")."
         let sinal = FonteDante.ultimoSinal.map { AjustesView.dia($0) } ?? "nunca"
         let dn = "Dante: " + (!danteComCanal ? "canal de avisos não informado em Ajustes, Conexões." : iaDanteLigada != true ? "canal informado, mas o Dante está desligado em Ajustes, IAs." : (situacaoDante ?? "conectado") + ". Último sinal do canal: \(sinal).") + (historicoDante.isEmpty ? " Nenhum recado recebido desde que a Faísca abriu." : "\nÚltimos recados:\n" + historicoDante.joined(separator: "\n"))
-        if demonstracao { f(v + "\n\n" + dn) } else { telas.diagnosticar { f(v + "\n\n" + dn + "\n\n" + $0) } }
+        let dt = "Detecções das IAs, na hora exata: " + (deteccoes.isEmpty ? "nenhuma desde que a Faísca abriu." : "\n" + deteccoes.joined(separator: "\n"))
+        if demonstracao { f(v + "\n\n" + dn + "\n\n" + dt) } else { telas.diagnosticar { f(v + "\n\n" + dn + "\n\n" + dt + "\n\n" + $0) } }
     }
 
     private func receberManus(_ lista: [Pedido], ativas: [FonteManus.Tarefa]) {
@@ -241,8 +242,8 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         acompanhar(visoes)
         for v in visoes {
             // Com a conversa à frente, você já está vendo a pergunta.
-            if v.esperando, v.achado == nil, aFrente != v.ia { esperar(v.ia, v.titulo, v.app, v.pagina, &vistos) }
-            for t in v.esperandoNaLista where t != v.titulo { esperar(v.ia, t, v.app, caderno.lista.first { $0.ia == v.ia.id && $0.titulo == t }?.endereco, &vistos) }
+            if v.esperando, v.achado == nil, aFrente != v.ia { esperar(v.ia, v.titulo, v.app, v.pagina, &vistos, fonte: "conversa aberta") }
+            for t in v.esperandoNaLista where t != v.titulo { esperar(v.ia, t, v.app, caderno.lista.first { $0.ia == v.ia.id && $0.titulo == t }?.endereco, &vistos, fonte: "lista lateral") }
         }
         for p in pedidos where p.ehEspera && !vistos.contains(p.id) && visoes.contains(where: { $0.ia == p.ia }) {
             let aberta = visoes.contains { $0.ia == p.ia && $0.titulo == p.conversaID && $0.esperando }
@@ -256,6 +257,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             vistos.insert(id); faltas[id] = 0
             if let e = v.elementos { elementos[id] = e }
             let responde = v.elementos != nil
+            if !pedidos.contains(where: { $0.id == id }) { anotar(v.ia, v.titulo, "pedido de autorização", fonte: "conversa aberta") }
             chegou(Pedido(id: id, ia: v.ia, conversaID: v.titulo, conversa: v.titulo, texto: a.texto.isEmpty ? "Pedido de autorização sem descrição legível." : a.texto, respostas: a.respostas,
                           canal: responde ? .tela(0, permite: true, nega: true) : .aviso, risco: Risco.ler(a.texto), endereco: v.endereco, app: v.app))
         }
@@ -266,9 +268,16 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         }
     }
 
-    private func esperar(_ ia: IA, _ titulo: String, _ app: String, _ pagina: URL?, _ vistos: inout Set<String>) {
+    /// O momento exato em que a Faísca percebeu cada mudança, e por onde: para conferir se ela chega na hora ou só quando você passa o mouse.
+    private var deteccoes: [String] = []
+    private func anotar(_ ia: IA, _ conversa: String, _ o: String, fonte: String) {
+        let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
+        deteccoes.insert("\(f.string(from: Date())) \(ia.nome), \(conversa.aparado(36)): \(o), pela \(fonte)", at: 0); if deteccoes.count > 10 { deteccoes.removeLast() }
+    }
+    private func esperar(_ ia: IA, _ titulo: String, _ app: String, _ pagina: URL?, _ vistos: inout Set<String>, fonte: String) {
         guard !pedidos.contains(where: { $0.ia == ia && $0.conversaID == titulo && !$0.ehEspera }) else { return }
         let id = "espera:" + ia.id + ":" + titulo; vistos.insert(id); faltas[id] = 0
+        if !pedidos.contains(where: { $0.id == id }) { anotar(ia, titulo, "espera você", fonte: fonte) }
         chegou(Pedido(id: id, ia: ia, conversaID: titulo, conversa: titulo, texto: "Esta conversa parou e espera a sua resposta.", respostas: [], canal: .aviso, risco: Risco(), endereco: pagina.map { ConversaIA(ia: ia.id, titulo: titulo, endereco: $0).paraAbrir }, app: app))
     }
     private func acompanhar(_ visoes: [FonteTelas.Visao]) {
@@ -285,7 +294,8 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             let listada = t.map { t in visoes.contains { $0.ia == t.ia && $0.listados.contains(t.titulo) } } ?? false
             let certo = certos.remove(k) != nil, firme = (vezes.removeValue(forKey: k) ?? 0) >= 3
             trabalhando[k] = nil; detalhes[k] = nil; ausencias[k] = nil
-            if let t, agora.timeIntervalSince(t.desde) > 20, aFrente != t.ia, (certo && aberta) || (firme && listada && !aberta) { terminou(t) }
+            // Avisa mesmo com o Claude à frente, quando a conversa que terminou não é a que você está vendo.
+            if let t, agora.timeIntervalSince(t.desde) > 20, !(aFrente == t.ia && aberta), (certo && aberta) || (firme && listada && !aberta) { anotar(t.ia, t.titulo, "terminou", fonte: aberta ? "conversa aberta" : "lista lateral"); terminou(t) }
         }
         for (k, t) in vivos { ausencias[k] = nil; vezes[k, default: 0] += 1; if trabalhando[k] == nil { trabalhando[k] = agora; detalhes[k] = t } }
         vezes = vezes.filter { trabalhando[$0.key] != nil || vivos[$0.key] != nil }
@@ -293,6 +303,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     }
 
     private func receber(_ a: FonteTelas.Aviso) {
+        anotar(a.ia, a.titulo, a.tipo == .conclusao ? "concluiu" : a.tipo == .pedido ? "pede você" : "aviso", fonte: "notificação do macOS")
         if a.tipo == .conclusao { concluiu(a.ia, conversa: a.titulo); return }
         let t = a.corpo.isEmpty ? a.titulo : a.corpo
         chegou(Pedido(id: "aviso:" + a.ia.id + ":" + a.titulo + ":" + a.corpo, ia: a.ia, conversaID: a.titulo, conversa: a.titulo, texto: t, respostas: ["Responder na conversa"], canal: .aviso, risco: Risco.ler(t), endereco: nil, app: a.app))
