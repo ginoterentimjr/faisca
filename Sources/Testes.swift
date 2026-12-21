@@ -195,6 +195,10 @@ enum Testes {
         prova("Lista lateral: o sinal de espera marca a conversa da própria linha, mesmo sem abri-la", Detector.pedindo(esperas) == ["Proposta da oficina", "Plano de aula"])
         let amarelas = [m("AXGroup", "", -1, sub: "AXLandmarkNavigation"), m("AXLink", "Planilha de inscritos", 0), m("AXGroup", "", 1, cls: "size-2 rounded-full bg-yellow-400"), m("AXLink", "Proposta", 0), m("AXGroup", "", 3, cls: "size-2 rounded-full bg-amber-500"), m("AXLink", "Agenda", 0), m("AXImage", "", 5, cls: "size-4")]
         prova("Lista lateral: as bolinhas amarelas marcam as conversas em andamento, todas de uma vez", Detector.emAndamento(amarelas, desde: 0) == ["Planilha de inscritos", "Proposta"])
+        let rascunho = [m("AXGroup", "", -1), m("AXGroup", "", 0), m("AXGroup", "", 1), m("AXTextArea", "Preciso que você revise", 2), m("AXGroup", "", 1), m("AXCheckBox", "Pesquisa", 4), m("AXCheckBox", "Raciocínio estendido", 4), m("AXButton", "Send message", 4)]
+        prova("Espera: o seu rascunho na caixa de texto não é pergunta do Claude", !Detector.esperando(rascunho))
+        let cartao = rascunho + [m("AXGroup", "", 0), m("AXGroup", "Qual formato você prefere?", 8), m("AXRadioButton", "Relatório", 9), m("AXRadioButton", "Apresentação", 9), m("AXButton", "Enviar", 9)]
+        prova("Espera: o cartão de pergunta na conversa continua contando", Detector.esperando(cartao))
         prova("Lista lateral: sinal de espera dentro da conversa aberta não conta", Detector.pedindo([m("AXGroup", "", -1, sub: "AXLandmarkMain"), m("AXLink", "Ver arquivo", 0), m("AXImage", "", 1, cls: "needs-attention")]).isEmpty)
         prova("Lista lateral: ícone girando e botão de parar marcam a conversa da própria linha", Detector.emAndamento(barra, desde: 0) == ["Relatório", "Proposta da oficina", "Plano de aula"])
         prova("Lista lateral: o botão de parar de uma linha não marca a conversa aberta", !Detector.trabalhando(barra) && Detector.trabalhando(barra + [m("AXButton", "Parar resposta", -1)]))

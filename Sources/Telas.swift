@@ -33,8 +33,11 @@ enum Detector {
     /// A conversa aberta parou para ouvir você: um aviso de espera ou um cartão de pergunta com opções, no fim da conversa.
     static func esperando(_ nos: [NoAX]) -> Bool {
         if nos.prefix(160).contains(where: { ["AXStaticText", "AXGroup", "AXImage"].contains($0.papel) && ehEspera($0.texto) }) { return true }
-        let fim = nos.prefix(240), opcoes = fim.filter { $0.papel == "AXRadioButton" || $0.papel == "AXCheckBox" }.count
-        return opcoes >= 2 && fim.contains { n in botao(n) && n.texto.count <= 24 && fechaPergunta.contains { limpo(n.texto).hasPrefix($0) } }
+        // A caixa onde você escreve tem o botão de enviar e as chaves de ferramentas: com um rascunho seu, ela parece um cartão de pergunta, mas não é.
+        let caixa = nos.indices.first { nos[$0].papel == "AXTextArea" || nos[$0].papel == "AXTextField" }.map { Set(cadeia(nos, $0).prefix(3)) } ?? []
+        let fim = nos.indices.prefix(240).filter { caixa.isDisjoint(with: cadeia(nos, $0)) }
+        let opcoes = fim.filter { nos[$0].papel == "AXRadioButton" || nos[$0].papel == "AXCheckBox" }.count
+        return opcoes >= 2 && fim.contains { i in botao(nos[i]) && nos[i].texto.count <= 24 && fechaPergunta.contains { limpo(nos[i].texto).hasPrefix($0) } }
     }
     /// A leitura começa pelo fim da conversa: um "Pensando…" entre os primeiros itens é da resposta em curso.
     /// O botão de parar que aparece numa linha da lista lateral (ao passar o mouse) é daquela conversa, e não da que está aberta.
