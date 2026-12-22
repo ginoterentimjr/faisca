@@ -1,3 +1,5 @@
+- Espiando pela borda da tela, a Faísca agora se segura com as próprias patas, presas aos ombros: solta uma para dar tchau e continua agarrada com a outra. As patas soltas, que pareciam de outra pessoa, saíram do desenho.
+- Revisão das demais cenas: ela varre com as duas patas no cabo da vassoura, põe e tira o plugue com a pata, arremessa a lâmpada até a antena, escala agarrada à corda, segura o recibo, carimba onde a marca aparece, usa uma vareta no gráfico e no quadro, encosta o pincel na tela e joga cada bloco da torre com a própria pata.
 - Cinquenta cenas novas, quase cem no total: ela caça o próprio rabo, entra na caixa, empurra o copo, abre a barriga e sobra um parafuso, trava em 99%, fala no mudo, faz malabarismo com prazos, pinta o seu retrato, mergulha, acampa, sobe na árvore e não sabe descer. Nenhuma se repete antes de todas passarem.
 - Festa com bolo no seu aniversário (informe o dia em Ajustes), no Natal e na virada do ano.
 - De quatro, como chita de verdade: antes de dormir, ela anda em círculos em volta do mesmo lugar, e nas disparadas galopa, com a cauda esticada.
