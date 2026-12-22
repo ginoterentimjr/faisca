@@ -1,3 +1,4 @@
+- De quatro, como chita de verdade: antes de dormir, ela anda em círculos em volta do mesmo lugar, e nas disparadas galopa, com a cauda esticada.
 - Escrita refeita: o braço que escreve agora é o dela. Nasce no ombro, estica até a letra e volta ao lado do corpo, com ela inteira em cena acompanhando a frase. Também escreve com mais frequência, a cada dez minutos, mais ou menos, sempre em outra forma: unha, canetão, lista, bilhete ou post-its.
 - As marcas da casa entram em cena: a moeda e a placa Rethinking Learning, e o estandarte do MBA, com direito a capelo.
 - Travessuras pela tela: a Faísca toma posição de largada, dispara, some por um lado, atravessa a parte de baixo e volta pelo outro. Às vezes reaparece por uma borda ao acaso, segura a tela com as patas e encara você (ou só parece entediada). Um clique a pega no flagra. Desliga em Ajustes.

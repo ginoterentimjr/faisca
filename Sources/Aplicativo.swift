@@ -239,7 +239,7 @@ final class Fotos {
         prova("Cenas: as \(JanelaChita.historias.count) micro-histórias tocam no aplicativo", todas && JanelaChita.historias.count >= 42)
         let casa = chita.painel.frame.origin, telaDela = NSScreen.screens[0].frame
         func emCasa() -> Bool { hypot(chita.painel.frame.minX - casa.x, chita.painel.frame.minY - casa.y) < 2 }
-        chita.demonstrarGesto("historia-disparada-esq"); await esperar(1.6); foto("vida-corre-1"); await esperar(1.6); prova("Disparada: ela some da tela", !telaDela.intersects(chita.painel.frame))
+        chita.demonstrarGesto("historia-disparada-esq"); await esperar(1.6); foto("vida-corre-1"); await esperar(0.8); foto("vida-corre-0"); await esperar(0.8); prova("Disparada: ela some da tela", !telaDela.intersects(chita.painel.frame))
         await esperar(1); foto("vida-corre-2"); prova("Disparada: atravessa a parte de baixo", chita.painel.frame.minY <= (NSScreen.screens[0].visibleFrame.minY + 2)); await esperar(3.6); prova("Disparada: volta ao lugar", emCasa()); await esperar(0.8); foto("vida-corre-3")
         for b in ["esq", "dir", "topo"] {
             chita.demonstrarGesto("historia-susto-" + b); await esperar(6.8); foto("vida-susto-" + b)
@@ -251,7 +251,7 @@ final class Fotos {
         chita.demonstrarGesto("gesto-passeio-esq"); await esperar(2.9); prova("Passeio: a janela anda durante o gesto", chita.painel.frame.minX < x0 - 20)
         await esperar(4.2); prova("Passeio: ela volta ao lugar de onde saiu", abs(chita.painel.frame.minX - x0) < 2)
         central.demonstrar("dormindo"); await esperar(1); foto("vida-sono-0-base")
-        for (g, t) in [("sono-deitar", 2.2), ("sono-espia", 3.0), ("sono-vira", 7.0), ("sono-coca", 5.4), ("sono-acorda", 3.6)] { prova("Sono: \(g) começa na hora", chita.demonstrarGesto(g) != nil); await esperar(t); foto("vida-\(g)") }
+        for (g, t) in [("sono-deitar", 4.4), ("sono-espia", 3.0), ("sono-vira", 7.0), ("sono-coca", 5.4), ("sono-acorda", 3.6)] { prova("Sono: \(g) começa na hora", chita.demonstrarGesto(g) != nil); await esperar(t); foto("vida-\(g)") }
         central.demonstrar("tranquila"); await esperar(0.5)
         chita.demonstrarGesto("historia-bote"); await esperar(1); central.demonstrar("claude"); await esperar(0.5)
         prova("Cena: um pedido interrompe a história na hora", chita.demonstrarGesto("gesto-vigia") != nil); central.demonstrar("tranquila"); await esperar(0.5)

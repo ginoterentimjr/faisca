@@ -32,7 +32,11 @@ export function criarFaisca(alvo, R, img, tam) {
       else q = P[t.prop];
       anims.push(e.animate(t.valores.map((v, i) => ({ ...q(v), offset: t.tempos[i], easing: cv })), { duration: t.dur * 1000, iterations: Infinity, delay: t.atraso * 1000, fill: 'backwards' }));
     }
-    for (const n in porNo) { const { escalaX: X, escalaY: Y } = porNo[n], b = Y || X; anims.push(el[n].animate(b.valores.map((v, i) => ({ scale: X && Y ? `${X.valores[i]} ${Y.valores[i]}` : X ? `${v} 1` : `1 ${v}`, offset: b.tempos[i], easing: b.curva === 'linear' ? 'linear' : 'ease-in-out' })), { duration: b.dur * 1000, iterations: Infinity, delay: b.atraso * 1000, fill: 'backwards' })); }
+    for (const n in porNo) { let { escalaX: X, escalaY: Y } = porNo[n];
+      if (X && Y && X.dur === Y.dur) {   // cada eixo tem os seus instantes: a prévia os soma
+        const em = (T, q) => { let i = 0; while (i < T.tempos.length - 2 && T.tempos[i + 1] < q) i++; const f = Math.min(1, Math.max(0, (q - T.tempos[i]) / (T.tempos[i + 1] - T.tempos[i] || 1))); return T.valores[i] + (T.valores[i + 1] - T.valores[i]) * f; };
+        const ts = [...new Set([...X.tempos, ...Y.tempos])].sort((a, b) => a - b), nx = { ...X, tempos: ts, valores: ts.map(q => em(X, q)) }; Y = { ...Y, tempos: ts, valores: ts.map(q => em(Y, q)) }; X = nx; }
+      const b = Y || X; anims.push(el[n].animate(b.valores.map((v, i) => ({ scale: X && Y ? `${X.valores[i]} ${Y.valores[i]}` : X ? `${v} 1` : `1 ${v}`, offset: b.tempos[i], easing: b.curva === 'linear' ? 'linear' : 'ease-in-out' })), { duration: b.dur * 1000, iterations: Infinity, delay: b.atraso * 1000, fill: 'backwards' })); }
     const q = E.lcd === 'contagem' ? [numero(f.contagem), Array(py).fill('.'.repeat(px))] : R.lcd[E.lcd]; let i = 0; pinta(q[0]);
     if (q.length > 1) tmr = setInterval(() => { i++; pinta(E.lcd === "contagem" ? q[i % 4 === 3 ? 1 : 0] : q[i % q.length]); }, E.lcd === "contagem" ? 280 : 650);
   };

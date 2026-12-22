@@ -292,7 +292,7 @@ final class PalcoChita: NSView {
             let a = CAKeyframeAnimation(keyPath: "opacity"); a.calculationMode = .discrete; a.values = [1 - dentro, dentro, 1 - dentro]; a.keyTimes = [0, NSNumber(value: sobe), NSNumber(value: desce), 1]
             a.duration = dur; a.isRemovedOnCompletion = false; a.fillMode = .both; l?.add(a, forKey: "opacidade")
         }
-        let braco = CALayer(); pai.insertSublayer(braco, below: pata); letras.append(braco)
+        let braco = CALayer(); braco.position = CGPoint(x: Self.folga.lado, y: Self.folga.topo); pai.insertSublayer(braco, below: pata); letras.append(braco)
         let tinta = NSColor(red: 0.165, green: 0.129, blue: 0.11, alpha: 1), pelo = NSColor(red: 0.929, green: 0.639, blue: 0.322, alpha: 1)
         for (cor, largura, dx, tracos, fase) in [(tinta, 25, 0, nil, 0), (pelo, 20.5, 0, nil, 0), (NSColor.white.withAlphaComponent(0.3), 4, -6, nil, 0), (tinta, 7, 4, [0.1, 27], 0), (tinta, 6, -4, [0.1, 27], 13)] as [(NSColor, CGFloat, CGFloat, [NSNumber]?, CGFloat)] {
             let l = CAShapeLayer(); l.fillColor = nil; l.strokeColor = cor.cgColor; l.lineWidth = largura; l.lineCap = .round; l.lineDashPattern = tracos; l.lineDashPhase = fase
