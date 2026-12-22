@@ -396,9 +396,15 @@ enum Testes {
         prova("Cenas: todas existem, com duração, e devolvem a chita à pose de onde saiu", Esqueleto.carregar().map { e in cenas.allSatisfy { g in
             guard let s = e.estados[g], let d = s.duracao, d > 2 else { return false }
             return s.trilhas.filter { abs($0.dur - d) < 0.001 && doCorpo.contains($0.no) }.allSatisfy { t in
-                let neutro = t.prop.hasPrefix("escala") ? 1.0 : 0; return abs((t.valores.first ?? 9) - neutro) < 0.001 && abs((t.valores.last ?? 9) - neutro) < 0.001 } } } ?? false)
+                let neutro = t.prop.hasPrefix("escala") || t.prop == "opacidade" ? 1.0 : 0; return abs((t.valores.first ?? 9) - neutro) < 0.001 && abs((t.valores.last ?? 9) - neutro) < 0.001 } } } ?? false)
         prova("Cenas: nenhuma trilha repetida no mesmo movimento", Esqueleto.carregar().map { e in cenas.allSatisfy { g in let c = (e.estados[g]?.trilhas ?? []).map { $0.no + "." + $0.prop }; return Set(c).count == c.count } } ?? false)
         prova("Cenas: vagalumes só à noite, e nada de cochilo no trabalho", !JanelaChita.elenco(trabalhando: false, hora: 14).contains("historia-vagalumes") && JanelaChita.elenco(trabalhando: false, hora: 21).contains("historia-vagalumes") && !JanelaChita.elenco(trabalhando: true, hora: 21).contains("historia-soneca") && !JanelaChita.elenco(trabalhando: false, hora: 21).contains("historia-sol"))
+        let telaT = NSRect(x: 0, y: 0, width: 1440, height: 900), utilT = NSRect(x: 0, y: 70, width: 1440, height: 805), casa = NSPoint(x: 1200, y: 80), tam = NSSize(width: 200, height: 220)
+        prova("Travessuras: termina sempre no lugar de onde saiu, e some por completo entre um lado e outro", [("disparada", 1.0), ("disparada", -1), ("susto-esq", 1), ("susto-dir", -1), ("susto-topo", 1)].allSatisfy { x in
+            let c = JanelaChita.caminho(x.0, lado: x.1, de: casa, tamanho: tam, tela: telaT, util: utilT, todas: telaT, sorte: 0.5)
+            return c.last?.ate == casa && !NSRect(origin: c[0].ate, size: tam).intersects(telaT) && (c.last?.de).map { !NSRect(origin: $0, size: tam).intersects(telaT) } == true && zip(c, c.dropFirst()).allSatisfy { $0.quando + $0.em <= $1.quando } })
+        prova("Travessuras: espiando, a janela fica encostada na borda e inteira na tela", ["susto-esq", "susto-dir", "susto-topo"].allSatisfy { t in [0.05, 0.95].allSatisfy { s in telaT.contains(NSRect(origin: JanelaChita.caminho(t, lado: 1, de: casa, tamanho: tam, tela: telaT, util: utilT, todas: telaT, sorte: s)[1].ate, size: tam)) } })
+        prova("Travessuras: não espia pela divisa com outro monitor", !JanelaChita.bordaLivre("historia-susto-dir", tela: telaT, outras: [telaT, telaT.offsetBy(dx: 1440, dy: 0)]) && JanelaChita.bordaLivre("historia-susto-esq", tela: telaT, outras: [telaT, telaT.offsetBy(dx: 1440, dy: 0)]))
         // O vidro: agenda, conquistas e elogios em frases curtas
         var cd = DateComponents(); cd.year = 2026; cd.month = 12; cd.day = 22; cd.hour = 13; cd.minute = 20
         let tarde = Calendar.current.date(from: cd)!, reuniao = Mural.Encontro(titulo: "Alinhamento do projeto | Zoom", inicio: tarde.addingTimeInterval(40 * 60), diaInteiro: false)
@@ -407,8 +413,10 @@ enum Testes {
         prova("Vidro: entregas de hoje e elogios, e o que passou de sete dias sai", mu.frases()[.conquista]?.first == "4 entregas hoje. rawr!" && mu.frases()[.elogio] == ["“Adorei a oficina!”"] && mu.frases()[.conquista]?.contains { $0.contains("Proposta") } == false)
         prova("Vidro: com compromisso perto, a agenda vem primeiro", mu.escolher(evitando: [], sorte: { 0 }) == "Alinhamento do projeto em 40 min" && mu.escolher(evitando: ["Alinhamento do projeto em 40 min"], sorte: { 0 }) != "Alinhamento do projeto em 40 min")
         prova("Vidro: título cortado não termina em conectivo", Mural.curto("Reunião com a equipe do projeto", 16) == "Reunião")
+        prova("Vidro: a lista do dia tem três linhas de verdade, com o compromisso na frente", mu.lista().count == 3 && mu.lista()[0].hasPrefix("• 14h Alinhamento") && mu.lista().contains("✓ 4 entregas feitas!"))
+        prova("Bilhete: o recado é sempre algo de verdade", (0..<20).allSatisfy { _ in !Mural.bobagens.contains(mu.recado(evitando: [])) } && Mural(agora: tarde).lista().count == 3)
         mu.podeCitar = false
-        prova("Vidro: visível na transmissão, nenhum título aparece", !(mu.frases().values.flatMap { $0 } + mu.bilhetes()).contains { $0.contains("Alinhamento") || $0.contains("Adorei") })
+        prova("Vidro: visível na transmissão, nenhum título aparece", !(mu.frases().values.flatMap { $0 } + mu.bilhetes() + mu.lista()).contains { $0.contains("Alinhamento") || $0.contains("Adorei") })
         prova("Vidro: a frase se divide em duas linhas equilibradas", Mural.linhas("Alinhamento do projeto em 40 min") == ["Alinhamento do", "projeto em 40 min"] && Mural.linhas("miau corporativo") == ["miau corporativo"])
         let doMural = RecadoDante(id: "m", titulo: "Que aula incrível!", texto: "", prioridade: 1, etiquetas: ["mural", "heart"], acoes: [], pagina: nil, quando: tarde)
         prova("Vidro: o elogio que chega pelo Dante vai para o mural", Mural.nota(doMural)?.tipo == .elogio && Mural.nota(RecadoDante.exemplo(.lembrete)) == nil)

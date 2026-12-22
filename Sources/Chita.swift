@@ -4,7 +4,9 @@ import AppKit
 struct Esqueleto: Decodable {
     struct No: Decodable { let id: String; let pai: String?; let pivo: [CGFloat]; let visivel: Bool; let imagem: String?; let caixa: [CGFloat]? }
     struct Trilha: Decodable { let no, prop: String; let dur: Double; let valores: [Double]; let tempos: [Double]; let atraso: Double; let curva: String }
-    struct Estado: Decodable { let olhos: String; let mostra: [String]; let lcd: String; let segueCursor: Bool; let quadros: Float; let trilhas: [Trilha]; let duracao: Double?; let expressoes: [Expressao]?; let escrita: Escrita?; let sons: [Som]?; let visor: String? }
+    struct Estado: Decodable { let olhos: String; let mostra: [String]; let lcd: String; let segueCursor: Bool; let quadros: Float; let trilhas: [Trilha]; let duracao: Double?; let expressoes: [Expressao]?; let escrita: Escrita?; let sons: [Som]?; let visor: String?; let viagem: Viagem? }
+    /// Travessura pela tela: a janela corre junto com a chita. O lado é 1 à direita e -1 à esquerda.
+    struct Viagem: Decodable { let tipo: String; let lado: Double }
     struct Escrita: Decodable { let estilo: String; let linhas: [[Double]]; let nos: [String]? }
     struct Som: Decodable { let quando: Double, nome: String; init(from d: Decoder) throws { var c = try d.unkeyedContainer(); quando = try c.decode(Double.self); nome = try c.decode(String.self) } }
     /// Troca de olhos no meio de uma micro-história: o instante, em segundos, e o desenho.
@@ -43,7 +45,7 @@ final class PalcoChita: NSView {
     private(set) var gesto: String?
     private var fimDoGesto: DispatchWorkItem?, sonsDaCena: [DispatchWorkItem] = [], letras: [CALayer] = []
     /// O que escrever no vidro (uma frase) ou nos post-its (um texto por bilhete), e como tocar os sons da cena.
-    var frase: () -> [String] = { ["oi, Gino.", "só oi."] }, bilhetes: () -> [String] = { ["beber água", "respirar fundo", "sorrir hoje"] }, tocar: (String) -> Void = { _ in }
+    var frase: () -> [String] = { ["oi, Gino.", "só oi."] }, lista: () -> [String] = { ["✓ correr", "• beber água", "• ronronar"] }, recado: () -> [String] = { ["beba água,", "humano"] }, bilhetes: () -> [String] = { ["beber água", "respirar fundo", "sorrir hoje"] }, tocar: (String) -> Void = { _ in }
     private var lenco = false, contagem = 0, quadros: Float = 60, parada = false
     var limiteQuadros: Float = 60 { didSet { if limiteQuadros != oldValue { refazer() } } }
 
@@ -131,6 +133,8 @@ final class PalcoChita: NSView {
         fimDoGesto = w; DispatchQueue.main.asyncAfter(deadline: .now() + d, execute: w)
         return d
     }
+    /// A travessura da cena em curso, quando ela corre pela tela.
+    func viagem(_ nome: String) -> Esqueleto.Viagem? { esq.estados[nome]?.viagem }
     func encerrarGesto(refazer r: Bool = true) {
         fimDoGesto?.cancel(); fimDoGesto = nil; sonsDaCena.forEach { $0.cancel() }; sonsDaCena = []
         letras.forEach { $0.removeFromSuperlayer() }; letras = []
@@ -203,7 +207,7 @@ final class PalcoChita: NSView {
 
     /// Uma linha manuscrita como imagem, no maior corpo que cabe na largura.
     private static func letra(_ t: String, estilo: String, largura: CGFloat, corpo: CGFloat) -> (CGImage, CGSize)? {
-        let nomes = estilo == "canetao" ? ["MarkerFelt-Wide", "Noteworthy-Bold"] : estilo == "postit" ? ["Noteworthy-Bold", "MarkerFelt-Thin"] : ["Noteworthy-Light", "BradleyHandITCTT-Bold"]
+        let nomes = ["canetao", "bilhete"].contains(estilo) ? ["MarkerFelt-Wide", "Noteworthy-Bold"] : estilo == "postit" ? ["Noteworthy-Bold", "MarkerFelt-Thin"] : ["Noteworthy-Light", "BradleyHandITCTT-Bold"]
         var k = corpo, a = NSAttributedString()
         let par = NSMutableParagraphStyle(); par.alignment = .center; par.lineHeightMultiple = estilo == "postit" ? 0.78 : 1
         func texto(_ extra: [NSAttributedString.Key: Any]) -> NSAttributedString {
@@ -220,7 +224,7 @@ final class PalcoChita: NSView {
         // O contorno garante a leitura sobre qualquer janela, clara ou escura.
         switch estilo {
         case "canetao": texto([.strokeColor: NSColor.white, .foregroundColor: NSColor.white, .strokeWidth: -20]).draw(in: q); texto([.foregroundColor: laranja]).draw(in: q)
-        case "postit": texto([.foregroundColor: tinta]).draw(in: q)
+        case "postit", "bilhete": texto([.foregroundColor: tinta]).draw(in: q)
         default: texto([.strokeColor: tinta.withAlphaComponent(0.72), .foregroundColor: tinta, .strokeWidth: -16]).draw(in: q); texto([.strokeColor: NSColor.white, .foregroundColor: NSColor.white, .strokeWidth: -3]).draw(in: q)
         }
         NSGraphicsContext.restoreGraphicsState()
@@ -238,11 +242,11 @@ final class PalcoChita: NSView {
             return
         }
         guard let folha = nos["escrita"] else { return }
-        let l = Array(frase().prefix(e.linhas.count)); var px: [Double] = [230, 230], py: [Double] = [330, 330], tt: [Double] = [0, 0.9 / dur]
+        let l = Array((e.estilo == "lista" ? lista() : e.estilo == "bilhete" ? recado() : frase()).prefix(e.linhas.count)), naLista = e.estilo == "lista", noBilhete = e.estilo == "bilhete"; var px: [Double] = [230, 230], py: [Double] = [330, 330], tt: [Double] = [0, 0.9 / dur]
         for (i, t) in l.enumerated() {
-            guard let (im, s) = Self.letra(t, estilo: e.estilo, largura: 372, corpo: l.count == 1 ? 58 : 50) else { continue }
-            let y: CGFloat = l.count == 1 ? 26 : i == 0 ? -4 : 60, a = e.linhas[i][0], b = e.linhas[i][1]
-            let c = CALayer(); c.contents = im; c.bounds = CGRect(origin: .zero, size: s); c.position = CGPoint(x: 200, y: y); folha.addSublayer(c); letras.append(c)
+            guard let (im, s) = Self.letra(t, estilo: e.estilo, largura: naLista ? 340 : noBilhete ? 320 : 372, corpo: naLista ? 40 : noBilhete ? 46 : l.count == 1 ? 58 : 50) else { continue }
+            let cx = naLista ? 24 + s.width / 2 : 200, y: CGFloat = naLista ? -18 + 47 * CGFloat(i) : noBilhete ? (l.count == 1 ? 40 : i == 0 ? 14 : 68) : l.count == 1 ? 26 : i == 0 ? -4 : 60, a = e.linhas[i][0], b = e.linhas[i][1]
+            let c = CALayer(); c.contents = im; c.bounds = CGRect(origin: .zero, size: s); c.position = CGPoint(x: cx, y: y); folha.addSublayer(c); letras.append(c)
             // A letra surge da esquerda para a direita, no compasso da pata.
             let m = CALayer(); m.backgroundColor = NSColor.black.cgColor; m.anchorPoint = CGPoint(x: 0, y: 0.5); m.bounds = CGRect(origin: .zero, size: s); m.position = CGPoint(x: 0, y: s.height / 2); c.mask = m
             let r = CAKeyframeAnimation(keyPath: "transform.scale.x"); r.values = [0, 0, 1, 1]; r.keyTimes = [0, NSNumber(value: a / dur), NSNumber(value: b / dur), 1]; r.duration = dur
@@ -250,7 +254,7 @@ final class PalcoChita: NSView {
             let n = max(8, t.count * 2)
             for k in 0...n {
                 let f = Double(k) / Double(n); tt.append((a + (b - a) * f) / dur)
-                px.append(Double(200 - s.width / 2 + 8) + Double(s.width - 16) * f - 196); py.append(Double(y) + (k % 2 == 0 ? 11 : -9) - 196)
+                px.append(Double(cx - s.width / 2 + 8) + Double(s.width - 16) * f - 196); py.append(Double(y) + (k % 2 == 0 ? 11 : -9) - 196)
             }
         }
         let fim = (tt.last ?? 0.4) * dur

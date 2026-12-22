@@ -14,6 +14,7 @@ NOS = [
     no("feixe", None, [200, 26], "feixe", False), no("fantasma", None, [300, 160], "fantasma", False),
     # O giro espelha a chita inteira: é a volta no mesmo lugar e a virada de lado durante o sono.
     no("giro", None, [200, 420]), no("travesseiro", "giro", [120, 440], "travesseiro", False),
+    no("riscos", "giro", [180, 240], "riscos", False), no("poeirada", "giro", [170, 432], "poeirada", False),
     no("tudo", "giro", [200, 420]),
     no("cauda", "tudo", [256, 374], "cauda"),
     no("pes", "tudo", [200, 420], "pes"),
@@ -63,6 +64,8 @@ NOS = [
     no("montinho", "cabeca", [200, 74], "montinho", False), no("oculos", "cabeca", [200, 144], "oculos", False), no("fones", "cabeca", [200, 140], "fones", False), no("cartola", "cabeca", [200, 60], "cartola", False),
     no("poca", None, [34, 422], "poca", False), no("pesca", None, [84, 282], None, False), no("bota", "pesca", [32, 412], "bota", False), no("vara", "pesca", [84, 282], "vara"),
     no("cobertor", "giro", [320, 442], "cobertor", False), no("zz1", None, [317, 77], "z1", False), no("zz2", None, [347, 47], "z2", False), no("desperta", None, [350, 190], "despertador", False),
+    no("lingua", "cabeca", [200, 210], "lingua", False), no("patinha", "corpo", [262, 284], "patinha", False), no("feno", None, [200, 398], None, False), no("feno_gira", "feno", [200, 398], "feno"),
+    no("maos_lado", "giro", [0, 230], "maos_lado", False), no("maos_topo", None, [200, -46], "maos_topo", False), no("postao", None, [200, 30], "postao", False),
     no("post3", "cabeca", [200, 160], "post3", False), no("lampada", None, [200, 50], "lampada", False),
     no("tomada", None, [24, 304], "tomada", False), no("cabo", None, [160, 352], "cabo", False), no("vassoura", None, [260, 300], "vassoura", False), no("poeira", None, [200, 430], "poeira", False),
     no("post1", None, [200, 160], "post1", False), no("post2", None, [200, 160], "post2", False), no("mosca", None, [200, 200], "mosca", False),
@@ -586,6 +589,90 @@ historia("mosca", 16, ["mosca"], [(0, "olhos_aberto"), (1.2, "olhos_alerta"), (3
     ("braco_d", "rotacao"): [(0, 0), (5.3, 0), (5.6, -104), (5.9, -70), (6.3, 0), (8, 0), (8.15, -70), (8.35, 52), (10.6, 52), (11, 0)], ("braco_e", "rotacao"): [(0, 0), (6.8, 0), (7.05, 104), (7.4, 70), (7.8, 30), (8.15, 70), (8.35, -52), (10.6, -52), (11, 0)],
     ("olhar", "x"): [(0, 0), (.8, 11), (1.4, 5), (2, 11), (2.6, 7), (3.2, 11), (5.6, 11), (6.2, -6), (6.6, -11), (7.3, -8), (7.9, 3), (8.4, 0)], ("olhar", "y"): [(0, 0), (.8, -4), (1.4, -9), (2.2, -4), (3.2, 4), (5.5, 4), (6.2, -9), (7.2, 0), (8.4, 8), (10.8, 8), (11.6, 5), (14.2, 5), (14.7, 0)],
     ("cabeca", "rotacao"): [(0, 0), (.8, 7), (1.4, 2), (2, 7), (2.6, 4), (3.2, 8), (5.5, 8), (6.2, -3), (6.6, -8), (7.3, -5), (8.4, 0)] + vaivem(13.7, 14.6, .12, -7, 7), ("cauda", "rotacao"): [(0, 0)] + vaivem(1, 3.6, .4, 8, -4) + vaivem(3.8, 8, .16, 14, -8) + vaivem(8.8, 11, .5, 10, -4)}, [RESPIRA_TRONCO, LUZ_CALMA])
+
+# 31 e 32. Mais escritas de verdade: o bilhete grande e a lista do dia.
+def _variante(nome, base, dur, estilo, linhas, som, mostra=()):
+    e = json.loads(json.dumps(ESTADOS["historia-" + base])); k = dur / e["duracao"]
+    for x in e["trilhas"]:
+        if x["dur"] == e["duracao"]: x["dur"] = dur
+    e["expressoes"] = [[round(q * k, 3), o] for q, o in e["expressoes"]]; e["duracao"] = dur; e["mostra"] = e["mostra"] + list(mostra)
+    e["escrita"] = {"estilo": estilo, "linhas": linhas}; e["sons"] = [[a, som] for a, _ in linhas]; ESTADOS["historia-" + nome] = e; return e
+_variante("lista", "vidro", 18, "lista", [[2.3, 4], [4.5, 6.2], [6.7, 8.4]], "escrita-unha")
+_b = _variante("bilhete", "canetao", 16, "bilhete", [[2.6, 4.8], [5.3, 7.5]], "escrita-canetao", ["postao"])
+_b["trilhas"] += [t("postao", "escalaX", 16, [0, 0, 1.12, .97, 1, 1], [0, .07, .09, .105, .12, 1]), t("postao", "escalaY", 16, [0, 0, 1.12, .97, 1, 1], [0, .07, .09, .105, .12, 1]), t("postao", "opacidade", 16, [1, 1, 0, 0], [0, .84, .89, 1])]
+_b["sons"].insert(0, [1.4, "papel"])
+
+# 33. A pata: lambe, esfrega a orelha, lambe de novo. Banho de gato é coisa séria.
+historia("lambe", 13, ["patinha", "lingua"], [(0, "olhos_aberto"), (1.2, "olhos_feliz"), (4, "olhos_dorme"), (6.2, "olhos_feliz"), (8.8, "olhos_alerta"), (10.2, "olhos_aberto")], {
+    ("patinha", "opacidade"): [(0, 0), (.95, 0), (1, 1), (10.6, 1), (10.65, 0)], ("braco_d", "opacidade"): [(0, 1), (.95, 1), (1, 0), (10.6, 0), (10.65, 1)],
+    ("patinha", "rotacao"): [(0, 34), (1, 34), (1.6, 0)] + vaivem(1.8, 3.8, .25, 4, -4) + [(4.2, 16)] + vaivem(4.4, 6, .2, 6, 24, 16) + [(6.4, 0)] + vaivem(6.6, 8.6, .25, 4, -4) + [(9.8, 0), (10.6, 34)],
+    ("patinha", "y"): [(0, 0), (3.8, 0), (4.2, -46), (6, -46), (6.4, 0)], ("patinha", "x"): [(0, 0), (3.8, 0), (4.2, 24), (6, 24), (6.4, 0)],
+    ("lingua", "escalaY"): [(0, 0), (1.6, 0)] + vaivem(1.8, 3.8, .125, 1.25, .1) + [(6.4, 0)] + vaivem(6.6, 8.6, .125, 1.25, .1) + [(8.9, .9), (10.2, .9), (10.4, 0)],
+    ("cabeca", "rotacao"): [(0, 0), (1.6, 7)] + vaivem(1.8, 3.8, .25, 4, 9, 7) + [(4.2, 13), (6, 13), (6.4, 7)] + vaivem(6.6, 8.6, .25, 4, 9, 7) + [(8.8, 0)], ("orelha_d", "rotacao"): [(0, 0), (4.2, 0)] + vaivem(4.4, 6, .2, 16, -2),
+    ("olhar", "x"): [(0, 0), (8.8, 0), (9, 5), (9.6, -5), (10.2, 0)], ("cauda", "rotacao"): RABO(13, .8)}, VIDA)
+
+# 34. O tédio: sentada, pálpebra caída, suspiro, e uma bola de feno atravessa a cena.
+historia("tedio", 17, ["patinha", "feno"], [(0, "olhos_aberto"), (1.4, "olhos_tedio"), (12.6, "olhos_dorme"), (13.6, "olhos_alerta"), (14.6, "olhos_tedio"), (16.2, "olhos_aberto")], {
+    ("corpo", "y"): [(0, 0), (.8, 21), (15.4, 21), (16.2, 0)], ("pes", "escalaY"): [(0, 1), (.8, .76), (15.4, .76), (16.2, 1)], ("pes", "escalaX"): [(0, 1), (.8, 1.12), (15.4, 1.12), (16.2, 1)],
+    ("patinha", "opacidade"): [(0, 0), (1.55, 0), (1.6, 1), (15.2, 1), (15.25, 0)], ("braco_d", "opacidade"): [(0, 1), (1.55, 1), (1.6, 0), (15.2, 0), (15.25, 1)], ("patinha", "x"): [(0, 16)], ("patinha", "y"): [(0, 4)],
+    ("cabeca", "rotacao"): [(0, 0), (1.6, 9), (4, 11), (4.8, 6), (5.6, 11), (12.4, 12), (13.4, 24), (13.6, -4), (14.4, 9), (15.4, 0)], ("cabeca", "y"): [(0, 0), (1.6, 4), (4, 4), (4.7, -7), (5.8, 9), (6.6, 4), (12.4, 6), (13.4, 14), (13.6, -4), (14.4, 4), (15.4, 0)],
+    ("corpo", "escalaY"): [(0, 1), (4, 1), (4.7, 1.04), (5.8, .96), (6.6, 1)],
+    ("feno", "x"): [(0, -260), (6.8, -260), (11.6, 260)], ("feno", "y"): [(0, 0), (6.8, 0), (7.2, -34), (7.7, 0), (8.2, -26), (8.7, 0), (9.2, -30), (9.7, 0), (10.3, -24), (10.8, 0), (11.6, -20)], ("feno_gira", "rotacao"): [(0, 0), (6.8, 0), (11.6, 760)],
+    ("olhar", "x"): [(0, 0), (2, 0), (2.6, -8), (3.6, -8), (4.2, 0), (6.8, 0), (7.2, -11), (11.2, 11), (12, 0)], ("olhar", "y"): [(0, 0), (6.8, 0), (7.2, 5), (11.2, 5), (12, 0)],
+    ("braco_e", "rotacao"): [(0, 0), (2, 0)] + vaivem(2.6, 6.4, .2, 9, 0), ("cauda", "rotacao"): [(0, 0), (1, 46)] + vaivem(1.6, 15, .9, 52, 42, 46) + [(16.2, 0)]}, VIDA)
+
+# 35 e 36. Travessuras pela tela inteira. A janela corre junto (no app): os instantes estão em "viagem".
+def correndo(trechos, dur, r):
+    """Pose de corrida a toda nos trechos (início, fim): inclina, patas em hélice, riscos de vento e poeira."""
+    def junta(chave, pts):
+        base = r.get(chave, [(0, 0)]); r[chave] = sorted([p for p in base if not any(a - .12 <= p[0] <= b + .12 for a, b in trechos)] + pts)
+    z = lambda ch: 0
+    for ch, f in ((("tudo", "rotacao"), lambda a, b: [(a, 17), (b, 17)]), (("tudo", "y"), lambda a, b: vaivem(a, b, .07, 0, -18)), (("braco_e", "rotacao"), lambda a, b: vaivem(a, b, .07, 112, 10, 60)), (("braco_d", "rotacao"), lambda a, b: vaivem(a, b, .07, -10, -112, -60)),
+                  (("pes", "rotacao"), lambda a, b: vaivem(a, b, .07, -18, 18)), (("cauda", "rotacao"), lambda a, b: vaivem(a, b, .09, 30, 46)), (("orelha_e", "rotacao"), lambda a, b: [(a, -22), (b, -22)]), (("orelha_d", "rotacao"), lambda a, b: [(a, -14), (b, -14)]), (("cabeca", "rotacao"), lambda a, b: [(a, -8), (b, -8)])):
+        pts = []
+        for a, b in trechos: pts += [(round(a - .1, 3), 0)] + f(a, b) + [(round(b + .1, 3), 0)]
+        junta(ch, pts)
+    for n_ in ("riscos", "poeirada"):
+        pts = [(0, 0)]
+        for a, b in trechos: pts += [(round(a - .05, 3), 0), (round(a + .05, 3), 1), (b, 1), (round(b + .35, 3), 0)]
+        r[(n_, "opacidade")] = pts
+    return r
+SOPRO_P = [t("poeirada", "escalaX", .2, [.9, 1.1, .9]), t("riscos", "x", .12, [-8, 8, -8], None, 0, "linear")]
+def largada(ate):
+    """À espreita, balançando o quadril, de olho na linha de chegada."""
+    return {("corpo", "escalaY"): [(0, 1), (.5, .87), (ate - .15, .85), (ate, 1.05), (ate + .3, 1)], ("corpo", "escalaX"): [(0, 1), (.5, 1.07), (ate - .15, 1.08), (ate, .96), (ate + .3, 1)],
+            ("tudo", "x"): [(0, 0)] + vaivem(.7, ate - .2, .1, -4, 4), ("olhar", "x"): [(0, 0), (.5, 10), (ate + .6, 10), (ate + .8, 0)]}
+def lado(d, dur, trocas=()):
+    """O giro espelha a cena quando ela corre para o lado de lá."""
+    p = [(0, 1), (.12, 1), (.3, d)] if d < 0 else [(0, 1)]
+    return p + list(trocas) + ([(dur - .4, d), (dur - .2, 1)] if d < 0 else [])
+for nome_, d in (("dir", 1), ("esq", -1)):
+    r = largada(2.2); r[("giro", "escalaX")] = lado(d, 13)
+    r[("cabeca", "y")] = [(0, 0), (.5, 9), (2, 9), (2.3, 0), (8.2, 0)] + vaivem(8.4, 10.6, .22, 6, 0)
+    r = correndo([(2.2, 2.9), (3.6, 4.9), (6.1, 7)], 13, r)
+    r[("tudo", "rotacao")] = [p for p in r[("tudo", "rotacao")] if p[0] < 7.05] + [(7.2, -16), (7.7, -10), (8, 0)]
+    historia("disparada-" + nome_, 13, ["riscos", "poeirada", "lingua"], [(0, "olhos_trabalha"), (2.2, "olhos_alerta"), (8.2, "olhos_feliz"), (12, "olhos_aberto")], {**r, ("lingua", "escalaY"): [(0, 0), (8.2, 0)] + vaivem(8.4, 10.6, .22, 1.3, .9) + [(10.8, 0)]}, SOPRO_P + [LUZ_CALMA])
+    e = ESTADOS["historia-disparada-" + nome_]; e["viagem"] = {"tipo": "disparada", "lado": d}; e["sons"] = [[2.2, "zum"], [3.6, "zum"], [6.1, "zum"]]
+# O susto: some por um lado e reaparece onde ninguém espera, segurando a borda da tela e encarando.
+for nome_, d in (("esq", 1), ("dir", -1), ("topo", 1)):
+    r = largada(1.4); topo = nome_ == "topo"
+    # Espiando, o lado do giro é o da borda: a pose sai da esquerda e é espelhada para a direita.
+    b_ = 1 if nome_ in ("esq", "topo") else -1
+    r[("giro", "escalaX")] = lado(d, 16, [(2.8, d), (2.85, b_), (12, b_), (12.05, d)] if b_ != d else [])
+    r = correndo([(1.4, 2.1), (12.6, 13.4)], 16, r)
+    r[("tudo", "rotacao")] = [p for p in r[("tudo", "rotacao")] if p[0] < 2.5] + ([(2.8, 0), (2.85, 180)] + vaivem(6.6, 9.4, .7, 174, 186, 180) + [(12, 180), (12.05, 0)] if topo else [(2.8, 0), (2.85, 34), (5, 34), (5.15, 26), (6, 30), (8, 22), (10.4, 30), (12, 34), (12.05, 0)]) + [p for p in r[("tudo", "rotacao")] if p[0] > 12.3 and p[0] < 13.45] + [(13.6, -14), (14.2, 0)]
+    fora, dentro = (-1000, -520) if topo else (0, 0)
+    ys = [(2.8, 0), (2.85, fora), (3.4, fora), (4.6, -640), (5, -640), (5.15, dentro), (10.6, dentro), (11.2, fora), (12, fora), (12.05, 0)] if topo else [(2.8, 0), (2.85, 20), (12, 20), (12.05, 0)]
+    r[("tudo", "y")] = [p for p in r[("tudo", "y")] if p[0] < 2.5] + ys + [p for p in r[("tudo", "y")] if p[0] > 12.3]
+    if not topo: r[("tudo", "x")] = [p for p in r[("tudo", "x")] if p[0] < 2.5] + [(2.8, 0), (2.85, -480), (3.4, -480), (4.6, -300), (5, -300), (5.15, -176), (10.6, -186), (11.2, -480), (12, -480), (12.05, 0)]
+    m_ = "maos_topo" if topo else "maos_lado"; eixo = "y" if topo else "x"
+    r[(m_, eixo)] = [(0, -120), (3.2, -120), (3.6, 0), (10.8, 0), (11.2, -120)]; r[("sombra", "opacidade")] = [(0, 1), (2.8, 1), (2.85, 0), (12, 0), (12.05, 1)]
+    r[("olhar", "x")] = [p for p in r[("olhar", "x")] if p[0] < 2.6]
+    r[("cauda", "x")] = [(0, 0)]; r[("braco_e", "rotacao")] = sorted(r[("braco_e", "rotacao")] + [(8.6, 0), (9, 130), (9.3, 100), (9.6, 130), (9.9, 100), (10.3, 0)])
+    historia("susto-" + nome_, 16, ["riscos", "poeirada", m_], [(0, "olhos_trabalha"), (1.4, "olhos_alerta"), (7.6, "olhos_feliz"), (10.5, "olhos_alerta"), (13.6, "olhos_feliz"), (15.2, "olhos_aberto")], r, SOPRO_P + [LUZ_CALMA])
+    # Pela direita ela aparece entediada, como quem já esperava há horas.
+    if nome_ == "dir": ESTADOS["historia-susto-dir"]["expressoes"] = [[0, "olhos_trabalha"], [1.4, "olhos_alerta"], [6.4, "olhos_tedio"], [10.4, "olhos_alerta"], [13.6, "olhos_feliz"], [15.2, "olhos_aberto"]]
+    e = ESTADOS["historia-susto-" + nome_]; e["viagem"] = {"tipo": "susto-" + nome_, "lado": d}; e["sons"] = [[1.4, "zum"], [12.6, "zum"]]
 
 # O sono: deitada de lado, com travesseiro e coberta de chita. X, Y e giro da pose de deitada.
 LX, LY, LR = 208, -138, -90

@@ -110,7 +110,7 @@ final class JanelaChita {
         painel.contentView = conteudo
         arrumarControles(); posicionarInicial(); aplicar(central.ajustes)
         palco.mudar(central.estado, lenco: central.temAutonomia, contagem: central.pedidos.count)
-        palco.frase = { [weak central] in Mural.linhas(central?.fraseDoVidro() ?? "oi, Gino. só oi.") }; palco.bilhetes = { [weak central] in central?.mural.bilhetes() ?? [] }; palco.tocar = { [weak central] in central?.tocar($0, volume: 0.45) }
+        palco.frase = { [weak central] in Mural.linhas(central?.fraseDoVidro() ?? "oi, Gino. só oi.") }; palco.lista = { [weak central] in central?.mural.lista() ?? [] }; palco.recado = { [weak central] in Mural.linhas(central?.recadoDoBilhete() ?? "beba água, humano") }; palco.bilhetes = { [weak central] in central?.mural.bilhetes() ?? [] }; palco.tocar = { [weak central] in central?.tocar($0, volume: 0.45) }
         agendarGesto()
 
         central.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in self?.atualizar() }.store(in: &assinaturas)
@@ -131,16 +131,19 @@ final class JanelaChita {
     // MARK: Vida própria
 
     /// Micro-histórias e gestos: a vida de chita que acontece por conta própria, com pausas entre uma cena e outra.
-    private var proximoGesto: DispatchWorkItem?, passeio: (origem: NSPoint, volta: DispatchWorkItem)?, baralho: [String] = []
+    private var proximoGesto: DispatchWorkItem?, passeio: (origem: NSPoint, passos: [DispatchWorkItem])?, vezDoPasseio = 0, baralho: [String] = []
     nonisolated static let historias = ["bote", "borboleta", "novelo", "chuva", "vagalumes", "bolha", "soneca", "pesca", "disco", "presente", "cafe", "balao", "sol", "neve", "pipa", "musica",
         "flor", "peixe", "cartola", "estrela", "corrida", "biscoito", "fantasma",
-        "vidro", "canetao", "postits", "faxina", "lampada", "tomada", "mosca"].map { "historia-" + $0 }
+        "vidro", "canetao", "postits", "faxina", "lampada", "tomada", "mosca",
+        "lambe", "tedio", "lista", "bilhete"].map { "historia-" + $0 } + travessuras
+    /// As cenas em que a janela corre com ela: atravessa a tela, ou some por um lado e espia por uma borda.
+    nonisolated static let travessuras = ["disparada-dir", "disparada-esq", "susto-esq", "susto-dir", "susto-topo"].map { "historia-" + $0 }
     nonisolated static let gestos = ["gesto-sentada", "gesto-foco", "gesto-alongar", "gesto-vigia", "gesto-passeio"]
     /// O elenco do momento: vagalumes, estrela cadente e fantasma só à noite, sol só de dia; trabalhando, ela não cochila.
     nonisolated static func elenco(trabalhando: Bool, hora: Int) -> [String] {
         let fora: Set<String> = (6..<18).contains(hora) ? ["historia-vagalumes", "historia-estrela", "historia-fantasma"] : ["historia-sol"]
         // O vidro fala da sua agenda e das suas conquistas: por isso volta com mais frequência que as outras cenas.
-        return (historias + gestos + ["historia-vidro", "historia-canetao", "historia-vidro", "historia-postits"]).filter { !fora.contains($0) && !($0 == "historia-soneca" && trabalhando) }
+        return (historias + gestos + ["historia-vidro", "historia-canetao", "historia-vidro", "historia-postits", "historia-lista", "historia-bilhete", "historia-postits"]).filter { !fora.contains($0) && !($0 == "historia-soneca" && trabalhando) }
     }
     /// Durante o sono: vira de lado e se cobre, abre um olho, ou levanta para se coçar e deita de novo.
     nonisolated static let sonhos = ["sono-vira", "sono-espia", "sono-coca"]
@@ -167,7 +170,7 @@ final class JanelaChita {
         }
         guard livreParaGesto else { return agendarGesto(em: 8) }
         // Como num baralho: nenhuma cena se repete antes de todas passarem.
-        let elenco = Self.elenco(trabalhando: palco.estado == "trabalhando", hora: Calendar.current.component(.hour, from: Date()))
+        let elenco = Self.elenco(trabalhando: palco.estado == "trabalhando", hora: Calendar.current.component(.hour, from: Date())).filter { central.ajustes.travessuras || !Self.travessuras.contains($0) }
         if !baralho.contains(where: elenco.contains) { baralho = elenco.shuffled() }
         guard let k = baralho.firstIndex(where: elenco.contains) else { return agendarGesto() }
         var nome = baralho.remove(at: k), dx: CGFloat = 0
@@ -176,9 +179,53 @@ final class JanelaChita {
             if let d = Self.rumoDoPasseio(painel.frame, tela: (painel.screen ?? NSScreen.main)?.visibleFrame, distancia: passo) { dx = d; nome = d > 0 ? "gesto-passeio-dir" : "gesto-passeio-esq" }
             else { nome = "gesto-vigia" }
         }
+        // Espiar só por uma borda de verdade: nunca pela divisa com outro monitor.
+        if nome.contains("-susto-"), !Self.bordaLivre(nome, tela: tela.frame, outras: NSScreen.screens.map(\.frame)) {
+            nome = Self.travessuras.filter { $0.contains("-susto-") && Self.bordaLivre($0, tela: tela.frame, outras: NSScreen.screens.map(\.frame)) }.randomElement() ?? "historia-disparada-dir"
+        }
         guard let dur = palco.gesticular(nome, terminou: { [weak self] in self?.agendarGesto() }) else { return agendarGesto() }
-        if dx != 0 { passear(dx, duracao: dur) }
+        if dx != 0 { passear(dx, duracao: dur) } else if let v = palco.viagem(nome) { viajar(v) }
     }
+    nonisolated static func bordaLivre(_ nome: String, tela f: NSRect, outras: [NSRect]) -> Bool {
+        let faixa = nome.hasSuffix("esq") ? NSRect(x: f.minX - 20, y: f.minY, width: 10, height: f.height) : nome.hasSuffix("dir") ? NSRect(x: f.maxX + 10, y: f.minY, width: 10, height: f.height) : NSRect(x: f.minX, y: f.maxY + 10, width: f.width, height: 10)
+        return !outras.contains { $0.intersects(faixa) }
+    }
+    /// Um trecho da travessura: quando começa, de onde, até onde e em quanto tempo. Os instantes são os mesmos do esqueleto.
+    struct Trecho: Equatable { let quando: Double, de: NSPoint?, ate: NSPoint, em: Double, curva: CAMediaTimingFunctionName }
+    /// O caminho da janela. Sai por um lado, some além de todas as telas, passa ou espia, e termina exatamente onde começou.
+    nonisolated static func caminho(_ tipo: String, lado: Double, de o: NSPoint, tamanho s: NSSize, tela: NSRect, util: NSRect, todas: NSRect, sorte: Double) -> [Trecho] {
+        let esq = todas.minX - s.width - 40, dir = todas.maxX + 40, saida = lado > 0 ? dir : esq, entrada = lado > 0 ? esq : dir
+        if tipo == "disparada" {
+            return [Trecho(quando: 2.2, de: nil, ate: NSPoint(x: saida, y: o.y), em: 0.7, curva: .easeIn),
+                    Trecho(quando: 3.5, de: NSPoint(x: entrada, y: util.minY), ate: NSPoint(x: saida, y: util.minY), em: 1.4, curva: .linear),
+                    Trecho(quando: 6.0, de: NSPoint(x: entrada, y: o.y), ate: o, em: 1, curva: .easeOut)]
+        }
+        let alto = util.minY + (util.height - s.height) * sorte
+        let canto = tipo == "susto-topo" ? NSPoint(x: util.minX + (util.width - s.width) * sorte, y: util.maxY - s.height) : NSPoint(x: tipo == "susto-esq" ? tela.minX : tela.maxX - s.width, y: alto)
+        return [Trecho(quando: 1.4, de: nil, ate: NSPoint(x: saida, y: o.y), em: 0.7, curva: .easeIn),
+                Trecho(quando: 3, de: canto, ate: canto, em: 0, curva: .linear),
+                Trecho(quando: 11.6, de: NSPoint(x: entrada, y: o.y), ate: NSPoint(x: entrada, y: o.y), em: 0, curva: .linear),
+                Trecho(quando: 12.6, de: NSPoint(x: entrada, y: o.y), ate: o, em: 0.8, curva: .easeOut)]
+    }
+    private func viajar(_ v: Esqueleto.Viagem) {
+        let t = tela, o = painel.frame.origin, todas = NSScreen.screens.reduce(t.frame) { $0.union($1.frame) }
+        let c = Self.caminho(v.tipo, lado: v.lado, de: o, tamanho: painel.frame.size, tela: t.frame, util: t.visibleFrame, todas: todas, sorte: Double.random(in: 0.05...0.95))
+        vezDoPasseio += 1; let vez = vezDoPasseio
+        passeio = (o, c.enumerated().map { i, x in
+            let w = DispatchWorkItem { [weak self] in
+                guard let s = self, s.vezDoPasseio == vez, s.passeio != nil else { return }
+                if let d = x.de { s.saltar(para: d) }
+                if x.em > 0 { s.mover(para: x.ate, em: x.em, curva: x.curva) { [weak self] in if i == c.count - 1 { self?.chegou(vez) } } }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + x.quando, execute: w); return w
+        })
+    }
+    /// Muda de lugar sem animação, inclusive no meio de um movimento.
+    private func saltar(para p: NSPoint) {
+        NSAnimationContext.runAnimationGroup { c in c.duration = 0; painel.animator().setFrame(NSRect(origin: p, size: painel.frame.size), display: true) }
+        painel.setFrameOrigin(p)
+    }
+    private func chegou(_ vez: Int) { guard vez == vezDoPasseio, passeio != nil else { return }; passeio = nil; descanso(); mudouLugar?() }
     /// Para onde ela pode passear sem sair da tela: positivo à direita, negativo à esquerda (ao acaso quando cabem os dois), nil quando não cabe.
     nonisolated static func rumoDoPasseio(_ f: NSRect, tela: NSRect?, distancia: CGFloat, sorteio: Bool = Bool.random()) -> CGFloat? {
         guard let v = tela else { return nil }
@@ -193,27 +240,31 @@ final class JanelaChita {
     /// A janela anda junto com os passos: vai de 0 a 36% do gesto e volta de 55% a 91%, ao mesmo compasso do esqueleto.
     private func passear(_ dx: CGFloat, duracao d: Double) {
         let origem = painel.frame.origin
+        vezDoPasseio += 1; let vez = vezDoPasseio
         mover(para: NSPoint(x: origem.x + dx, y: origem.y), em: d * 0.36)
-        let volta = DispatchWorkItem { [weak self] in self?.mover(para: origem, em: d * 0.36) { self?.passeio = nil; self?.mudouLugar?() } }
-        passeio = (origem, volta)
+        let volta = DispatchWorkItem { [weak self] in self?.mover(para: origem, em: d * 0.36) { self?.chegou(vez) } }
+        passeio = (origem, [volta])
         DispatchQueue.main.asyncAfter(deadline: .now() + d * 0.55, execute: volta)
     }
-    private func mover(para p: NSPoint, em t: Double, fim: (() -> Void)? = nil) {
+    private func mover(para p: NSPoint, em t: Double, curva: CAMediaTimingFunctionName = .easeInEaseOut, fim: (() -> Void)? = nil) {
         let alvo = NSRect(origin: p, size: painel.frame.size)
-        NSAnimationContext.runAnimationGroup({ c in c.duration = t; c.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut); painel.animator().setFrame(alvo, display: true) },
+        NSAnimationContext.runAnimationGroup({ c in c.duration = t; c.timingFunction = CAMediaTimingFunction(name: curva); painel.animator().setFrame(alvo, display: true) },
             completionHandler: { MainActor.assumeIsolated { fim?() } })
     }
     /// Algo pediu a atenção dela no meio do passeio: volta ao lugar de onde saiu.
     private func voltarDoPasseio(instantaneo: Bool = false) {
         guard let p = passeio else { return }
-        p.volta.cancel(); passeio = nil
-        if instantaneo { painel.setFrameOrigin(p.origem); mudouLugar?() } else { mover(para: p.origem, em: 0.45) { [weak self] in self?.mudouLugar?() } }
+        p.passos.forEach { $0.cancel() }; passeio = nil; vezDoPasseio += 1
+        // Fora da tela no instante da interrupção, ela reaparece direto no lugar.
+        let aVista = NSScreen.screens.contains { $0.frame.intersects(painel.frame) }
+        defer { descanso() }
+        if instantaneo || !aVista { saltar(para: p.origem); mudouLugar?() } else { mover(para: p.origem, em: 0.45) { [weak self] in self?.mudouLugar?() } }
     }
     /// Para a conferência do CI: toca um gesto agora, com o passeio da janela quando for o caso.
     @discardableResult func demonstrarGesto(_ nome: String) -> Double? {
         palco.encerrarGesto(); voltarDoPasseio(instantaneo: true)
         guard let d = palco.gesticular(nome) else { return nil }
-        if nome.hasPrefix("gesto-passeio") { passear(nome.hasSuffix("dir") ? 80 : -80, duracao: d) }
+        if nome.hasPrefix("gesto-passeio") { passear(nome.hasSuffix("dir") ? 80 : -80, duracao: d) } else if let v = palco.viagem(nome) { viajar(v) }
         return d
     }
 
@@ -231,7 +282,7 @@ final class JanelaChita {
         let a = central.ajustes, economia = a.animacao == .economica || (a.economizarNaBateria && (ProcessInfo.processInfo.isLowPowerModeEnabled || Energia.naBateria))
         palco.limiteQuadros = a.animacao == .parada || (NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && !central.demonstracao) ? 0 : economia ? 15 : 60
     }
-    private func descanso() { palco.descansar(!painel.occlusionState.contains(.visible) && !central.demonstracao) }
+    private func descanso() { palco.descansar(!painel.occlusionState.contains(.visible) && !central.demonstracao && passeio == nil) }
     private var viuPedido = false
     private func atualizar() {
         let antes = palco.estado
@@ -274,6 +325,7 @@ final class JanelaChita {
         else if let v = NSScreen.main?.visibleFrame { painel.setFrameOrigin(NSPoint(x: v.maxX - s.width - 24, y: v.minY + 8)) }
     }
     private func trazerParaTela() {
+        if passeio != nil { palco.encerrarGesto(); voltarDoPasseio(instantaneo: true) }
         let f = painel.frame
         if espiando { painel.setFrameOrigin(NSPoint(x: min(max(f.minX, tela.frame.minX), tela.frame.maxX - f.width), y: tela.visibleFrame.minY)); return }
         guard !NSScreen.screens.contains(where: { $0.frame.insetBy(dx: -f.width * 0.4, dy: -f.height * 0.4).contains(f) }) else { return }
@@ -282,7 +334,7 @@ final class JanelaChita {
     }
     func moveu() {
         // Você arrastou a chita no meio de um passeio: o lugar novo é o que vale.
-        if passeio != nil { passeio?.volta.cancel(); passeio = nil; palco.encerrarGesto() }
+        if passeio != nil { passeio?.passos.forEach { $0.cancel() }; passeio = nil; vezDoPasseio += 1; palco.encerrarGesto() }
         arrastou?(); mudouLugar?()
     }
     func deslizar(para o: NSPoint) {
@@ -297,6 +349,7 @@ final class JanelaChita {
     }
     func clicou() {
         if espiando { restaurar(); return }
+        if passeio != nil { palco.encerrarGesto(); voltarDoPasseio(); return }     // pega no flagra: ela volta ao lugar
         if palco.estado == "dormindo" { central.silenciar(ate: nil); return }     // o clique acorda
         aoClicar?()
     }

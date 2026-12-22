@@ -588,7 +588,9 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         }
     }
     private var escritas: [String] = []
-    func fraseDoVidro() -> String { let f = mural.escolher(evitando: escritas); escritas.append(f); if escritas.count > 14 { escritas.removeFirst() }; return f }
+    func recadoDoBilhete() -> String { anotar(mural.recado(evitando: escritas)) }
+    func fraseDoVidro() -> String { anotar(mural.escolher(evitando: escritas)) }
+    private func anotar(_ f: String) -> String { escritas.append(f); if escritas.count > 14 { escritas.removeFirst() }; return f }
 
     private func receber(_ r: RecadoDante) {
         // A resposta ao pedido do mural é lida direto; o aviso dela não interessa ao Gino.

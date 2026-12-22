@@ -62,16 +62,37 @@ struct Mural {
     func escolher(evitando ja: [String], sorte: () -> Double = { Double.random(in: 0..<1) }) -> String {
         let f = frases().mapValues { $0.filter { !ja.contains($0) } }.filter { !$0.value.isEmpty }
         let perto = proximos.first.map { $0.inicio.timeIntervalSince(agora) < 2 * 3600 } ?? false
-        let pesos: [(Tipo, Double)] = [(.agenda, perto ? 5 : 2), (.elogio, 3), (.conquista, 2.5), (.afazer, 1.5), (.brincadeira, 2.5)].filter { f[$0.0] != nil }
+        let pesos: [(Tipo, Double)] = [(.agenda, perto ? 5 : 2), (.elogio, 3), (.conquista, 2.5), (.afazer, 1.5), (.brincadeira, f.count > 1 ? 1.2 : 2.5)].filter { f[$0.0] != nil }
         var x = sorte() * pesos.reduce(0) { $0 + $1.1 }
         for (t, p) in pesos { x -= p; if x < 0, let l = f[t] { return l[min(l.count - 1, Int(sorte() * Double(l.count)))] } }
         return "oi, Gino. só oi."
     }
+    /// O que há de verdade para lembrar ou comemorar, do mais urgente ao mais antigo: compromissos, afazeres, entregas, conquistas e elogios.
+    func itens(_ n: Int) -> [(feito: Bool, texto: String)] {
+        let cal = Calendar.current
+        var r: [(Bool, String)] = proximos.prefix(2).map { (false, (cal.isDate($0.inicio, inSameDayAs: agora) ? "" : "amanhã ") + hora($0.inicio) + " " + (podeCitar ? Self.curto($0.titulo, n) : "compromisso")) }
+        if entregasHoje > 0 { r.append((true, entregasHoje == 1 ? "1 entrega feita!" : "\(entregasHoje) entregas feitas!")) }
+        guard podeCitar else { return r }
+        let notas = recentes.sorted { $0.quando > $1.quando }
+        func de(_ t: Tipo) -> [Nota] { Array(notas.filter { $0.tipo == t }.prefix(2)) }
+        r += de(.afazer).map { (false, Self.curto($0.texto, n + 6)) } + de(.conquista).map { (true, Self.curto($0.texto, n + 6)) } + de(.elogio).filter { $0.texto.count <= n + 10 }.map { (true, "“\($0.texto)”") }
+        return r
+    }
+    /// A lista do dia no vidro, em três linhas: o próximo compromisso abre, e o resto varia a cada vez.
+    func lista() -> [String] {
+        var r = itens(18); let primeiro = r.isEmpty ? [] : [r.removeFirst()]
+        let l = (primeiro + r.shuffled()).prefix(3).map { ($0.feito ? "✓ " : "• ") + $0.texto }
+        return l + ["• beber água", "• esticar as patas", "• ronronar"].prefix(3 - l.count)
+    }
+    /// O recado do bilhete grande: sempre algo de verdade, quando há.
+    func recado(evitando ja: [String]) -> String {
+        let f = frases(); let l = [Tipo.agenda, .afazer, .elogio, .conquista].flatMap { f[$0] ?? [] }.filter { !ja.contains($0) }
+        return l.randomElement() ?? escolher(evitando: ja)
+    }
     /// Três bilhetes curtos para os post-its.
     func bilhetes() -> [String] {
-        let cal = Calendar.current
-        var r = proximos.prefix(2).map { (cal.isDate($0.inicio, inSameDayAs: agora) ? "" : "amanhã ") + hora($0.inicio) + " " + (podeCitar ? Self.curto($0.titulo, 16) : "compromisso") }
-        if entregasHoje > 0 { r.append(entregasHoje == 1 ? "1 entrega feita!" : "\(entregasHoje) entregas feitas!") }
+        var i = itens(16); let primeiro = i.isEmpty ? [] : [i.removeFirst()]
+        var r = (primeiro + i.shuffled()).map(\.texto)
         r += ["beber água", "respirar fundo", "sorrir hoje", "esticar as patas"].shuffled()
         return Array(r.prefix(3))
     }

@@ -230,13 +230,23 @@ final class Fotos {
         func clicar(_ p: NSPoint) async { evento(.mouseMoved, p); await esperar(0.35); evento(.mouseMoved, NSPoint(x: p.x + 1, y: p.y)); await esperar(0.25); evento(.leftMouseDown, p); await esperar(0.08); evento(.leftMouseUp, p); await esperar(0.7) }
         // Vida própria: as cenas, fotografadas nos melhores momentos.
         central.demonstrar("tranquila"); await esperar(0.6)
-        for (g, ts) in [("historia-bote", [3.0, 6.4, 7.7]), ("historia-borboleta", [6.6]), ("historia-novelo", [8.0]), ("historia-chuva", [5.8]), ("historia-vagalumes", [8.0]), ("historia-bolha", [5.0]), ("historia-soneca", [6.0]), ("historia-vidro", [2.6, 9.0]), ("historia-canetao", [3.0, 9.0]), ("historia-postits", [7.6]), ("historia-faxina", [4.6]), ("historia-lampada", [9.4]), ("historia-tomada", [6.6]), ("historia-mosca", [4.0, 11.8]), ("historia-pesca", [8.6]), ("historia-disco", [6.0]), ("historia-balao", [4.6]), ("historia-musica", [4.6]), ("historia-corrida", [8.6]), ("historia-fantasma", [10.6]), ("gesto-sentada", [2.6]), ("gesto-foco", [2.4])] as [(String, [Double])] {
+        for (g, ts) in [("historia-bote", [3.0, 6.4, 7.7]), ("historia-borboleta", [6.6]), ("historia-novelo", [8.0]), ("historia-chuva", [5.8]), ("historia-vagalumes", [8.0]), ("historia-bolha", [5.0]), ("historia-soneca", [6.0]), ("historia-vidro", [2.6, 9.0]), ("historia-canetao", [3.0, 9.0]), ("historia-postits", [7.6]), ("historia-faxina", [4.6]), ("historia-lampada", [9.4]), ("historia-tomada", [6.6]), ("historia-mosca", [4.0, 11.8]), ("historia-lambe", [5.0]), ("historia-tedio", [9.0]), ("historia-lista", [9.6]), ("historia-bilhete", [3.6, 9.0]), ("historia-pesca", [8.6]), ("historia-disco", [6.0]), ("historia-balao", [4.6]), ("historia-musica", [4.6]), ("historia-corrida", [8.6]), ("historia-fantasma", [10.6]), ("gesto-sentada", [2.6]), ("gesto-foco", [2.4])] as [(String, [Double])] {
             prova("Cena: \(g) começa na hora", chita.demonstrarGesto(g) != nil)
             var ja = 0.0
             for (k, t) in ts.enumerated() { await esperar(t - ja); ja = t; foto("vida-\(g)-\(k + 1)") }
         }
         var todas = true; for g in JanelaChita.historias { if chita.demonstrarGesto(g) == nil { todas = false }; await esperar(0.25) }
-        prova("Cenas: as \(JanelaChita.historias.count) micro-histórias tocam no aplicativo", todas && JanelaChita.historias.count >= 30)
+        prova("Cenas: as \(JanelaChita.historias.count) micro-histórias tocam no aplicativo", todas && JanelaChita.historias.count >= 39)
+        let casa = chita.painel.frame.origin, telaDela = NSScreen.screens[0].frame
+        func emCasa() -> Bool { hypot(chita.painel.frame.minX - casa.x, chita.painel.frame.minY - casa.y) < 2 }
+        chita.demonstrarGesto("historia-disparada-esq"); await esperar(1.6); foto("vida-corre-1"); await esperar(1.6); prova("Disparada: ela some da tela", !telaDela.intersects(chita.painel.frame))
+        await esperar(1); foto("vida-corre-2"); prova("Disparada: atravessa a parte de baixo", chita.painel.frame.minY <= (NSScreen.screens[0].visibleFrame.minY + 2)); await esperar(3.6); prova("Disparada: volta ao lugar", emCasa()); await esperar(0.8); foto("vida-corre-3")
+        for b in ["esq", "dir", "topo"] {
+            chita.demonstrarGesto("historia-susto-" + b); await esperar(6.8); foto("vida-susto-" + b)
+            let f = chita.painel.frame; prova("Susto \(b): encostada na borda", b == "esq" ? abs(f.minX - telaDela.minX) < 2 : b == "dir" ? abs(f.maxX - telaDela.maxX) < 2 : abs(f.maxY - NSScreen.screens[0].visibleFrame.maxY) < 2)
+            if b == "esq" { chita.palco.encerrarGesto(); central.demonstrar("claude"); await esperar(0.9); prova("Susto: um pedido a traz de volta na hora", emCasa()); central.demonstrar("tranquila"); await esperar(0.6) }
+            else { await esperar(7.4); prova("Susto \(b): volta ao lugar", emCasa()) }
+        }
         let x0 = chita.painel.frame.minX
         chita.demonstrarGesto("gesto-passeio-esq"); await esperar(2.9); prova("Passeio: a janela anda durante o gesto", chita.painel.frame.minX < x0 - 20)
         await esperar(4.2); prova("Passeio: ela volta ao lugar de onde saiu", abs(chita.painel.frame.minX - x0) < 2)
