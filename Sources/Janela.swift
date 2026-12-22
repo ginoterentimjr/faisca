@@ -50,23 +50,21 @@ private final class BotaoRedondo: NSButton {
 /// O alerta que espera você: fica à vista, sem precisar passar o mouse, enquanto houver algo sem resposta.
 private final class BotaoAlerta: NSButton {
     var acao: (() -> Void)?
-    private let conta = NSTextField(labelWithString: "")
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: 28, height: 28))
         isBordered = false; wantsLayer = true; title = ""; imagePosition = .imageOnly
         image = NSImage(systemSymbolName: "bell.fill", accessibilityDescription: "Alerta pendente")?.withSymbolConfiguration(.init(pointSize: 12, weight: .bold)); contentTintColor = .white
         layer?.backgroundColor = CGColor(srgbRed: 0.898, green: 0.4, blue: 0.173, alpha: 1); layer?.cornerRadius = 14; layer?.masksToBounds = false
         layer?.borderWidth = 1.5; layer?.borderColor = CGColor(srgbRed: 0.984, green: 0.933, blue: 0.898, alpha: 1)
-        conta.font = .systemFont(ofSize: 10, weight: .bold); conta.textColor = .white; conta.alignment = .center; conta.wantsLayer = true
-        conta.layer?.backgroundColor = CGColor(srgbRed: 0.106, green: 0.082, blue: 0.071, alpha: 1); conta.layer?.cornerRadius = 7; conta.frame = NSRect(x: 16, y: 0, width: 15, height: 14); addSubview(conta)
         target = self; action = #selector(tocar); isHidden = true
     }
     required init?(coder: NSCoder) { nil }
-    override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true }
     @objc private func tocar() { acao?() }
     func contar(_ n: Int) {
-        conta.stringValue = n > 9 ? "9+" : "\(n)"; conta.isHidden = n < 2
+        // Um alerta: o sino. Mais de um: a quantidade, no próprio botão.
+        imagePosition = n > 1 ? .noImage : .imageOnly
+        attributedTitle = NSAttributedString(string: n > 1 ? (n > 9 ? "9+" : "\(n)") : "", attributes: [.font: NSFont.systemFont(ofSize: 14, weight: .heavy), .foregroundColor: NSColor.white])
         let t = n > 1 ? "\(n) alertas esperam você: clique para ver" : "Um alerta espera você: clique para ver"
         if toolTip != t { toolTip = t; setAccessibilityLabel(t) }
     }

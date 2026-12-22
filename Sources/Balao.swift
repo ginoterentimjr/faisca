@@ -32,6 +32,8 @@ final class JanelaBalao {
         central.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in DispatchQueue.main.async { self?.arrumar() } }.store(in: &assinaturas)
         atualizador.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in DispatchQueue.main.async { self?.arrumar() } }.store(in: &assinaturas)
         lugar.$indice.receive(on: RunLoop.main).sink { [weak self] _ in DispatchQueue.main.async { self?.arrumar() } }.store(in: &assinaturas)
+        // Ao abrir, o conteúdo muda um instante depois: medir de novo evita o balão cortado.
+        lugar.$aberto.combineLatest(lugar.$insistente).dropFirst().receive(on: RunLoop.main).sink { [weak self] _ in for s in [0.03, 0.15] { DispatchQueue.main.asyncAfter(deadline: .now() + s) { self?.arrumar() } } }.store(in: &assinaturas)
         central.pulsar.sink { [weak self] in self?.lugar.aberto = true; if let n = self?.central.pedidos.count { self?.lugar.indice = max(0, n - 1) } }.store(in: &assinaturas)
         central.recolher.sink { [weak self] in self?.recolher() }.store(in: &assinaturas)
         if !central.pedidos.isEmpty { lugar.aberto = true }
@@ -53,6 +55,8 @@ final class JanelaBalao {
         let i = central.pedidoEmFoco; if lugar.indice != i { lugar.indice = i }
         arrumar(); painel.orderFrontRegardless()
     }
+    /// O balão está com a altura do que mostra, sem texto cortado.
+    var inteiro: Bool { painel.isVisible && abs(painel.frame.height - min(hospedeira.fittingSize.height, lugar.alturaMaxima)) < 3 }
     func abrir() { if !lugar.aberto { lugar.aberto = true }; arrumar() }
 
     func arrumar() {

@@ -299,7 +299,7 @@ final class Fotos {
         central.demonstrar("espera"); central.pulsar.send(); await esperar(0.7); balao.recolher(); await esperar(0.4); evento(.mouseMoved, NSPoint(x: 200, y: 400)); await esperar(1.2); foto("alerta-1")
         prova("Alerta: com o balão fechado, o botão continua à vista sem passar o mouse", chita.alertaAVista && !balao.painel.isVisible)
         func noAlerta() async { let q = chita.lugarDoControle(5); evento(.mouseMoved, NSPoint(x: q.x - 60, y: q.y)); await esperar(0.2); evento(.mouseMoved, q); await esperar(0.2); evento(.mouseMoved, NSPoint(x: q.x + 1, y: q.y)); await esperar(0.3); await apertar(q) }
-        await noAlerta(); foto("alerta-2"); prova("Alerta: um clique reabre o que falta responder", balao.painel.isVisible)
+        await noAlerta(); foto("alerta-2"); prova("Alerta: um clique reabre o que falta responder, com o balão inteiro", balao.inteiro && balao.painel.frame.height > 120)
         await noAlerta(); prova("Alerta: outro clique não fecha", balao.painel.isVisible)
         balao.recolher(); central.silenciar(ate: Date().addingTimeInterval(3600)); await esperar(0.6); await noAlerta(); prova("Alerta: abre também durante o silêncio, sem acordar a chita", balao.painel.isVisible && central.emSilencio); central.silenciar(ate: nil); await esperar(0.3)
         central.demonstrar("varios"); await esperar(0.5); foto("alerta-3")
