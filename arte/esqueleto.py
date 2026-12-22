@@ -753,7 +753,7 @@ def circulo(a, b, voltas, R=40, prof=24, k=.98, n=24):
     x = [(round(q, 3), round(R * math.sin(g), 1)) for q, g in zip(ts, an)]; y = [(round(q, 3), round(prof * (math.cos(g) - 1), 1)) for q, g in zip(ts, an)]
     e = [(round(q, 3), round(k * (1 + .12 * (math.cos(g) - 1)), 4)) for q, g in zip(ts, an)]
     lado, d = [(0, 1), (a, 1)], 1
-    for v in range(2 * voltas): m = a + (b - a) * (v + .5) / (2 * voltas); lado += [(round(m - .16, 3), d), (round(m + .16, 3), -d)]; d = -d
+    for v in range(2 * voltas): m = a + (b - a) * (v + .5) / (2 * voltas); lado += [(round(m - .14, 3), d), (round(m - .005, 3), .55 * d), (round(m + .005, 3), -.55 * d), (round(m + .14, 3), -d)]; d = -d   # a meia-volta nunca passa pelo perfil fino
     return {("quatro", "x"): [(0, 0)] + x, ("quatro", "y"): [(0, 0)] + y, ("quatro", "escalaX"): [(0, k)] + e, ("quatro", "escalaY"): [(0, k)] + e, ("q_lado", "escalaX"): lado, ("sombra", "x"): [(0, 0)] + x, ("sombra", "y"): [(0, 0)] + y}
 def troca(ida, volta, outros=()):
     """De pé para de quatro e de volta: ela se abaixa, e o corpo muda no ponto mais baixo."""
