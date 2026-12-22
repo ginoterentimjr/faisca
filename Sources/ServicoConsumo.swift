@@ -24,6 +24,15 @@ enum ServicoConsumo {
     static var arquivoClaudeOAuth: URL {
         Pastas.apoio.appendingPathComponent("claude-oauth-uso.json")
     }
+    static var arquivoClaudeConta: URL {
+        Pastas.apoio.appendingPathComponent("claude-conta-uso.json")
+    }
+    private static let chaveOAuthAutorizado = "claudeOAuthMacAutorizado"
+    static var claudeOAuthMacAutorizado: Bool {
+        get { UserDefaults.standard.bool(forKey: chaveOAuthAutorizado) }
+        set { UserDefaults.standard.set(newValue, forKey: chaveOAuthAutorizado) }
+    }
+    static var claudeComSessionKey: Bool { !(Cofre.ler("claude-session-key") ?? "").isEmpty }
 
     /// Grava em disco um snapshot de uso/créditos recebido pela extensão do navegador.
     static func gravarWeb(iaID: String, dados: [String: Any]) {
@@ -43,7 +52,8 @@ enum ServicoConsumo {
                   let u = FonteConsumo.num(w["utilization"] ?? w["used_percentage"] ?? w["used_percent"]) else { return nil }
             return JanelaDeUso(usado: u, renova: FonteConsumo.data(w["resets_at"]), minutos: min)
         }
-        var c = Consumo(ia: Catalogo.claude, curta: janela("five_hour", 300), longa: janela("seven_day", 10080), quando: quando)
+        let longa = janela("seven_day", 10080) ?? janela("seven_day_sonnet", 10080) ?? janela("seven_day_opus", 10080)
+        var c = Consumo(ia: Catalogo.claude, curta: janela("five_hour", 300), longa: longa, quando: quando)
         // Créditos extras (overage / extra_usage), quando ativos na conta do Claude.
         if let extra = (o["extra_usage"] as? [String: Any]) ?? (o["overage"] as? [String: Any]),
            (extra["is_enabled"] as? Bool ?? true) {
@@ -74,7 +84,7 @@ enum ServicoConsumo {
            agora.timeIntervalSince(q) < 48 * 3600 {
             candidatos.append(c)
         }
-        for arq in [arquivoWeb("claude"), arquivoClaudeOAuth] {
+        for arq in [arquivoClaudeConta, arquivoClaudeOAuth, arquivoWeb("claude")] {
             if let a = try? FileManager.default.attributesOfItem(atPath: arq.path),
                let q = a[.modificationDate] as? Date,
                let d = try? Data(contentsOf: arq),
@@ -85,37 +95,187 @@ enum ServicoConsumo {
         }
         if let melhor = candidatos.max(by: { $0.quando < $1.quando }) { return melhor }
 
-        // Sem percentual ainda: dá dica clara indicando as duas formas diretas de preencher (extensão claude.ai ou Claude Code).
-        let dica = BarraDoClaude.existe()
-            ? "O percentual chega automaticamente pelo Claude Code ou pela extensão da Faísca com claude.ai aberto."
-            : "Abra claude.ai com a extensão da Faísca ou use o Claude Code para mostrar o percentual livre do plano."
+        let dica = (claudeComSessionKey || claudeOAuthMacAutorizado)
+            ? "Consultando o percentual do seu plano do Claude…"
+            : "Conecte a sua conta do Claude em Ajustes → Conexões para mostrar o percentual livre do plano."
         return Consumo(ia: Catalogo.claude, quando: agora, dica: dica)
     }
 
-    /// Atualiza o cache OAuth do Claude sem nunca abrir caixa de senha do Keychain (lê só `~/.claude/.credentials.json` se existir).
-    static func atualizarClaudeOAuthSeDisponivel() async -> Consumo? {
-        let fm = FileManager.default
-        if let a = try? fm.attributesOfItem(atPath: arquivoClaudeOAuth.path),
-           let q = a[.modificationDate] as? Date,
-           Date().timeIntervalSince(q) < 300,
-           let d = try? Data(contentsOf: arquivoClaudeOAuth) {
-            return lerClaudeAPI(d, quando: q)
-        }
-        let cred = fm.homeDirectoryForCurrentUser.appendingPathComponent(".claude/.credentials.json")
-        guard let dados = try? Data(contentsOf: cred),
-              let obj = try? JSONSerialization.jsonObject(with: dados) as? [String: Any],
-              let oauth = obj["claudeAiOauth"] as? [String: Any],
-              let token = oauth["accessToken"] as? String, !token.isEmpty else { return nil }
+    // MARK: Conexão direta com a conta do Claude (OAuth local do Mac via /usr/bin/security ou sessionKey no Cofre 0600)
 
+    /// Normaliza uma `sessionKey` colada pelo usuário (aceita o valor puro, `sessionKey=...` ou linha de `Cookie:`).
+    static func normalizarSessionKey(_ bruto: String) -> String? {
+        var s = bruto.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let r = s.range(of: "sessionKey=", options: .caseInsensitive) {
+            s = String(s[r.upperBound...])
+        }
+        if let semi = s.firstIndex(of: ";") { s = String(s[..<semi]) }
+        s = s.trimmingCharacters(in: CharacterSet(charactersIn: " \"'\t\r\n"))
+        guard s.count >= 16, !s.contains(where: \.isWhitespace) else { return nil }
+        return s
+    }
+
+    /// Escolhe o UUID da organização principal de chat do retorno de `GET /api/organizations`.
+    static func selecionarOrganizacaoClaude(_ dados: Data) -> String? {
+        guard let lista = try? JSONSerialization.jsonObject(with: dados) as? [[String: Any]], !lista.isEmpty else { return nil }
+        let preferida = lista.first { org in
+            let caps = (org["capabilities"] as? [String] ?? []).map { $0.lowercased() }
+            return caps.contains("chat") || caps.contains("claude_pro") || caps.contains("claude_max")
+        } ?? lista[0]
+        return (preferida["uuid"] as? String) ?? (preferida["id"] as? String)
+    }
+
+    /// Extrai o `accessToken` OAuth de um JSON bruto ou codificado em hexadecimal (saída do `/usr/bin/security -w`).
+    static func extrairTokenOAuth(_ bruto: String) -> String? {
+        let limpo = bruto.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !limpo.isEmpty else { return nil }
+        var tentativas: [Data] = [Data(limpo.utf8)]
+        if limpo.count >= 4, limpo.count % 2 == 0,
+           limpo.unicodeScalars.allSatisfy({ ("0"..."9").contains($0) || ("a"..."f").contains($0) || ("A"..."F").contains($0) }) {
+            var bytes = Data(); bytes.reserveCapacity(limpo.count / 2)
+            var idx = limpo.startIndex
+            while idx < limpo.endIndex {
+                let prox = limpo.index(idx, offsetBy: 2)
+                if let b = UInt8(limpo[idx..<prox], radix: 16) { bytes.append(b) }
+                idx = prox
+            }
+            if !bytes.isEmpty { tentativas.append(bytes) }
+        }
+        for dados in tentativas {
+            guard let obj = try? JSONSerialization.jsonObject(with: dados) as? [String: Any] else { continue }
+            if let oauth = obj["claudeAiOauth"] as? [String: Any],
+               let token = (oauth["accessToken"] as? String) ?? (oauth["access_token"] as? String),
+               !token.isEmpty { return token }
+            if let token = (obj["accessToken"] as? String) ?? (obj["access_token"] as? String),
+               !token.isEmpty { return token }
+        }
+        return nil
+    }
+
+    private static func lerTokenOAuthArquivo() -> String? {
+        let cred = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/.credentials.json")
+        guard let txt = try? String(contentsOf: cred, encoding: .utf8) else { return nil }
+        return extrairTokenOAuth(txt)
+    }
+
+    /// Lê o token OAuth do Claude salvo no Mac usando `/usr/bin/security` (assinado pela Apple: a permissão sobrevive a atualizações da Faísca).
+    private static func lerTokenOAuthViaSecurity() -> String? {
+        if let doArq = lerTokenOAuthArquivo() { return doArq }
+        let p = Process(), saida = Pipe(), erro = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+        p.arguments = ["find-generic-password", "-s", "Claude Code-credentials", "-w"]
+        p.standardOutput = saida; p.standardError = erro; p.standardInput = FileHandle.nullDevice
+        do {
+            try p.run()
+            let limite = Date().addingTimeInterval(20)
+            while p.isRunning && Date() < limite { Thread.sleep(forTimeInterval: 0.05) }
+            if p.isRunning { p.terminate(); return nil }
+            guard p.terminationStatus == 0 else { return nil }
+            let txt = String(decoding: saida.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            return extrairTokenOAuth(txt)
+        } catch {
+            return nil
+        }
+    }
+
+    /// Consulta `api.anthropic.com/api/oauth/usage` usando um token OAuth da conta do Claude.
+    private static func consultarClaudeOAuth(token: String) async -> (consumo: Consumo?, status: Int) {
         var req = URLRequest(url: URL(string: "https://api.anthropic.com/api/oauth/usage")!)
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
-        req.setValue("Faisca", forHTTPHeaderField: "User-Agent")
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        req.setValue("claude-code/2.1.0", forHTTPHeaderField: "User-Agent")
         guard let (respData, resp) = try? await sessao.data(for: req),
-              let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-              let parsed = lerClaudeAPI(respData, quando: Date()) else { return nil }
+              let http = resp as? HTTPURLResponse else { return (nil, 0) }
+        guard (200..<300).contains(http.statusCode),
+              let parsed = lerClaudeAPI(respData, quando: Date()) else { return (nil, http.statusCode) }
         try? respData.write(to: arquivoClaudeOAuth, options: .atomic)
-        return parsed
+        return (parsed, http.statusCode)
+    }
+
+    /// Ação sob demanda (botão em Ajustes): lê o login do Claude neste Mac via `/usr/bin/security` e valida o consumo.
+    static func conectarClaudeViaLoginDoMac() async -> (consumo: Consumo?, erro: String?) {
+        let token: String? = await Task.detached(priority: .userInitiated) { lerTokenOAuthViaSecurity() }.value
+        guard let token else {
+            return (nil, "Não encontrei o login local do Claude neste Mac. Abra a aba Code no Claude Desktop (ou o Claude Code) uma vez, ou cole a sessionKey do claude.ai abaixo.")
+        }
+        let res = await consultarClaudeOAuth(token: token)
+        if let c = res.consumo {
+            claudeOAuthMacAutorizado = true
+            return (c, nil)
+        }
+        if res.status == 401 || res.status == 403 {
+            return (nil, "O login local do Claude neste Mac expirou. Abra o Claude Desktop / Claude Code para renovar e tente novamente.")
+        }
+        return (nil, "A Anthropic não respondeu ao consultar o consumo agora (código \(res.status)). Tente novamente em instantes.")
+    }
+
+    /// Consulta o consumo oficial direto da conta `claude.ai` usando a `sessionKey` guardada no Cofre local (`0600`).
+    static func consultarClaudeComSessionKey(_ key: String) async -> (consumo: Consumo?, erro: String?) {
+        func montar(_ url: String) -> URLRequest {
+            var req = URLRequest(url: URL(string: url)!)
+            req.setValue("sessionKey=\(key)", forHTTPHeaderField: "Cookie")
+            req.setValue("application/json", forHTTPHeaderField: "Accept")
+            req.setValue("https://claude.ai", forHTTPHeaderField: "Origin")
+            req.setValue("https://claude.ai/settings/usage", forHTTPHeaderField: "Referer")
+            req.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15", forHTTPHeaderField: "User-Agent")
+            return req
+        }
+        guard let (orgData, orgResp) = try? await sessao.data(for: montar("https://claude.ai/api/organizations")),
+              let orgHTTP = orgResp as? HTTPURLResponse else {
+            return (nil, "Não foi possível falar com claude.ai agora. Confira a internet e tente novamente.")
+        }
+        if orgHTTP.statusCode == 401 || orgHTTP.statusCode == 403 {
+            return (nil, "A sessionKey foi recusada ou expirou no claude.ai. Copie o valor atual do cookie sessionKey em claude.ai.")
+        }
+        guard (200..<300).contains(orgHTTP.statusCode),
+              let orgId = selecionarOrganizacaoClaude(orgData) else {
+            return (nil, "Não encontrei uma organização ativa nessa conta do claude.ai (código \(orgHTTP.statusCode)).")
+        }
+        guard let (usoData, usoResp) = try? await sessao.data(for: montar("https://claude.ai/api/organizations/\(orgId)/usage")),
+              let usoHTTP = usoResp as? HTTPURLResponse, (200..<300).contains(usoHTTP.statusCode) else {
+            return (nil, "Não foi possível ler o percentual de uso dessa conta (planos gratuitos não informam percentual).")
+        }
+        var combinado = usoData
+        if var obj = (try? JSONSerialization.jsonObject(with: usoData)) as? [String: Any],
+           let (ovData, ovResp) = try? await sessao.data(for: montar("https://claude.ai/api/organizations/\(orgId)/overage_spend_limit")),
+           let ovHTTP = ovResp as? HTTPURLResponse, (200..<300).contains(ovHTTP.statusCode),
+           let ovObj = try? JSONSerialization.jsonObject(with: ovData) as? [String: Any],
+           let merged = try? JSONSerialization.data(withJSONObject: { obj["overage"] = ovObj; return obj }(), options: [.sortedKeys]) {
+            combinado = merged
+        }
+        guard let parsed = lerClaudeAPI(combinado, quando: Date()) else {
+            return (nil, "O claude.ai respondeu sem percentual de janela ativa para esta conta.")
+        }
+        try? combinado.write(to: arquivoClaudeConta, options: .atomic)
+        return (parsed, nil)
+    }
+
+    /// Atualiza o consumo direto da conta do Claude em segundo plano (sessionKey no Cofre 0600, ~/.claude/.credentials.json, ou login do Mac se já autorizado).
+    static func atualizarClaudeContaSeDisponivel(forcar: Bool = false) async -> Consumo? {
+        let fm = FileManager.default
+        if !forcar {
+            for arq in [arquivoClaudeConta, arquivoClaudeOAuth] {
+                if let a = try? fm.attributesOfItem(atPath: arq.path),
+                   let q = a[.modificationDate] as? Date,
+                   Date().timeIntervalSince(q) < 300,
+                   let d = try? Data(contentsOf: arq),
+                   let c = lerClaudeAPI(d, quando: q) {
+                    return c
+                }
+            }
+        }
+        if let sessionKey = Cofre.ler("claude-session-key"), !sessionKey.isEmpty {
+            if let c = await consultarClaudeComSessionKey(sessionKey).consumo { return c }
+        }
+        if let tokenArq = lerTokenOAuthArquivo() {
+            if let c = await consultarClaudeOAuth(token: tokenArq).consumo { return c }
+        }
+        if claudeOAuthMacAutorizado {
+            let tokenMac: String? = await Task.detached(priority: .utility) { lerTokenOAuthViaSecurity() }.value
+            if let tokenMac, let c = await consultarClaudeOAuth(token: tokenMac).consumo { return c }
+        }
+        return nil
     }
 
     // MARK: GPT / Codex (30 dias de sessões locais + extensão chatgpt.com)
@@ -216,5 +376,20 @@ enum ServicoConsumo {
         let m = lerManusFlexivel(manusAlt, quando: agora)
         prova("Serviço de consumo: lê saldo do Manus mesmo em variações de campos",
               m?.creditos == 2000 && m?.cota == 4000 && m?.restanteDaCota == 1200)
+
+        prova("Serviço de consumo: normaliza sessionKey pura, com prefixo ou linha de Cookie",
+              normalizarSessionKey("sk-ant-sid01-abcdef1234567890") == "sk-ant-sid01-abcdef1234567890" &&
+              normalizarSessionKey("Cookie: foo=1; sessionKey=sk-ant-sid01-abcdef1234567890; bar=2") == "sk-ant-sid01-abcdef1234567890" &&
+              normalizarSessionKey("curta") == nil)
+
+        let orgsJSON = Data(#"[{"uuid":"org-api-1","capabilities":["api"]},{"uuid":"org-chat-2","capabilities":["chat","claude_max"]}]"#.utf8)
+        prova("Serviço de consumo: escolhe organização de chat do Claude com prioridade",
+              selecionarOrganizacaoClaude(orgsJSON) == "org-chat-2")
+
+        let rawCred = #"{"claudeAiOauth":{"accessToken":"sk-ant-oat01-teste-token"}}"#
+        let hexCred = Data(rawCred.utf8).map { String(format: "%02x", $0) }.joined()
+        prova("Serviço de consumo: extrai token OAuth do Claude em JSON bruto ou hexadecimal",
+              extrairTokenOAuth(rawCred) == "sk-ant-oat01-teste-token" &&
+              extrairTokenOAuth(hexCred) == "sk-ant-oat01-teste-token")
     }
 }

@@ -33,7 +33,7 @@ struct Consumo: Equatable, Identifiable {
         if let g = gastoNaCota, let c = cota { return "gastos \(Consumo.numero(g)) de \(Consumo.numero(c))" }
         let j = [curta, longa].compactMap { $0 }.max { $0.usado < $1.usado }
         if let r = j?.renova { return "renova " + Consumo.quando(r) }
-        if creditos == nil && livre == nil { return ia == Catalogo.claude ? "Claude Code ou web" : ia == Catalogo.gpt ? "Codex ou web" : "chave ou web" }
+        if creditos == nil && livre == nil { return ia == Catalogo.claude ? "Conectar em Ajustes" : ia == Catalogo.gpt ? "Codex ou web" : "chave ou web" }
         return "às " + DateFormatter.localizedString(from: quando, dateStyle: .none, timeStyle: .short)
     }
     /// Ao parar o mouse no anel: tudo o que se sabe.
