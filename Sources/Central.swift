@@ -89,7 +89,11 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         guard !demonstracao else { return }
         autonomias = (d.data(forKey: "autonomias").flatMap { try? JSONDecoder().decode([Autonomia].self, from: $0) } ?? []).filter { $0.vale() }
         diario = (try? JSONDecoder().decode([Registro].self, from: Data(contentsOf: Pastas.diario))) ?? []
-        titulos = d.dictionary(forKey: "titulos") as? [String: String] ?? [:]
+        let guardados = d.dictionary(forKey: "titulos") as? [String: String] ?? [:]
+        titulos = guardados.filter { k, v in
+            !k.hasSuffix(":sem-sessao") && !Detector.ehItemDeMenu(v)
+        }
+        if titulos.count != guardados.count { d.set(titulos, forKey: "titulos") }
     }
 
     func ligar() {
@@ -289,10 +293,11 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     /// priorizando títulos reais atualizados em vez de placeholders genéricos ("Claude", "Pasta …", vazio).
     nonisolated static func consolidarTrabalhos(_ lista: [Trabalho]) -> [Trabalho] {
         let ordenados = lista.sorted { ($0.desde, $0.id) < ($1.desde, $1.id) }
-        let iasComTituloReal = Set(ordenados.filter { !MonitorSessoesLocais.ehTituloGenerico($0.titulo) }.map(\.ia.id))
+        let ehFraco: (String) -> Bool = { MonitorSessoesLocais.ehTituloGenerico($0) || Detector.ehItemDeMenu($0) }
+        let iasComTituloReal = Set(ordenados.filter { !ehFraco($0.titulo) }.map(\.ia.id))
         var filtrados: [Trabalho] = []
         for t in ordenados {
-            if MonitorSessoesLocais.ehTituloGenerico(t.titulo) && iasComTituloReal.contains(t.ia.id) {
+            if ehFraco(t.titulo) && iasComTituloReal.contains(t.ia.id) {
                 continue
             }
             filtrados.append(t)
@@ -311,9 +316,9 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             }
             if let cs = chaveSessao, let idx = porSessao[cs] {
                 let anterior = semDuplicataSessao[idx]
-                let prefereNovo = (MonitorSessoesLocais.ehTituloGenerico(anterior.titulo) && !MonitorSessoesLocais.ehTituloGenerico(t.titulo))
-                    || (t.id.hasPrefix("local:") && !MonitorSessoesLocais.ehTituloGenerico(t.titulo))
-                    || (anterior.endereco == nil && t.endereco != nil && !MonitorSessoesLocais.ehTituloGenerico(t.titulo))
+                let prefereNovo = (ehFraco(anterior.titulo) && !ehFraco(t.titulo))
+                    || (t.id.hasPrefix("local:") && !ehFraco(t.titulo))
+                    || (anterior.endereco == nil && t.endereco != nil && !ehFraco(t.titulo))
                 if prefereNovo {
                     semDuplicataSessao[idx] = Trabalho(id: t.id, ia: t.ia, titulo: t.titulo, app: t.app ?? anterior.app, endereco: t.endereco ?? anterior.endereco, desde: min(anterior.desde, t.desde))
                 }
@@ -444,9 +449,26 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     private func acompanhar(_ visoes: [FonteTelas.Visao]) {
         let agora = Date(); var vivos: [String: Trabalho] = [:]
         for v in visoes {
-            if let u = v.pagina, ConversaIA.ehConversa(u), v.titulo != v.ia.nome { let c = ConversaIA(ia: v.ia.id, titulo: v.titulo, endereco: u); caderno.anotar([c]); if v.daFaisca, caderno.faisca[v.ia.id] == nil { caderno.marcarFaisca(c) } }
-            if v.trabalhando { let k = "tela:" + v.ia.id + ":" + v.titulo; vivos[k] = Trabalho(id: k, ia: v.ia, titulo: v.titulo, app: v.app, endereco: v.pagina.flatMap { ConversaIA.ehConversa($0) ? $0 : nil }, desde: agora); if v.certo { certos.insert(k) } }
-            for t in v.naLista { let k = "tela:" + v.ia.id + ":" + t; if vivos[k] == nil { vivos[k] = Trabalho(id: k, ia: v.ia, titulo: t, app: v.app, endereco: caderno.lista.first { $0.ia == v.ia.id && $0.titulo == t }?.endereco, desde: agora) } }
+            var tituloResolvido = v.titulo
+            if let u = v.pagina, ConversaIA.ehConversa(u) {
+                if (MonitorSessoesLocais.ehTituloGenerico(tituloResolvido) || Detector.ehItemDeMenu(tituloResolvido)),
+                   let conhecida = caderno.lista.first(where: { $0.ia == v.ia.id && $0.codigo == u.lastPathComponent && !Detector.ehItemDeMenu($0.titulo) }) {
+                    tituloResolvido = conhecida.titulo
+                } else if tituloResolvido != v.ia.nome && !Detector.ehItemDeMenu(tituloResolvido) {
+                    let c = ConversaIA(ia: v.ia.id, titulo: tituloResolvido, endereco: u)
+                    caderno.anotar([c])
+                    if v.daFaisca, caderno.faisca[v.ia.id] == nil { caderno.marcarFaisca(c) }
+                }
+            }
+            if v.trabalhando {
+                let k = "tela:" + v.ia.id + ":" + tituloResolvido
+                vivos[k] = Trabalho(id: k, ia: v.ia, titulo: tituloResolvido, app: v.app, endereco: v.pagina.flatMap { ConversaIA.ehConversa($0) ? $0 : nil }, desde: agora)
+                if v.certo { certos.insert(k) }
+            }
+            for t in v.naLista where !Detector.ehItemDeMenu(t) {
+                let k = "tela:" + v.ia.id + ":" + t
+                if vivos[k] == nil { vivos[k] = Trabalho(id: k, ia: v.ia, titulo: t, app: v.app, endereco: caderno.lista.first { $0.ia == v.ia.id && $0.titulo == t }?.endereco, desde: agora) }
+            }
         }
         for k in trabalhando.keys where k.hasPrefix("tela:") && vivos[k] == nil {
             ausencias[k, default: 0] += 1; guard ausencias[k]! >= 2 else { continue }

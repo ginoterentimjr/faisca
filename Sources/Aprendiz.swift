@@ -32,7 +32,7 @@ struct AprendizLista: Codable, Equatable {
         var r: [Linha] = [], vistos = Set<String>()
         for l in ordem {
             let nome = Detector.nomeDaLinha(nos[l].texto)
-            guard nome.count > 2, vistos.insert(nome).inserted else { continue }
+            guard nome.count > 2, !Detector.ehItemDeMenu(nome, url: nos[l].url), vistos.insert(nome).inserted else { continue }
             r.append(Linha(nome: nome, marcas: marcas(nos, linha: l, membros: membros[l] ?? [])))
         }
         return r
