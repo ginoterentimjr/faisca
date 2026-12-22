@@ -13,6 +13,8 @@ Os arquivos abaixo compõem a arquitetura oficial da Faísca para acompanhar con
 5. **`Sources/ServicoConsumo.swift`** — Serviço unificado de créditos e janelas de consumo para Claude (statusLine + extensão web + OAuth local sem pop-up do Keychain), GPT/Codex (30 dias de sessões + web) e Manus (API oficial flexível + web).
 6. **`ExtensaoNavegador/`** — Extensão Manifest V3 (Chrome, Arc, Brave, Edge, Dia) empacotada dentro de `Faisca.app/Contents/Resources/ExtensaoNavegador`.
 7. **`scripts/provar-servico-resposta.sh`** e **`scripts/provar-baixo-nivel.sh`** — Provas automatizadas executadas no GitHub Actions (`macos-15`).
+8. **`Cofre` em `Sources/Manus.swift`** — Armazenamento local protegido (`~/Library/Application Support/Faisca/cofre.json`, permissão `0600`) com cache em memória e migração única serializada do Keychain legado. Não reverter para chamadas diretas ao Keychain, pois a assinatura ad-hoc muda a cada versão e dispara dezenas de caixas de senha ("Permitir Sempre") no macOS.
+9. **`ListaNovidades` e `JanelaBalao.enquadrar` em `Sources/Balao.swift`** — Lista de novidades de versão sempre rolável com barra de rolagem visível, botão de fechar no cabeçalho e limite rígido de altura para nunca ultrapassar a tela do Mac.
 
 ### Regra de manutenção
 - Ao evoluir interface, textos, novas IAs ou outros recursos em `Central.swift`, `AjustesView.swift`, `Modelo.swift`, `Ganchos.swift` ou `Consumo.swift`, **mantenha intactas** as chamadas marcadas com `ARQUITETURA DE BAIXO NÍVEL` e os arquivos acima.

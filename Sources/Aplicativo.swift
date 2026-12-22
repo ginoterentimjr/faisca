@@ -208,7 +208,8 @@ final class Fotos {
             chita.redimensionar(360, ancoraTopo: false); central.demonstrar("manus"); central.pulsar.send(); balao.abrir(); await esperar(1.2); foto("grande"); chita.redimensionar(110, ancoraTopo: false); balao.arrumar(); await esperar(1); foto("pequena")
             chita.redimensionar(200, ancoraTopo: false); central.demonstrar("tranquila")
             let n = Atualizador.Nova(versao: "1.0.9", itens: ["Aviso de versão nova, com instalação automática.", "Menu completo no botão direito."])
-            for (nome, f, c) in [("atualizacao-1", Atualizador.Fase.disponivel(n), Optional(24)), ("atualizacao-2", .baixando("1.0.9"), nil), ("atualizacao-3", .concluida(n), nil), ("atualizacao-4", .falhou("O GitHub não respondeu. Confira a internet e tente novamente."), nil)] { atualizador.demonstrar(f, contagem: c); await esperar(0.9); foto(nome) }
+            let longa = Atualizador.Nova(versao: "1.0.68", itens: (1...14).map { "Novidade número \($0): melhoria detalhada para provar a barra de rolagem e o limite de altura do balão na tela do Mac." })
+            for (nome, f, c) in [("atualizacao-1", Atualizador.Fase.disponivel(n), Optional(24)), ("atualizacao-longa", .disponivel(longa), Optional(24)), ("atualizacao-2", .baixando("1.0.9"), nil), ("atualizacao-3", .concluida(longa), nil), ("atualizacao-4", .falhou("O GitHub não respondeu. Confira a internet e tente novamente."), nil)] { atualizador.demonstrar(f, contagem: c); await esperar(0.9); foto(nome) }
             atualizador.demonstrar(.nenhuma); await cliques(esperar)
             central.demonstrar("ajustes")
             for a in AjustesView.Aba.allCases { let w = ajustes(a); NSApp.activate(ignoringOtherApps: true); w?.makeKeyAndOrderFront(nil); await esperar(1); foto("ajustes-" + String(describing: a)) }

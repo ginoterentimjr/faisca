@@ -332,6 +332,23 @@ enum Testes {
         prova("Atualização: lê versão, novidades e código de conferência", lida?.numero == 12 && lida?.nova.versao == "1.0.12" && lida?.nova.itens == ["Primeira", "Segunda"] && lida?.nova.digital == "AB12")
         prova("Atualização: recusa endereço de outro lugar", Atualizador.ler(Data(pub.replacingOccurrences(of: "github.com/ginoterentimjr", with: "github.com/outro").utf8)) == nil && Atualizador.ler(Data(pub.replacingOccurrences(of: "https://github.com", with: "https://exemplo.com").utf8)) == nil)
         prova("Atualização: lê o número da versão", Atualizador.numero("v1.0.42") == 42)
+        let telaPequena = NSRect(x: 0, y: 40, width: 1280, height: 700)
+        let quadroGrande = JanelaBalao.enquadrar(tamanho: NSSize(width: 372, height: 1400), em: telaPequena, origem: NSPoint(x: 900, y: -300))
+        prova("Balão: nunca ultrapassa a base nem o topo da tela mesmo com conteúdo gigante", quadroGrande.minY >= telaPequena.minY + 4 && quadroGrande.maxY <= telaPequena.maxY && quadroGrande.height <= telaPequena.height)
+        let hCurta = ListaNovidades.alturaNatural(["Curta 1", "Curta 2"])
+        let hLonga = ListaNovidades.alturaNatural((1...20).map { "Item longo número \($0) com bastante texto sobre novidades da versão da Faísca." })
+        prova("Novidades: lista curta fica compacta e lista longa ativa rolagem", hCurta > 40 && hCurta < 140 && hLonga > 500)
+        let dirCofre = FileManager.default.temporaryDirectory.appendingPathComponent("faisca-cofre-\(UUID().uuidString)", isDirectory: true)
+        Cofre.arquivoCustomizado = dirCofre.appendingPathComponent("cofre.json"); Cofre.reiniciarCache()
+        let salvouCofre = Cofre.gravar("manus", "chave-teste-123")
+        let leuCofre = Cofre.ler("manus") == "chave-teste-123"
+        let permCofre = ((try? FileManager.default.attributesOfItem(atPath: Cofre.arquivo.path)[.posixPermissions] as? Int) ?? 0) == 0o600
+        Cofre.reiniciarCache()
+        let leuDisco = Cofre.ler("manus") == "chave-teste-123"
+        _ = Cofre.gravar("manus", nil)
+        let apagouCofre = Cofre.ler("manus") == nil
+        Cofre.arquivoCustomizado = nil; Cofre.reiniciarCache(); try? FileManager.default.removeItem(at: dirCofre)
+        prova("Cofre local: grava com permissão 0600, lê do cache/disco e remove sem Keychain", salvouCofre && leuCofre && permCofre && leuDisco && apagouCofre)
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
         let noite = cal.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 23))!
         prova("Autonomia da noite termina na manhã seguinte", cal.dateComponents([.day, .hour], from: Autonomias.proximaHora(9, depoisDe: noite, calendario: cal)) == DateComponents(day: 21, hour: 9))
