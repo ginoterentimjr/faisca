@@ -276,6 +276,8 @@ final class PalcoChita: NSView {
     func sobreChita(_ p: CGPoint, espiando: Bool) -> Bool {
         let k = bounds.width / Self.total.width; guard k > 0 else { return false }
         let x = p.x / k - Self.folga.lado, y = (bounds.height - p.y) / k - Self.folga.topo - (espiando ? 0.56 * Self.total.height : 0)
+        // Dormindo, ela está deitada: a cabeça no travesseiro e o corpo sob a coberta.
+        if estado == "dormindo" && !espiando { return (x > 0 && x < 268 && y > 150 && y < 442) || (x > 205 && x < 420 && y > 200 && y < 442) }
         func el(_ cx: CGFloat, _ cy: CGFloat, _ rx: CGFloat, _ ry: CGFloat) -> Bool { pow((x - cx) / rx, 2) + pow((y - cy) / ry, 2) <= 1 }
         return el(200, 148, 134, 100) || el(106, 66, 42, 42) || el(294, 66, 42, 42) || el(200, 325, 104, 104) || el(200, 400, 80, 28) || el(318, 330, 42, 80)
     }

@@ -125,7 +125,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             UNNotificationCategory(identifier: "observa", actions: [UNNotificationAction(identifier: "abrir", title: "Abrir a conversa", options: .foreground)], intentIdentifiers: []),
         ])
         conferirLigacoes(); aplicarAjustes()
-        if !demonstracao { Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.atualizarConsumo(); self?.gravarDiagnostico() } }; DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.atualizarConsumo(forcar: true) } }
+        if !demonstracao { Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.atualizarConsumo(); self?.gravarDiagnostico(); self?.atualizarMural() } }; DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.atualizarConsumo(forcar: true) } }
         relogio = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.ciclo() } }
         relogio?.tolerance = 1.5
     }
@@ -567,10 +567,32 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         return Mural(agenda: ajustes.vidroPessoal ? compromissos.map { .init(titulo: $0.titulo, inicio: $0.inicio, diaInteiro: $0.diaInteiro) } : [], entregasHoje: ajustes.vidroPessoal && hoje.dia == EstatisticaDoDia.hoje() ? hoje.total : 0,
                      notas: ajustes.vidroPessoal ? Mural.ler() : [], podeCitar: ajustes.ocultarNaTransmissao)
     }
+    /// Pede novidades ao Dante só nos bons momentos, com você por perto e a Faísca acordada.
+    private var pedindoMural = false
+    private func atualizarMural() {
+        guard !demonstracao, !pedindoMural, ajustes.gestos, ajustes.vidroPessoal, ajustes.muralDante, danteComChave, ajustes.ligada(Catalogo.dante), !emSilencio,
+              CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) < 600 else { return }
+        let u = d.object(forKey: "muralPedido") as? Date, base = u.map { EstatisticaDoDia.hoje($0) == EstatisticaDoDia.hoje() } == true ? d.integer(forKey: "muralEntregas") : 0
+        let feitas = hoje.dia == EstatisticaDoDia.hoje() ? hoje.total : 0
+        guard Mural.horaDeAtualizar(Date(), ultima: u, entregas: max(0, feitas - base)) else { return }
+        d.set(Date(), forKey: "muralPedido"); d.set(feitas, forKey: "muralEntregas"); pedindoMural = true
+        Task {
+            defer { pedindoMural = false }
+            guard case .aceito(let id) = await pedirAoDante(Mural.pedido) else { return }
+            for _ in 0..<24 {
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                guard let a = await andamentoDante(id) else { continue }
+                let l = Mural.lerResposta(a.relato, quando: Date()); if !l.isEmpty { l.reversed().forEach { Mural.guardar($0) }; return }
+                if !a.erro.isEmpty || !a.pergunta.isEmpty || !a.relato.isEmpty { return }
+            }
+        }
+    }
     private var escritas: [String] = []
     func fraseDoVidro() -> String { let f = mural.escolher(evitando: escritas); escritas.append(f); if escritas.count > 14 { escritas.removeFirst() }; return f }
 
     private func receber(_ r: RecadoDante) {
+        // A resposta ao pedido do mural é lida direto; o aviso dela não interessa ao Gino.
+        if (r.titulo + r.texto).lowercased().contains("mural da faísca") { return }
         if let n = Mural.nota(r) { if !demonstracao { Mural.guardar(n) }; return }
         if !demonstracao, r.aviso == .danteRetorno { Mural.guardar(.init(tipo: .conquista, texto: r.titulo.replacingOccurrences(of: "Pronto: ", with: ""), quando: r.quando)) }
         let regra = ajustes.regra(r.aviso)

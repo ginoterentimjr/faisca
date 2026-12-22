@@ -142,12 +142,15 @@ final class JanelaChita {
         // O vidro fala da sua agenda e das suas conquistas: por isso volta com mais frequência que as outras cenas.
         return (historias + gestos + ["historia-vidro", "historia-canetao", "historia-vidro", "historia-postits"]).filter { !fora.contains($0) && !($0 == "historia-soneca" && trabalhando) }
     }
+    /// Durante o sono: vira de lado e se cobre, abre um olho, ou levanta para se coçar e deita de novo.
+    nonisolated static let sonhos = ["sono-vira", "sono-espia", "sono-coca"]
+    private var ultimoSonho = ""
     private func agendarGesto(em espera: Double? = nil) {
         proximoGesto?.cancel(); proximoGesto = nil
         guard central.ajustes.gestos, !central.demonstracao else { return }
         let w = DispatchWorkItem { [weak self] in self?.proximoGesto = nil; self?.gesticular() }
         proximoGesto = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + (espera ?? Double.random(in: palco.estado == "trabalhando" ? 18...45 : 14...36)), execute: w)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (espera ?? Double.random(in: palco.estado == "dormindo" ? 25...80 : palco.estado == "trabalhando" ? 18...45 : 14...36)), execute: w)
     }
     /// Só gesticula sem nada pedindo atenção e com você longe: perto do cursor, ela fica quieta para você clicar.
     private var livreParaGesto: Bool {
@@ -156,6 +159,12 @@ final class JanelaChita {
             && !painel.frame.insetBy(dx: -60, dy: -60).contains(NSEvent.mouseLocation)
     }
     private func gesticular() {
+        if palco.estado == "dormindo" {
+            guard palco.gesto == nil, !espiando, !escondida, painel.isVisible, painel.occlusionState.contains(.visible) else { return agendarGesto(em: 30) }
+            let s = Self.sonhos.filter { $0 != ultimoSonho }.randomElement() ?? "sono-vira"; ultimoSonho = s
+            if palco.gesticular(s, terminou: { [weak self] in self?.agendarGesto() }) == nil { agendarGesto() }
+            return
+        }
         guard livreParaGesto else { return agendarGesto(em: 8) }
         // Como num baralho: nenhuma cena se repete antes de todas passarem.
         let elenco = Self.elenco(trabalhando: palco.estado == "trabalhando", hora: Calendar.current.component(.hour, from: Date()))
@@ -225,7 +234,13 @@ final class JanelaChita {
     private func descanso() { palco.descansar(!painel.occlusionState.contains(.visible) && !central.demonstracao) }
     private var viuPedido = false
     private func atualizar() {
+        let antes = palco.estado
         palco.mudar(central.estado, lenco: central.temAutonomia, contagem: central.pedidos.count)
+        // Deitar e acordar têm cena própria: nada de aparecer dormindo de repente.
+        if antes != palco.estado, !central.demonstracao, !espiando, !escondida {
+            if palco.estado == "dormindo" { proximoGesto?.cancel(); proximoGesto = nil; voltarDoPasseio(); palco.gesticular("sono-deitar") { [weak self] in self?.agendarGesto() } }
+            else if antes == "dormindo", ["tranquila", "trabalhando"].contains(palco.estado) { proximoGesto?.cancel(); proximoGesto = nil; palco.gesticular("sono-acorda") { [weak self] in self?.agendarGesto() } }
+        }
         if passeio != nil && (palco.gesto == nil || !central.pedidos.isEmpty) { palco.encerrarGesto(); voltarDoPasseio() }
         if proximoGesto == nil && palco.gesto == nil { agendarGesto() }
         if !central.pedidos.isEmpty { viuPedido = true }
@@ -282,6 +297,7 @@ final class JanelaChita {
     }
     func clicou() {
         if espiando { restaurar(); return }
+        if palco.estado == "dormindo" { central.silenciar(ate: nil); return }     // o clique acorda
         aoClicar?()
     }
 

@@ -28,6 +28,8 @@ struct Mural {
         s = s.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         guard s.count > n else { return s }
         var r = ""; for p in s.split(separator: " ") { if r.count + p.count + 1 > n { break }; r += (r.isEmpty ? "" : " ") + p }
+        // Sem conectivo pendurado no fim: "Reunião com a" vira "Reunião".
+        while let u = r.split(separator: " ").last, r.contains(" "), ["a", "o", "e", "as", "os", "de", "da", "do", "das", "dos", "com", "em", "na", "no", "para", "por", "um", "uma", "sobre"].contains(u.lowercased()) { r = String(r.dropLast(u.count + 1)) }
         return r.isEmpty ? String(s.prefix(n)) : r
     }
     private var proximos: [Encontro] { agenda.filter { !$0.diaInteiro && $0.inicio > agora }.sorted { $0.inicio < $1.inicio } }
@@ -78,6 +80,31 @@ struct Mural {
         let s = t.aparado(46); guard s.count > 17 else { return [s] }
         let p = s.split(separator: " ").map(String.init); guard p.count > 1 else { return [s] }
         return (1..<p.count).map { [p[..<$0].joined(separator: " "), p[$0...].joined(separator: " ")] }.min { max($0[0].count, $0[1].count) < max($1[0].count, $1[1].count) } ?? [s]
+    }
+
+    // MARK: Novidades do Dante
+
+    /// Os bons momentos para pedir novidades: começo do dia, depois do almoço e fim da tarde nos dias úteis; uma vez no fim de semana.
+    /// Uma sequência de entregas antecipa a atualização. Nunca antes das 9h nem depois das 20h.
+    static func horaDeAtualizar(_ agora: Date, ultima: Date?, entregas: Int) -> Bool {
+        let c = Calendar.current, h = c.component(.hour, from: agora); guard (9..<20).contains(h) else { return false }
+        if let u = ultima, agora.timeIntervalSince(u) < 2 * 3600 { return false }
+        if entregas >= 3 { return true }
+        let marcos = c.isDateInWeekend(agora) ? [(10, 0)] : [(9, 0), (13, 30), (17, 30)]
+        guard let m = marcos.compactMap({ c.date(bySettingHour: $0.0, minute: $0.1, second: 0, of: agora) }).filter({ $0 <= agora }).last else { return false }
+        return (ultima ?? .distantPast) < m
+    }
+    static let pedido = """
+    Mural da Faísca: pedido automático do aplicativo do Gino, só de leitura. Não envie nada, não avise ninguém, não crie nem altere nada, e não faça perguntas.
+    Com o que você já tem (tarefas concluídas, reuniões, e-mails recebidos, pendências e agenda), liste de 0 a 6 novidades dos últimos dias que motivem o Gino ou mereçam a atenção dele agora.
+    Uma por linha, exatamente neste formato: "conquista: ...", "elogio: ..." (com as palavras da pessoa) ou "afazer: ..." (com o prazo). Até 38 caracteres depois dos dois-pontos.
+    Só fatos que você encontrou, nunca invente. Sem nome de cliente nem de pessoa. Se não houver nada, responda apenas: nada
+    """
+    static func lerResposta(_ t: String, quando: Date) -> [Nota] {
+        t.split(whereSeparator: \.isNewline).compactMap { l in
+            let s = l.drop { !$0.isLetter }; guard let p = s.firstIndex(of: ":"), let tipo = Tipo(rawValue: s[..<p].lowercased().trimmingCharacters(in: .whitespaces)), [.conquista, .elogio, .afazer].contains(tipo) else { return nil }
+            let x = s[s.index(after: p)...].trimmingCharacters(in: CharacterSet(charactersIn: " \"“”*.")); return x.count > 3 ? Nota(tipo: tipo, texto: x.aparado(44), quando: quando) : nil
+        }.prefix(6).map { $0 }
     }
 
     // Conquistas, elogios e afazeres que chegaram pelo Dante, guardados por sete dias.

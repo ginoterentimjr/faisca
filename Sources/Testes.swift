@@ -406,11 +406,21 @@ enum Testes {
         prova("Vidro: o compromisso próximo aparece com o tempo que falta", mu.frases()[.agenda]?.first == "Alinhamento do projeto em 40 min")
         prova("Vidro: entregas de hoje e elogios, e o que passou de sete dias sai", mu.frases()[.conquista]?.first == "4 entregas hoje. rawr!" && mu.frases()[.elogio] == ["“Adorei a oficina!”"] && mu.frases()[.conquista]?.contains { $0.contains("Proposta") } == false)
         prova("Vidro: com compromisso perto, a agenda vem primeiro", mu.escolher(evitando: [], sorte: { 0 }) == "Alinhamento do projeto em 40 min" && mu.escolher(evitando: ["Alinhamento do projeto em 40 min"], sorte: { 0 }) != "Alinhamento do projeto em 40 min")
+        prova("Vidro: título cortado não termina em conectivo", Mural.curto("Reunião com a equipe do projeto", 16) == "Reunião")
         mu.podeCitar = false
         prova("Vidro: visível na transmissão, nenhum título aparece", !(mu.frases().values.flatMap { $0 } + mu.bilhetes()).contains { $0.contains("Alinhamento") || $0.contains("Adorei") })
         prova("Vidro: a frase se divide em duas linhas equilibradas", Mural.linhas("Alinhamento do projeto em 40 min") == ["Alinhamento do", "projeto em 40 min"] && Mural.linhas("miau corporativo") == ["miau corporativo"])
         let doMural = RecadoDante(id: "m", titulo: "Que aula incrível!", texto: "", prioridade: 1, etiquetas: ["mural", "heart"], acoes: [], pagina: nil, quando: tarde)
         prova("Vidro: o elogio que chega pelo Dante vai para o mural", Mural.nota(doMural)?.tipo == .elogio && Mural.nota(RecadoDante.exemplo(.lembrete)) == nil)
+        prova("Sono: deitar, sonhos e acordar emendam na pose de deitada", Esqueleto.carregar().map { e in
+            func v(_ c: String, _ fim: Bool) -> Double? { e.estados[c]?.trilhas.first { $0.no == "tudo" && $0.prop == "rotacao" }.flatMap { fim ? $0.valores.last : $0.valores.first } }
+            return v("sono-deitar", false) == 0 && v("sono-deitar", true) == -90 && JanelaChita.sonhos.allSatisfy { v($0, false) == -90 && v($0, true) == -90 } && v("sono-acorda", false) == -90 && v("sono-acorda", true) == 0 && v("dormindo", false) == -90 } ?? false)
+        // Quando pedir novidades ao Dante para o mural
+        func quando(_ dia: Int, _ h: Int, _ m: Int = 0) -> Date { var c = DateComponents(); c.year = 2026; c.month = 12; c.day = dia; c.hour = h; c.minute = m; return Calendar.current.date(from: c)! }
+        prova("Mural: de madrugada e à noite, o Dante não é chamado", !Mural.horaDeAtualizar(quando(22, 3), ultima: nil, entregas: 9) && !Mural.horaDeAtualizar(quando(22, 22), ultima: nil, entregas: 9) && !Mural.horaDeAtualizar(quando(22, 8), ultima: nil, entregas: 0))
+        prova("Mural: começo do dia, depois do almoço e fim da tarde", Mural.horaDeAtualizar(quando(22, 9, 5), ultima: quando(21, 18), entregas: 0) && !Mural.horaDeAtualizar(quando(22, 11), ultima: quando(22, 9, 5), entregas: 1) && Mural.horaDeAtualizar(quando(22, 13, 40), ultima: quando(22, 9, 5), entregas: 0) && Mural.horaDeAtualizar(quando(22, 17, 35), ultima: quando(22, 13, 40), entregas: 0))
+        prova("Mural: várias entregas antecipam, com duas horas de intervalo; no fim de semana, uma vez por dia", Mural.horaDeAtualizar(quando(22, 11, 30), ultima: quando(22, 9, 5), entregas: 3) && !Mural.horaDeAtualizar(quando(22, 10), ultima: quando(22, 9, 5), entregas: 5) && Mural.horaDeAtualizar(quando(26, 10), ultima: quando(25, 18), entregas: 0) && !Mural.horaDeAtualizar(quando(26, 17, 40), ultima: quando(26, 10), entregas: 0))
+        prova("Mural: a resposta do Dante vira notas, e o resto é ignorado", Mural.lerResposta("conquista: Proposta enviada\n- elogio: “Que aula!”\nafazer: Relatório até sexta\nBom dia!", quando: tarde).map(\.tipo) == [.conquista, .elogio, .afazer] && Mural.lerResposta("nada", quando: tarde).isEmpty)
         let telaP = NSRect(x: 0, y: 0, width: 1440, height: 900)
         prova("Passeio: no canto direito, ela anda para a esquerda", JanelaChita.rumoDoPasseio(NSRect(x: 1220, y: 8, width: 200, height: 220), tela: telaP, distancia: 80, sorteio: true) == -80)
         prova("Passeio: no canto esquerdo, ela anda para a direita", JanelaChita.rumoDoPasseio(NSRect(x: 10, y: 8, width: 200, height: 220), tela: telaP, distancia: 80, sorteio: false) == 80)
