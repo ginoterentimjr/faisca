@@ -14,10 +14,6 @@ struct AjustesView: View {
     @State private var chaveFaisca = ""
     @State private var resultadoChave: String?
     @State private var conferindoChave = false
-    @State private var chaveClaude = ""
-    @State private var resultadoClaude: String?
-    @State private var conferindoClaude = false
-    @State private var mostrarAjudaClaude = false
     @State private var erro: String?
     @State private var extra = ""
     @State private var novoNome = ""
@@ -91,42 +87,39 @@ struct AjustesView: View {
             }
             Sobrancelha(texto: "As suas IAs")
             cartaoIA(Catalogo.claude, ServicoResposta.descricaoIA(Catalogo.claude), central.temAcessibilidade) { EmptyView() }
-            // ARQUITETURA DE BAIXO NÍVEL — conexão direta do percentual do plano da conta do Claude (não remover).
+            // ARQUITETURA DE BAIXO NÍVEL — autenticação OAuth oficial do Claude Code para consumo real do plano (não remover).
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     if central.claudeConsumoConectado {
-                        Button(central.claudeOAuthMacLigado ? "Atualizar pelo login do Mac" : "Conectar consumo pelo login do Mac") {
-                            conferindoClaude = true
-                            Task { resultadoClaude = await central.conectarClaudePeloMac(); conferindoClaude = false }
-                        }.buttonStyle(BotaoClaro()).disabled(conferindoClaude)
+                        Button("Atualizar consumo") { central.conectarClaudePeloMac() }.buttonStyle(BotaoClaro()).disabled(central.claudeAutenticando)
                     } else {
-                        Button("Conectar consumo pelo login do Mac") {
-                            conferindoClaude = true
-                            Task { resultadoClaude = await central.conectarClaudePeloMac(); conferindoClaude = false }
-                        }.buttonStyle(BotaoPrincipal()).disabled(conferindoClaude)
+                        Button("Conectar conta do Claude") { central.conectarClaudePeloMac() }.buttonStyle(BotaoPrincipal()).disabled(central.claudeAutenticando)
                     }
+                    Button("Autenticar no navegador") { central.autenticarClaudeNoNavegador() }.buttonStyle(BotaoClaro()).disabled(central.claudeAutenticando)
                     if central.claudeOAuthMacLigado {
-                        Button("Desconectar") { central.desconectarClaudePeloMac(); resultadoClaude = "Login local do Claude desconectado." }.buttonStyle(BotaoClaro())
+                        Button("Desconectar") { central.desconectarClaudePeloMac() }.buttonStyle(BotaoClaro())
                     }
-                    if conferindoClaude { ProgressView().controlSize(.small) }
+                    if central.claudeAutenticando { ProgressView().controlSize(.small) }
                 }
-                HStack(spacing: 8) {
-                    SecureField(central.claudeComSessionKey ? "sessionKey guardada no cofre local" : "Ou cole a sessionKey do claude.ai (sk-ant-sid…)", text: $chaveClaude).textFieldStyle(.roundedBorder).font(GT.fonte(13)).frame(maxWidth: 330)
-                    Button("Guardar") {
-                        conferindoClaude = true
-                        Task { resultadoClaude = await central.guardarSessionKeyClaude(chaveClaude); conferindoClaude = false; chaveClaude = "" }
-                    }.buttonStyle(BotaoPrincipal()).disabled(chaveClaude.trimmingCharacters(in: .whitespaces).isEmpty || conferindoClaude)
-                    if central.claudeComSessionKey {
-                        Button("Remover") { Task { resultadoClaude = await central.guardarSessionKeyClaude(nil) } }.buttonStyle(BotaoClaro())
-                    } else {
-                        Button("Como pegar") { mostrarAjudaClaude.toggle() }.buttonStyle(BotaoClaro())
+                if let status = central.statusConexaoClaude {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: status.ok ? "checkmark.circle.fill" : (central.claudeAutenticando ? "arrow.triangle.2.circlepath.circle.fill" : "exclamationmark.circle.fill"))
+                            .font(.system(size: 14))
+                            .foregroundStyle(status.ok ? GT.verde : GT.laranja)
+                            .padding(.top, 1)
+                        Text(status.texto)
+                            .font(GT.fonte(12.5, .medio))
+                            .foregroundStyle(GT.tinta)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(status.ok ? GT.verde.opacity(0.08) : GT.pessego))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(status.ok ? GT.verde.opacity(0.35) : GT.laranja.opacity(0.35)))
+                } else {
+                    Text(central.claudeConsumoConectado ? "Consumo da conta do Claude conectado via Claude Code: o percentual livre do plano atualiza em segundo plano (vale para Claude Desktop, Web e Code)." : "Usa a autenticação oficial do Claude Code na sua conta Anthropic para mostrar o percentual livre do seu pacote do Claude (sem precisar de sessionKey).")
+                        .font(GT.fonte(12.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
                 }
-                if mostrarAjudaClaude {
-                    Text("No navegador em claude.ai: clique com o botão direito → Inspecionar → Aplicativo (ou Armazenamento) → Cookies → https://claude.ai → copie o valor de sessionKey. Fica salvo só no cofre local 0600 deste Mac.")
-                        .font(GT.fonte(12)).foregroundStyle(GT.suave).fixedSize(horizontal: false, vertical: true)
-                }
-                Text(resultadoClaude ?? (central.claudeConsumoConectado ? "Consumo da conta do Claude conectado: o percentual livre do plano atualiza em segundo plano (vale para Claude Desktop, Web e Code)." : "Mostra quanto por cento ainda está livre no seu pacote do Claude, mesmo usando só o Claude Desktop.")).font(GT.fonte(12.5, resultadoClaude == nil ? .regular : .medio)).foregroundStyle(resultadoClaude == nil ? GT.corpo : GT.tinta).fixedSize(horizontal: false, vertical: true)
             }.padding(.leading, 46)
             if GanchoInstalador.existe(.claude) || central.claudeCodeLigado {
                 cartao("terminal", "Claude Code neste Mac", ServicoResposta.descricaoGancho(.claude, ligado: central.claudeCodeLigado), central.claudeCodeLigado) {
@@ -162,7 +155,7 @@ struct AjustesView: View {
                 Button("Abrir o painel do Dante") { NSWorkspace.shared.open(URL(string: "https://\(FonteDante.casa)/dante/")!) }.buttonStyle(BotaoClaro())
             }.padding(.leading, 46)
             Sobrancelha(texto: "Consumo ao passar o mouse")
-            Text("Anéis com o que ainda está livre no plano ou saldo de créditos de cada IA. Claude: conta do Claude conectada acima (login local do Mac ou sessionKey do claude.ai), extensão no claude.ai ou barra do Claude Code. GPT: registros do Codex (últimos 30 dias) e extensão no chatgpt.com. Manus: consulta oficial de créditos da API e extensão no manus.im.")
+            Text("Anéis com o que ainda está livre no plano ou saldo de créditos de cada IA. Claude: conta conectada via Claude Code acima, barra do Claude Code ou extensão no claude.ai. GPT: registros do Codex (últimos 30 dias) e extensão no chatgpt.com. Manus: consulta oficial de créditos da API e extensão no manus.im.")
                 .font(GT.fonte(13)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
             ForEach([Catalogo.claude, Catalogo.gpt, Catalogo.manus]) { ia in
                 HStack(spacing: 10) {

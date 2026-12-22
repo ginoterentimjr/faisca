@@ -27,7 +27,7 @@ enum Detector {
     /// O botão de parar a resposta só existe enquanto a IA trabalha.
     static func ehParar(_ t: String) -> Bool { let l = limpo(t); return l.count <= 40 && parar.contains { l == $0 || l.hasPrefix($0 + " ") } && !outroParar.contains { l.contains($0) } }
     static func ehAndamento(_ t: String) -> Bool { let l = limpo(t); return l.count <= 40 && andamento.firstMatch(in: l, range: NSRange(l.startIndex..., in: l)) != nil }
-    private static let espera = try! NSRegularExpression(pattern: "^(waiting for (you|your|input|response|approval|permission).*|waiting|needs? (your )?(input|attention|approval|response|reply|review).*|awaiting.*|action (needed|required)|aguardando( (a|por|sua|seu|você|resposta|aprova|permiss).*)?|esperando( por)? (você|sua|seu|resposta).*|precisa (de você|da sua|do seu|de atenção|de resposta).*|requer (a )?(sua )?(atenção|ação|aprovação|resposta).*|resposta necessária)[ .…]*$", options: [.caseInsensitive])
+    private static let espera = try! NSRegularExpression(pattern: "^(waiting for (you|your|input|response|approval|permission|confirmation).*|waiting|needs? (your )?(input|attention|approval|permission|response|reply|review|action|confirmation).*|awaiting.*|(action|permission|approval|reply|input) (needed|required)|your turn|aguardando( (a|por|sua|seu|você|resposta|aprova|permiss|confirma).*)?|esperando( por)? (você|sua|seu|resposta|aprova|permiss).*|precisa (de você|da sua|do seu|de atenção|de resposta|de aprovação|de permissão).*|requer (a )?(sua )?(atenção|ação|aprovação|permissão|resposta).*|(resposta|permissão|aprovação|confirmação) necessária|sua vez)[ .…]*$", options: [.caseInsensitive])
     static func ehEspera(_ t: String) -> Bool { let l = limpo(t); return l.count <= 52 && espera.firstMatch(in: l, range: NSRange(l.startIndex..., in: l)) != nil }
     private static let fechaPergunta = ["enviar", "submit", "send", "continuar", "continue", "responder", "answer", "pular", "skip", "próxima", "next", "confirmar", "confirm"]
     /// A conversa aberta parou para ouvir você: um aviso de espera ou um cartão de pergunta com opções, no fim da conversa.
@@ -98,22 +98,39 @@ enum Detector {
     }
     /// Indicador de que a conversa espera você: classe da página ou rótulo curto ("Needs input", "Aguardando").
     static func atencao(_ n: NoAX) -> Bool {
-        for c in n.classes.split(separator: " ") {
-            let c = String(c)
-            if ["attention", "needs-input", "needsinput", "needs_input", "awaiting", "waiting", "awaiting-input", "needs-attention", "requires-action", "action-required", "permission", "pending-permission", "approval", "needs-approval", "blocked", "is-blocked", "is-waiting"].contains(c) { return true }
-            if c.contains("needs-input") || c.contains("needsinput") || c.contains("attention") || c.contains("awaiting") || c.contains("permission") { return true }
+        let classes = n.classes.split(separator: " ").map { String($0).lowercased() }
+        var temFormatoPonto = false
+        var temCorAlerta = false
+        for c in classes {
+            if ["attention", "needs-input", "needsinput", "needs_input", "awaiting", "waiting", "awaiting-input", "needs-attention", "requires-action", "action-required", "action-needed", "permission", "pending-permission", "approval", "needs-approval", "blocked", "is-blocked", "is-waiting", "unread", "needs-response", "input-required"].contains(c) { return true }
+            if c.contains("needs-input") || c.contains("needsinput") || c.contains("attention") || c.contains("awaiting") || c.contains("permission") || c.contains("approval") || c.contains("action-required") || c.contains("action-needed") || c.contains("needs-response") || c.contains("waiting-for") { return true }
+            if c.contains("rounded-full") || c.contains("dot") || c.contains("badge") || c.contains("notif") || c.contains("indicator") { temFormatoPonto = true }
+            if c.contains("orange") || c.contains("terracotta") || c.contains("coral") || c.contains("clay") || c.contains("danger") || c.contains("warning") || c.contains("red-") || c.contains("accent-main") || c.contains("accent-brand") || c.contains("unread") { temCorAlerta = true }
         }
+        // Bolinha ou selo colorido sem texto na linha da barra lateral (ex.: Claude Desktop marcando conversa que precisa de você).
+        if n.texto.isEmpty && temFormatoPonto && temCorAlerta { return true }
         return !n.texto.isEmpty && n.texto.count <= 40 && ehEspera(n.texto)
     }
     /// Conversas da lista lateral com um sinal de que esperam você.
     static func pedindo(_ nos: [NoAX]) -> [String] {
-        var r: [String] = []
+        var achados: [(nome: String, assinatura: String)] = []
         for i in nos.indices where atencao(nos[i]) {
             guard let l = linha(nos, i) else { continue }
             let t = nomeDaLinha(nos[l].texto.replacingOccurrences(of: nos[i].texto, with: "").trimmingCharacters(in: CharacterSet(charactersIn: ",·: ")))
-            if t.count > 2, !ehEspera(t), !r.contains(t) { r.append(t) }
+            if t.count > 2, !ehEspera(t) {
+                let sig = nos[i].texto.isEmpty ? "cls:" + nos[i].classes : "txt:" + limpo(nos[i].texto)
+                achados.append((t, sig))
+            }
         }
         let linhas = nos.filter { $0.papel == "AXLink" }.count
+        // Filtra enfeites visuais idênticos que aparecem em quase metade das linhas da barra lateral.
+        var freq: [String: Set<String>] = [:]
+        for a in achados where a.assinatura.hasPrefix("cls:") { freq[a.assinatura, default: []].insert(a.nome) }
+        var r: [String] = []
+        for a in achados {
+            if linhas >= 4, let n = freq[a.assinatura]?.count, n >= 3, Double(n) > Double(linhas) * 0.4 { continue }
+            if !r.contains(a.nome) { r.append(a.nome) }
+        }
         return r.count > 8 && Double(r.count) > Double(max(linhas, 1)) * 0.5 ? [] : r
     }
     /// Conversas em andamento na lista: pelo texto e pelos indicadores.
@@ -251,7 +268,7 @@ final class FonteTelas {
                 for (i, j) in (Self.lista(raiz, kAXWindowsAttribute)).prefix(5).enumerated() {
                     let nos = colher(j, limite: funda ? 9000 : 3500, tempo: funda ? 0.9 : 0.35)
                     let cj = "\(pid)#\(i)"; usadas.insert(cj)
-                    if funda { laterais[cj] = acharLateral(j) }
+                    if funda || (laterais[cj]?.isEmpty ?? true) && vez % 2 == 1 { laterais[cj] = acharLateral(j) }
                     let lat = lerLateral(laterais[cj] ?? [])
                     if lat.isEmpty, laterais[cj]?.isEmpty == false { laterais[cj] = nil }
                     let web = nos.first { $0.papel == "AXWebArea" && !$0.texto.isEmpty }?.texto
