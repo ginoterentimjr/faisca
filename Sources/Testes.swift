@@ -410,6 +410,9 @@ enum Testes {
         prova("Festa: aniversário, Natal e virada do ano; fora do sorteio nos outros dias", Mural.festa(dataF(12, 3), aniversario: "12/3") == ["Parabéns,", "Gino! rawr!"] && Mural.festa(dataF(12, 3), aniversario: "") == nil && Mural.festa(dataF(25, 12), aniversario: "") == ["Feliz Natal,", "Gino!"] && Mural.festa(dataF(31, 12), aniversario: "") == ["Que venha", "2027!"] && !JanelaChita.elenco(trabalhando: false, hora: 14).contains("historia-festa"))
         let agoraA = Date()
         prova("Dante subentendido: citar o nome ou pedir algo das suas coisas aciona o Dante", ["fala com o Dante sobre a proposta", "manda um e-mail para a Thais", "remove o compromisso das 18h30", "me lembra amanhã de ligar para o cliente", "envia uma mensagem no WhatsApp", "agenda uma reunião na terça"].allSatisfy(Ordem.ehDoDante) && !Ordem.ehDoDante("escreve um poema sobre o mar") && !Ordem.ehDoDante("quanto é 15% de 320"))
+        let appB = URL(fileURLWithPath: "/Applications/Faisca.app", isDirectory: true), outroB: [String: Any] = ["tile-data": ["file-data": ["_CFURLString": "file:///Applications/Mail.app/"]]]
+        let comB = BarraDoMac.mudar([outroB], fixar: true, appB)
+        prova("Barra do Mac: fixa uma vez, tira só a Faísca e mantém os outros", comB.count == 2 && BarraDoMac.mudar(comB, fixar: true, appB).count == 2 && BarraDoMac.ehDela(comB[1], appB) && { let r = BarraDoMac.mudar(comB, fixar: false, appB); return r.count == 1 && !BarraDoMac.ehDela(r[0], appB) }())
         var ajD = Ajustes(); ajD.ligarDanteDireto(); let foiDante = ajD.principal == Catalogo.dante.id; ajD.principal = "gpt"; ajD.ligarDanteDireto()
         prova("Dante direto: vira o destino uma vez, e a sua escolha posterior é respeitada", foiDante && ajD.principal == "gpt")
         let trocaT = (pedido: "Adia o roteador", resposta: "Marco às 22h?", quando: agoraA)

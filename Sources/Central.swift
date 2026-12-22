@@ -690,6 +690,11 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         case .semConexao: Cofre.gravar("dante-chave", c); danteComChave = true; ajustes.ligarDanteDireto(); return "Chave guardada. O serviço do Dante não respondeu agora; a Faísca tenta de novo sozinha."
         }
     }
+    /// Fixa ou tira o ícone da barra do Mac. Fixada, ela também aparece ali enquanto está aberta.
+    func fixarNaBarra(_ sim: Bool) {
+        guard BarraDoMac.fixar(sim) else { dizer("O macOS não aceitou a mudança na barra. Tente de novo.", por: 8); return }
+        ajustes.noDock = sim; dizer(sim ? "Fiquei fixada na barra do Mac." : "Saí da barra do Mac.")
+    }
     func pedirAoDante(_ t: String) async -> FonteDante.Envio { if demonstracao { return .aceito(1) }; return await dante.pedir(t) }
     func andamentoDante(_ id: Int) async -> FonteDante.Andamento? { await dante.andamento(id) }
     /// Próximos compromissos, lidos do serviço do Dante a cada 10 minutos.

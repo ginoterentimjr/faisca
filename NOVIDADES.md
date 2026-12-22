@@ -1,3 +1,4 @@
+- No botão direito, logo no começo: "Iniciar com a sessão" e "Fixar na barra do Mac". Fixada, a Faísca permanece no Dock mesmo fechada.
 - Direto ao Dante: o que você escreve ou fala à Faísca vai para ele na hora, sem abrir o Claude e sem Enter. A resposta chega na própria conversa e no balão. Para usar outra IA, basta citá-la ("no Claude, ..."). A escolha fica em Ajustes. Pedidos de e-mail, agenda, lembrete, WhatsApp e arquivos vão sempre a ele, sem precisar dizer o nome.
 - A conversa com o Dante mantém o assunto: um "sim, faz assim" segue com a pergunta que ele acabou de fazer.
 - Botão de alerta ao lado da Faísca: aparece sozinho, com a contagem, enquanto houver algo sem resposta. Um clique reabre o alerta, mesmo que o balão tenha se perdido atrás de outra janela, durante o silêncio ou com ela minimizada. Também está no botão direito: "Mostrar o alerta pendente".

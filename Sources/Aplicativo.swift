@@ -116,6 +116,10 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.addItem(and.isEmpty && pro.isEmpty ? it("Nenhuma conversa em andamento", nil, icone: "hourglass") : grupo("Conversas em andamento (\(and.count))", icone: "hourglass", and.map { t in faz("\(t.ia.nome): \((t.titulo.isEmpty ? "conversa" : t.titulo).aparado(48))") { c.abrir(t) } } + (pro.isEmpty ? [] : [.separator()] + pro.map { t in faz("Pronta, \(t.ia.nome): \(t.titulo.aparado(44))", icone: "checkmark.circle") { c.abrir(t) } })))
         m.addItem(faz("Verificar atualizações…", icone: "arrow.triangle.2.circlepath") { [weak self] in self?.verificarAtualizacao() })
         m.addItem(.separator())
+        let comMac = SMAppService.mainApp.status == .enabled, naBarra = BarraDoMac.fixada
+        m.addItem(faz("Iniciar com a sessão", icone: "power.circle", marcado: comMac) { [weak self] in self?.abrirComOMac(!comMac) })
+        m.addItem(faz("Fixar na barra do Mac", icone: "dock.rectangle", marcado: naBarra) { c.fixarNaBarra(!naBarra) })
+        m.addItem(.separator())
 
         m.addItem(grupo("Meus aplicativos", icone: "circle.grid.cross", a.satelites.filter(\.ativo).map { s in
             let i = faz(s.rotulo) { s.abrir() }; let im = s.imagem.copy() as? NSImage; im?.size = NSSize(width: 18, height: 18); i.image = im; return i } + [.separator(), faz("Organizar…") { [weak self] in self?.abrirAjustes(.satelites) }]))
@@ -146,9 +150,6 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.addItem(faz("Voz da Faísca", icone: a.voz ? "speaker.wave.2" : "speaker.slash", marcado: a.voz) { c.ajustes.voz.toggle(); if !c.ajustes.voz { c.voz.calar() } })
         let perfil = PerfilDeAvisos.de(a.avisos)
         m.addItem(grupo("Avisos", icone: "bell.badge", PerfilDeAvisos.allCases.map { p in faz(p.nome, marcado: perfil == p) { c.ajustes.avisos = PerfilDeAvisos.guardar(p) } } + [.separator(), faz(perfil == nil ? "Personalizada…" : "Assunto por assunto…", marcado: perfil == nil) { [weak self] in self?.abrirAjustes(.avisos) }]))
-        let comMac = SMAppService.mainApp.status == .enabled
-        m.addItem(faz("Abrir ao iniciar o Mac", icone: "power.circle", marcado: comMac) { [weak self] in self?.abrirComOMac(!comMac) })
-        m.addItem(faz("Mostrar no Dock", icone: "dock.rectangle", marcado: a.noDock) { c.ajustes.noDock.toggle() })
         m.addItem(faz("Sempre na frente", icone: "square.stack.3d.up", marcado: a.sempreFrente) { c.ajustes.sempreFrente.toggle() })
         m.addItem(.separator())
 
@@ -168,7 +169,8 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func verificarAtualizacao() { if chita?.escondida == true { abrirAjustes(.aparencia) } else { chita?.restaurar() }; Task { await atualizador.conferir(manual: true) } }
     private func abrirComOMac(_ sim: Bool) {
         do { if sim { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } } catch { central.dizer("O macOS não aceitou a mudança. Confira em Ajustes do Sistema, Geral, Itens de Início.", por: 9); return }
-        central.dizer(sim ? "A Faísca abre junto com este Mac." : "A Faísca não abre mais sozinha neste Mac.")
+        if sim, SMAppService.mainApp.status == .requiresApproval { central.dizer("Falta o seu ok no macOS: ligue a Faísca em Itens de Início, na janela que abri.", por: 12); SMAppService.openSystemSettingsLoginItems(); return }
+        central.dizer(sim ? "A Faísca abre quando você inicia a sessão neste Mac." : "A Faísca não abre mais sozinha neste Mac.")
     }
     /// Mostra o que a Faísca enxerga das janelas das IAs, com um botão para copiar.
     private func diagnosticar() {
@@ -369,8 +371,11 @@ final class Fotos {
         central.demonstrar("varios"); evento(.mouseMoved, barriga); await esperar(0.4); evento(.rightMouseDown, barriga, .right); await esperar(0.05); evento(.rightMouseUp, barriga, .right); await esperar(2.6)
         prova("Botão direito na chita abre o menu", abriu); NotificationCenter.default.removeObserver(o)
         let m = menu(), nomes = m.items.map(\.title)
-        prova("Menu: \(nomes.filter { !$0.isEmpty }.count) opções, com atualização, silêncio, autonomia e tamanho", ["Verificar atualizações…", "Conversar com a Faísca", "Abrir ao iniciar o Mac", "Mostrar no Dock", "Colocar a Faísca para dormir", "Auto", "Meus aplicativos", "Tamanho", "Animação", "Diário", "Encerrar a Faísca"].allSatisfy(nomes.contains))
+        prova("Menu: \(nomes.filter { !$0.isEmpty }.count) opções, com atualização, silêncio, autonomia e tamanho", ["Verificar atualizações…", "Conversar com a Faísca", "Iniciar com a sessão", "Fixar na barra do Mac", "Colocar a Faísca para dormir", "Auto", "Meus aplicativos", "Tamanho", "Animação", "Diário", "Encerrar a Faísca"].allSatisfy(nomes.contains))
         ServicoResposta.provarMenu(m, prova: prova)
+        // Por último, porque a barra reabre: fixa de verdade no Dock, confere e desfaz.
+        let fixou = BarraDoMac.fixar(true), ficou = BarraDoMac.fixada; await esperar(4); let resistiu = BarraDoMac.fixada; foto("barra-do-mac")
+        let tirou = BarraDoMac.fixar(false); await esperar(3); prova("Barra do Mac: o ícone é fixado, continua depois de a barra reabrir e sai quando pedido", fixou && ficou && resistiu && tirou && !BarraDoMac.fixada)
         try? r.joined(separator: "\n").write(toFile: pasta + "/cliques.txt", atomically: true, encoding: .utf8)
     }
 }

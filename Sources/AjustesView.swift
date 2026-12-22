@@ -293,8 +293,8 @@ struct AjustesView: View {
             linha("Opacidade") { Slider(value: $central.ajustes.opacidade, in: 0.3...1).frame(width: 300) }
             chave("Sempre na frente", "Acima das outras janelas, em todas as mesas e também em tela cheia.", $central.ajustes.sempreFrente)
             linha("Ao minimizar") { Picker("", selection: $central.ajustes.minimizar) { ForEach(Ajustes.Minimizar.allCases, id: \.self) { Text($0.nome) } }.labelsHidden().pickerStyle(.segmented).frame(width: 330) }
-            chave("Abrir ao iniciar o Mac", "", Binding(get: { iniciar }, set: { v in do { if v { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } } catch { erro = error.localizedDescription }; iniciar = SMAppService.mainApp.status == .enabled }))
-            chave("Mostrar no Dock", "O ícone da Faísca fica na barra do Mac. Para fixá-lo mesmo com ela fechada, clique nele com o botão direito e escolha Opções, Manter no Dock.", $central.ajustes.noDock)
+            chave("Iniciar com a sessão", "A Faísca abre sozinha quando você entra neste Mac.", Binding(get: { iniciar }, set: { v in do { if v { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } } catch { erro = error.localizedDescription }; iniciar = SMAppService.mainApp.status == .enabled }))
+            chave("Fixar na barra do Mac", "O ícone da Faísca fica no Dock mesmo com ela fechada. A barra pisca por um instante ao mudar.", Binding(get: { central.ajustes.noDock && BarraDoMac.fixada }, set: { central.fixarNaBarra($0) }))
             Sobrancelha(texto: "Movimento")
             linha("Animação") { Picker("", selection: $central.ajustes.animacao) { ForEach(Ajustes.Animacao.allCases, id: \.self) { Text($0.nome) } }.labelsHidden().pickerStyle(.segmented).frame(width: 330) }
             chave("Economizar na bateria", "Menos quadros por segundo quando o Mac estiver fora da tomada.", $central.ajustes.economizarNaBateria)
