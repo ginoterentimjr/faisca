@@ -109,6 +109,10 @@ struct Ordem: Equatable {
         }
         return Ordem(ia: ia, alvo: .faisca, mensagem: maiuscula(t))
     }
+    /// Fala do Dante, ou pede algo que mexe nas suas coisas (e-mail, agenda, lembrete, WhatsApp, arquivos): é com ele, mesmo sem dizer o nome.
+    static func ehDoDante(_ t: String) -> Bool {
+        achar(#"\bdante\b|\be-?mails?\b|\bagend(?:a|e|ar|amento)s?\b|\bcompromissos?\b|\breuni(?:ão|ões|ao|oes)\b|\blembretes?\b|\bme lembr\w+|\blembr\w+ de\b|\bwhats ?app\b|\bzap\b|\b(?:mand|envi|respond)\w+ (?:uma? )?(?:mensagem|recado|arquivo|convite)|\bdropbox\b|\b(?:busc|ach|procur|mand|envi)\w+ (?:o |um |meu |aquele )?arquivo"#, t) != nil
+    }
     private static func porNome(_ n: String) -> IA { let l = n.lowercased(); return l.contains("gpt") ? Catalogo.gpt : l == "manus" ? Catalogo.manus : l == "dante" ? Catalogo.dante : Catalogo.claude }
     /// "pede um resumo" é recado para a Faísca; para a IA, o pedido é "Um resumo".
     private static func pedido(_ t: String) -> String {

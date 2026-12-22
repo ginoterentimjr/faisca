@@ -68,7 +68,7 @@ final class Prosa: ObservableObject {
         usos = Sugestoes.registrar(t, em: usos); if !demonstracao { Sugestoes.gravar(usos) }
         for i in linhas.indices { linhas[i].opcoes = [] }
         linhas.append(Linha(minha: true, texto: t))
-        let o = Ordem.ler(t), ia = o.ia ?? principal
+        let o = Ordem.ler(t), ia = o.ia ?? (central.danteComChave && Ordem.ehDoDante(t) ? Catalogo.dante : principal)
         // O Dante não tem conversas: tudo o que é dito a ele vira um pedido.
         if ia == Catalogo.dante { entregar(o.mensagem.isEmpty ? t : o.mensagem, ia, .faisca); return }
         switch o.alvo {
