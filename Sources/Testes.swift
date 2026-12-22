@@ -349,6 +349,29 @@ enum Testes {
         let apagouCofre = Cofre.ler("manus") == nil
         Cofre.arquivoCustomizado = nil; Cofre.reiniciarCache(); try? FileManager.default.removeItem(at: dirCofre)
         prova("Cofre local: grava com permissão 0600, lê do cache/disco e remove sem Keychain", salvouCofre && leuCofre && permCofre && leuDisco && apagouCofre)
+        let nosElectronPreso = [
+            NoAX(el: nil, papel: "AXGroup", texto: "", pai: -1, sub: "AXLandmarkNavigation"),
+            NoAX(el: nil, papel: "AXLink", texto: "Conversa antiga", pai: 0),
+            NoAX(el: nil, papel: "AXLink", texto: "ONS EE", pai: 0),
+            NoAX(el: nil, papel: "AXGroup", texto: "", pai: -1, sub: "AXLandmarkMain"),
+            NoAX(el: nil, papel: "AXButton", texto: "ONS EE", pai: 3),
+        ]
+        prova("Título da conversa: troca para ONS EE pelo cabeçalho mesmo se AXWebArea ficar preso na conversa antiga",
+              Detector.tituloConversaAberta(nos: nosElectronPreso, lateral: [], tituloBase: "Conversa antiga - Claude", ia: Catalogo.claude) == "ONS EE")
+        let lateralAtiva = [
+            NoAX(el: nil, papel: "AXLink", texto: "Conversa antiga", pai: -1, classes: "chat-item"),
+            NoAX(el: nil, papel: "AXLink", texto: "ONS EE", pai: -1, classes: "chat-item active"),
+        ]
+        prova("Título da conversa: identifica ONS EE pela linha ativa da barra lateral quando a janela mostra só Claude",
+              Detector.tituloConversaAberta(nos: [], lateral: lateralAtiva, tituloBase: "Claude", ia: Catalogo.claude) == "ONS EE")
+        let agoraT = Date()
+        let consolidados = Central.consolidarTrabalhos([
+            Trabalho(id: "claude:abc", ia: Catalogo.claude, titulo: "Pasta gino", app: "Claude", endereco: nil, desde: agoraT.addingTimeInterval(-30)),
+            Trabalho(id: "local:claude:abc", ia: Catalogo.claude, titulo: "ONS EE", app: "Claude", endereco: URL(string: "claude://claude.ai/epitaxy/local_abc"), desde: agoraT.addingTimeInterval(-20)),
+            Trabalho(id: "tela:claude:Claude", ia: Catalogo.claude, titulo: "Claude", app: "Claude", endereco: nil, desde: agoraT.addingTimeInterval(-10)),
+        ])
+        prova("Consolidação de trabalhos: elimina títulos genéricos e prioriza o nome real ONS EE sem duplicar a sessão",
+              consolidados.count == 1 && consolidados[0].titulo == "ONS EE" && consolidados[0].id == "local:claude:abc")
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
         let noite = cal.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 23))!
         prova("Autonomia da noite termina na manhã seguinte", cal.dateComponents([.day, .hour], from: Autonomias.proximaHora(9, depoisDe: noite, calendario: cal)) == DateComponents(day: 21, hour: 9))

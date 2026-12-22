@@ -137,6 +137,89 @@ enum Detector {
     static func emAndamento(_ nos: [NoAX], desde: Int = 140) -> [String] { var r = naLista(nos, desde: desde); for t in girando(nos) where !r.contains(t) { r.append(t) }; return r }
     /// Todas as conversas listadas: quem sai da lista dos que trabalham e continua aqui terminou.
     static func titulos(_ nos: [NoAX]) -> Set<String> { Set(nos.filter { $0.papel == "AXLink" && $0.texto.count > 2 }.prefix(300).map { nomeDaLinha($0.texto) }) }
+
+    private static let rotulosGenericosTela: Set<String> = [
+        "claude", "claude desktop", "claude code", "claude web",
+        "chatgpt", "codex", "manus",
+        "new chat", "nova conversa", "novo chat", "untitled", "sem título", "sem titulo",
+        "projects", "projetos", "artifacts", "artefatos", "recents", "recentes",
+        "chats", "conversas", "code", "cowork", "share", "compartilhar", "settings", "ajustes"
+    ]
+    private static func limparSufixoIA(_ t: String, ia: IA) -> String {
+        var s = t.trimmingCharacters(in: .whitespacesAndNewlines)
+        for sep in [" - ", " | ", " – ", " — ", " \\ ", " · "] {
+            let suf = sep + ia.nome
+            if s.hasSuffix(suf) { s = String(s.dropLast(suf.count)).trimmingCharacters(in: .whitespacesAndNewlines) }
+        }
+        return s
+    }
+    private static func ehTituloGenericoTela(_ t: String, ia: IA) -> Bool {
+        let l = limpo(t)
+        return l.count < 2 || l == limpo(ia.nome) || rotulosGenericosTela.contains(l)
+    }
+    private static func temClasseAtiva(_ classes: String) -> Bool {
+        for tok in classes.split(separator: " ") {
+            let c = String(tok).lowercased()
+            // Ignora pseudo-classes do Tailwind como "active:bg-..." que aparecem em todas as linhas.
+            if c.contains(":") { continue }
+            if ["active", "selected", "current", "is-active", "is-selected", "is-current", "aria-current", "active-chat", "selected-chat", "current-chat"].contains(c) { return true }
+            if c.hasPrefix("aria-current") || c.hasPrefix("data-active") || c.hasPrefix("data-selected") { return true }
+        }
+        return false
+    }
+    /// Resolve o nome real da conversa aberta na janela (especialmente em aplicativos Electron como o Claude Desktop,
+    /// onde `AXWebArea` / `AXWindow` pode manter o nome da conversa anterior ou ficar em "Claude").
+    static func tituloConversaAberta(nos: [NoAX], lateral: [NoAX], tituloBase: String, ia: IA) -> String {
+        let base = limparSufixoIA(tituloBase, ia: ia)
+        let barra = lateral.isEmpty ? nos : lateral
+        var mapaListados: [String: String] = [:]
+        for t in titulos(barra) where !ehTituloGenericoTela(t, ia: ia) {
+            mapaListados[limpo(t)] = t
+        }
+
+        // 1) Cabeçalho da área principal (botão de título da conversa ou AXHeading) que coincide exatamente com uma conversa da lista lateral.
+        // Mesmo se o Electron deixar AXWebArea preso na conversa antiga, o botão do topo mostra a conversa aberta agora.
+        if !mapaListados.isEmpty {
+            let papeisCabecalho: Set<String> = ["AXButton", "AXMenuButton", "AXPopUpButton", "AXHeading"]
+            for i in nos.indices where papeisCabecalho.contains(nos[i].papel) {
+                let txt = nomeDaLinha(nos[i].texto)
+                guard txt.count >= 2, txt.count <= 90, !ehTituloGenericoTela(txt, ia: ia) else { continue }
+                let acima = cadeia(nos, i)
+                if acima.contains(where: { nos[$0].sub == "AXLandmarkNavigation" || nos[$0].papel == "AXOutline" }) { continue }
+                if linha(nos, i) != nil { continue }
+                if let oficial = mapaListados[limpo(txt)] {
+                    return oficial.aparado(70)
+                }
+            }
+        }
+
+        // 2) Linha explicitamente marcada como ativa/selecionada na lista lateral (só quando exatamente UMA conversa tem essa marca).
+        var ativas: [String] = []
+        for i in barra.indices where barra[i].papel == "AXLink" || barra[i].papel == "AXRow" {
+            let nome = nomeDaLinha(barra[i].texto)
+            guard nome.count >= 2, !ehTituloGenericoTela(nome, ia: ia) else { continue }
+            let paiAtivo = barra[i].pai >= 0 && temClasseAtiva(barra[barra[i].pai].classes)
+            if temClasseAtiva(barra[i].classes) || paiAtivo {
+                if !ativas.contains(nome) { ativas.append(nome) }
+            }
+        }
+        if ativas.count == 1 {
+            return ativas[0].aparado(70)
+        }
+
+        // 3) Se o título base ainda é genérico ("Claude", "New chat", vazio), usa o primeiro título (AXHeading) da área principal.
+        if ehTituloGenericoTela(base, ia: ia) {
+            for i in nos.indices where nos[i].papel == "AXHeading" {
+                let txt = nos[i].texto.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard txt.count >= 2, txt.count <= 80, !ehTituloGenericoTela(txt, ia: ia) else { continue }
+                let acima = cadeia(nos, i)
+                if acima.contains(where: { nos[$0].sub == "AXLandmarkNavigation" || nos[$0].papel == "AXOutline" }) { continue }
+                return txt.aparado(70)
+            }
+        }
+
+        return (base.isEmpty ? ia.nome : base).aparado(70)
+    }
     /// Conversas marcadas na lista lateral (em execução ou à espera de você), mesmo sem estarem abertas.
     static func naLista(_ nos: [NoAX], _ marca: (String) -> Bool = ehAndamento, desde: Int = 140) -> [String] {
         let itens: Set<String> = ["AXLink", "AXRow", "AXButton", "AXCell"]; var r: [String] = []
@@ -272,8 +355,16 @@ final class FonteTelas {
                     let lat = lerLateral(laterais[cj] ?? [])
                     if lat.isEmpty, laterais[cj]?.isEmpty == false { laterais[cj] = nil }
                     let web = nos.first { $0.papel == "AXWebArea" && !$0.texto.isEmpty }?.texto
-                    var t = web ?? (Self.texto(j, kAXTitleAttribute) ?? nome)
-                    for s in [" - " + ia.nome, " | " + ia.nome, " – " + ia.nome, " \\ " + ia.nome] where t.hasSuffix(s) { t = String(t.dropLast(s.count)) }
+                    let win = Self.texto(j, kAXTitleAttribute)
+                    let baseBruta: String
+                    if let w = web, let jw = win, !jw.isEmpty,
+                       Detector.tituloConversaAberta(nos: [], lateral: [], tituloBase: w, ia: ia).lowercased() == ia.nome.lowercased(),
+                       Detector.tituloConversaAberta(nos: [], lateral: [], tituloBase: jw, ia: ia).lowercased() != ia.nome.lowercased() {
+                        baseBruta = jw
+                    } else {
+                        baseBruta = web ?? (win ?? nome)
+                    }
+                    let t = Detector.tituloConversaAberta(nos: nos, lateral: lat, tituloBase: baseBruta, ia: ia)
                     visoes.append(visao(nos, lateral: lat, titulo: t, ia: ia, app: nome, pid: pid, url: nil, funda: funda, janela: cj))
                     if funda && vez % 18 == 1 { colherConversas(nos, ia) }
                 }
@@ -281,8 +372,10 @@ final class FonteTelas {
                 let raiz = preparar(pid, navegador: true)
                 for j in (Self.lista(raiz, kAXWindowsAttribute)).prefix(8) {
                     guard let (area, url) = areaWeb(j), let host = url.host, let ia = Catalogo.porSite(host), ajustes.ligada(ia) else { continue }
-                    let t = (Self.texto(area, kAXTitleAttribute) ?? Self.texto(area, kAXDescriptionAttribute) ?? ia.nome)
-                    let nos = colher(area); visoes.append(visao(nos, lateral: [], titulo: t, ia: ia, app: nome, pid: pid, url: url, funda: true, janela: "\(pid)@\(host)")); if vez % 18 == 1 { colherConversas(nos, ia) }
+                    let baseWeb = (Self.texto(area, kAXTitleAttribute) ?? Self.texto(area, kAXDescriptionAttribute) ?? ia.nome)
+                    let nos = colher(area)
+                    let t = Detector.tituloConversaAberta(nos: nos, lateral: [], tituloBase: baseWeb, ia: ia)
+                    visoes.append(visao(nos, lateral: [], titulo: t, ia: ia, app: nome, pid: pid, url: url, funda: true, janela: "\(pid)@\(host)")); if vez % 18 == 1 { colherConversas(nos, ia) }
                 }
             }
         }

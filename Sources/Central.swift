@@ -204,21 +204,34 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         let ia = m.origem == "codex" ? Catalogo.gpt : Catalogo.claude
         let ev = m.evento, sessao = ev["session_id"] as? String ?? "sem-sessao", nome = ev["hook_event_name"] as? String ?? ""
         let chaveTitulo = ia.id + ":" + sessao
+        let tituloEvento = [(ev["session_title"] as? String), (ev["custom_title"] as? String), (ev["title"] as? String)]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty && !MonitorSessoesLocais.ehTituloGenerico($0) }?.aparado(70)
+        if let tituloEvento, sessao != "sem-sessao", titulos[chaveTitulo] != tituloEvento {
+            if titulos.count > 300 { titulos.removeAll() }
+            titulos[chaveTitulo] = tituloEvento; d.set(titulos, forKey: "titulos")
+        }
         switch nome {
         case "UserPromptSubmit":
-            if titulos[chaveTitulo] == nil, let t = ev["prompt"] as? String { if titulos.count > 300 { titulos.removeAll() }; titulos[chaveTitulo] = t.aparado(60); d.set(titulos, forKey: "titulos") }
-            comecou(chaveTitulo, ia, ServicoResposta.nomeApp(origem: m.origem)); resolver(sessao: sessao, ia: ia)
+            let promptLimpo = (ev["prompt"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if sessao != "sem-sessao", let t = promptLimpo, !t.isEmpty,
+               titulos[chaveTitulo] == nil || MonitorSessoesLocais.ehTituloGenerico(titulos[chaveTitulo] ?? "") {
+                if titulos.count > 300 { titulos.removeAll() }
+                titulos[chaveTitulo] = t.aparado(60); d.set(titulos, forKey: "titulos")
+            }
+            let tituloAtual = tituloEvento ?? (sessao == "sem-sessao" ? promptLimpo?.aparado(60) : titulos[chaveTitulo])
+            comecou(chaveTitulo, ia, ServicoResposta.nomeApp(origem: m.origem), tituloExplicito: tituloAtual); resolver(sessao: sessao, ia: ia)
         case "PermissionRequest":
-            comecou(chaveTitulo, ia, ServicoResposta.nomeApp(origem: m.origem))
+            comecou(chaveTitulo, ia, ServicoResposta.nomeApp(origem: m.origem), tituloExplicito: tituloEvento)
             let t = GanchoLeitor.descrever(ev), entrada = (ev["tool_input"]).map { "\($0)" } ?? ""
             let id = "gancho:" + ia.id + ":" + sessao + ":" + (m.aguarda ? String(m.fd) : t)
             chegou(Pedido(id: id, ia: ia, conversaID: sessao, conversa: GanchoLeitor.titulo(ev, guardado: titulos[chaveTitulo]), texto: t,
                           respostas: m.aguarda ? ["Autorizar", "Recusar"] : ["Permitir uma vez", "Permitir sempre", "Negar"],
                           canal: m.aguarda && !ia.soObserva ? .gancho(m.fd) : .aviso, risco: Risco.ler(t + " " + entrada), endereco: nil, app: ServicoResposta.nomeApp(origem: m.origem)))
-        case "PostToolUse": comecou(chaveTitulo, ia, ServicoResposta.nomeApp(origem: m.origem)); resolver(sessao: sessao, ia: ia)
+        case "PostToolUse": comecou(chaveTitulo, ia, ServicoResposta.nomeApp(origem: m.origem), tituloExplicito: tituloEvento); resolver(sessao: sessao, ia: ia)
         // ARQUITETURA DE BAIXO NÍVEL (Camada 2): SessionStart, PreToolUse e Notification oficiais do Claude Code.
         case "SessionStart", "PreToolUse":
-            comecou(chaveTitulo, ia, ServicoResposta.nomeApp(origem: m.origem))
+            comecou(chaveTitulo, ia, ServicoResposta.nomeApp(origem: m.origem), tituloExplicito: tituloEvento)
         case "Notification":
             let tipoNotif = (ev["notification_type"] as? String) ?? ""
             let msgNotif = ((ev["message"] as? String) ?? (ev["title"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -253,12 +266,67 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         pedidos[i].canal = .aviso; pedidos[i].respostas = ["Responder no \(pedidos[i].app ?? pedidos[i].ia.nome)"]
     }
 
-    private func comecou(_ k: String, _ ia: IA, _ app: String?) { trabalhando[k] = Date(); if detalhes[k] == nil { detalhes[k] = Trabalho(id: k, ia: ia, titulo: titulos[k] ?? "", app: app, endereco: nil, desde: Date()) } }
+    private func comecou(_ k: String, _ ia: IA, _ app: String?, tituloExplicito: String? = nil) {
+        trabalhando[k] = Date()
+        let novoTitulo: String
+        if let t = tituloExplicito, !t.isEmpty, !MonitorSessoesLocais.ehTituloGenerico(t) { novoTitulo = t }
+        else if let g = titulos[k], !g.isEmpty { novoTitulo = g }
+        else if let t = tituloExplicito, !t.isEmpty { novoTitulo = t }
+        else { novoTitulo = detalhes[k]?.titulo ?? "" }
+        if let atual = detalhes[k] {
+            if atual.titulo != novoTitulo && (!novoTitulo.isEmpty && (!MonitorSessoesLocais.ehTituloGenerico(novoTitulo) || MonitorSessoesLocais.ehTituloGenerico(atual.titulo))) {
+                detalhes[k] = Trabalho(id: k, ia: ia, titulo: novoTitulo, app: app ?? atual.app, endereco: atual.endereco, desde: atual.desde)
+            }
+        } else {
+            detalhes[k] = Trabalho(id: k, ia: ia, titulo: novoTitulo, app: app, endereco: nil, desde: Date())
+        }
+    }
 
     /// As conversas em andamento agora, da mais antiga para a mais nova, sem repetir a mesma conversa vista por duas fontes.
-    var trabalhos: [Trabalho] {
+    var trabalhos: [Trabalho] { Self.consolidarTrabalhos(trabalhando.keys.compactMap { detalhes[$0] }) }
+
+    /// Consolida trabalhos vistos por múltiplas camadas (tela, gancho, sessão local, extensão),
+    /// priorizando títulos reais atualizados em vez de placeholders genéricos ("Claude", "Pasta …", vazio).
+    nonisolated static func consolidarTrabalhos(_ lista: [Trabalho]) -> [Trabalho] {
+        let ordenados = lista.sorted { ($0.desde, $0.id) < ($1.desde, $1.id) }
+        let iasComTituloReal = Set(ordenados.filter { !MonitorSessoesLocais.ehTituloGenerico($0.titulo) }.map(\.ia.id))
+        var filtrados: [Trabalho] = []
+        for t in ordenados {
+            if MonitorSessoesLocais.ehTituloGenerico(t.titulo) && iasComTituloReal.contains(t.ia.id) {
+                continue
+            }
+            filtrados.append(t)
+        }
+        // Se gancho ("claude:<id>") e sessão local ("local:claude:<id>") representam a mesma sessão, mantém o título mais rico/local.
+        var porSessao: [String: Int] = [:]
+        var semDuplicataSessao: [Trabalho] = []
+        for t in filtrados {
+            let chaveSessao: String?
+            if t.id.hasPrefix("local:") {
+                chaveSessao = String(t.id.dropFirst("local:".count))
+            } else if t.id.hasPrefix("claude:") || t.id.hasPrefix("gpt:") {
+                chaveSessao = t.id
+            } else {
+                chaveSessao = nil
+            }
+            if let cs = chaveSessao, let idx = porSessao[cs] {
+                let anterior = semDuplicataSessao[idx]
+                let prefereNovo = (MonitorSessoesLocais.ehTituloGenerico(anterior.titulo) && !MonitorSessoesLocais.ehTituloGenerico(t.titulo))
+                    || (t.id.hasPrefix("local:") && !MonitorSessoesLocais.ehTituloGenerico(t.titulo))
+                    || (anterior.endereco == nil && t.endereco != nil && !MonitorSessoesLocais.ehTituloGenerico(t.titulo))
+                if prefereNovo {
+                    semDuplicataSessao[idx] = Trabalho(id: t.id, ia: t.ia, titulo: t.titulo, app: t.app ?? anterior.app, endereco: t.endereco ?? anterior.endereco, desde: min(anterior.desde, t.desde))
+                }
+            } else {
+                if let cs = chaveSessao { porSessao[cs] = semDuplicataSessao.count }
+                semDuplicataSessao.append(t)
+            }
+        }
         var vistos = Set<String>()
-        return trabalhando.keys.compactMap { detalhes[$0] }.sorted { ($0.desde, $0.id) < ($1.desde, $1.id) }.filter { $0.titulo.isEmpty || vistos.insert($0.ia.id + $0.titulo).inserted }
+        return semDuplicataSessao.filter { t in
+            let ch = Sugestoes.chave(t.titulo)
+            return ch.isEmpty || vistos.insert(t.ia.id + "|" + ch).inserted
+        }
     }
     func abrir(_ t: Trabalho) {
         prontas.removeAll { $0.id == t.id }
@@ -308,7 +376,16 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     private func receberManus(_ lista: [Pedido], ativas: [FonteManus.Tarefa]) {
         let chaves = Set(ativas.map { "manus:" + $0.id })
         for k in trabalhando.keys where k.hasPrefix("manus:") && !chaves.contains(k) { trabalhando[k] = nil; detalhes[k] = nil }
-        for t in ativas where trabalhando["manus:" + t.id] == nil { let k = "manus:" + t.id; trabalhando[k] = Date(); detalhes[k] = Trabalho(id: k, ia: Catalogo.manus, titulo: t.titulo.aparado(70), app: nil, endereco: t.endereco, desde: Date()) }
+        for t in ativas {
+            let k = "manus:" + t.id
+            let novoTitulo = t.titulo.aparado(70)
+            if trabalhando[k] == nil {
+                trabalhando[k] = Date()
+                detalhes[k] = Trabalho(id: k, ia: Catalogo.manus, titulo: novoTitulo, app: nil, endereco: t.endereco, desde: Date())
+            } else if let atual = detalhes[k], atual.titulo != novoTitulo || atual.endereco != t.endereco {
+                detalhes[k] = Trabalho(id: k, ia: Catalogo.manus, titulo: novoTitulo, app: nil, endereco: t.endereco ?? atual.endereco, desde: atual.desde)
+            }
+        }
         caderno.anotar(ativas.compactMap { t in t.endereco.map { ConversaIA(ia: "manus", titulo: t.titulo, endereco: $0) } })
         let vivos = Set(lista.map(\.id))
         for p in pedidos where p.id.hasPrefix("manus:") && !vivos.contains(p.id) { sair(p.id, .resolvido) }
@@ -884,6 +961,21 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         var vivosEspera = Set<String>()
         for s in sessoes where ajustes.ligada(s.ia) {
             if let u = s.endereco { caderno.anotar([ConversaIA(ia: s.ia.id, titulo: s.titulo, endereco: u)]) }
+            // Sincroniza o título real atualizado (renomeação / custom-title / Desktop) com ganchos e pedidos abertos da mesma sessão.
+            if !MonitorSessoesLocais.ehTituloGenerico(s.titulo), let cli = s.cliSessionID, !cli.isEmpty {
+                let chaveGancho = s.ia.id + ":" + cli
+                if titulos[chaveGancho] != s.titulo {
+                    if titulos.count > 300 { titulos.removeAll() }
+                    titulos[chaveGancho] = s.titulo
+                    d.set(titulos, forKey: "titulos")
+                }
+                if let atual = detalhes[chaveGancho], atual.titulo != s.titulo {
+                    detalhes[chaveGancho] = Trabalho(id: chaveGancho, ia: s.ia, titulo: s.titulo, app: atual.app ?? s.app, endereco: s.endereco ?? atual.endereco, desde: atual.desde)
+                }
+                for i in pedidos.indices where pedidos[i].ia == s.ia && pedidos[i].conversaID == cli && pedidos[i].conversa != s.titulo {
+                    pedidos[i].conversa = s.titulo
+                }
+            }
             switch s.estado {
             case .trabalhando:
                 vivosTrabalho.insert(s.id)
@@ -896,6 +988,10 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             case .esperando(let texto):
                 let pid = "espera:" + s.id
                 vivosEspera.insert(pid)
+                if let i = pedidos.firstIndex(where: { $0.id == pid }), pedidos[i].conversa != s.titulo, !MonitorSessoesLocais.ehTituloGenerico(s.titulo) {
+                    pedidos[i].conversa = s.titulo
+                    pedidos[i].conversaID = s.titulo
+                }
                 // Só evita duplicar se já existe um gancho síncrono aberto para a MESMA conversa (nunca suprime outra thread).
                 let chaveTitulo = Sugestoes.chave(s.titulo)
                 if pedidos.contains(where: { $0.ia == s.ia && $0.id.hasPrefix("gancho:") && !chaveTitulo.isEmpty && Sugestoes.chave($0.conversa) == chaveTitulo }) { continue }
@@ -936,6 +1032,8 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
                 if trabalhando[a.id] == nil {
                     trabalhando[a.id] = agora
                     detalhes[a.id] = Trabalho(id: a.id, ia: a.ia, titulo: a.titulo, app: nil, endereco: a.url, desde: agora)
+                } else if let atual = detalhes[a.id], atual.titulo != a.titulo || atual.endereco != a.url {
+                    detalhes[a.id] = Trabalho(id: a.id, ia: a.ia, titulo: a.titulo, app: nil, endereco: a.url ?? atual.endereco, desde: atual.desde)
                 }
             case "pedido":
                 let pid = "web:" + a.id + ":" + a.textoPedido
@@ -1062,7 +1160,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         // A reunião terminou: as falas que esperavam o microfone saem agora, uma por vez.
         adiadas.removeAll { a in agora.timeIntervalSince(a.desde) > 7200 || !pedidos.contains { $0.id == a.pedido } }
         if let a = adiadas.first, !voz.falando, !escuta.ouvindo, !emSilencio, ajustes.voz, Microfone.impede(ajustes.vozMicrofone) == nil { adiadas.removeFirst(); falandoDe = a.pedido; voz.falar(a.frase, ajustes); vozCalada = nil }
-        for (k, v) in trabalhando where !k.hasPrefix("tela:") && !k.hasPrefix("manus:") && agora.timeIntervalSince(v) > 900 { trabalhando[k] = nil; detalhes[k] = nil }
+        for (k, v) in trabalhando where !k.hasPrefix("tela:") && !k.hasPrefix("manus:") && !k.hasPrefix("local:") && !k.hasPrefix("web:") && agora.timeIntervalSince(v) > 180 { trabalhando[k] = nil; detalhes[k] = nil }
         prontas.removeAll { agora.timeIntervalSince($0.desde) > 3600 }
         // Você abriu a conversa do aviso e ficou nela: ele cumpriu o papel. Estar no Claude, em outra conversa, não basta.
         if let ia = NSWorkspace.shared.frontmostApplication?.localizedName.flatMap({ Catalogo.porApp($0, extras: ajustes.extras) }) {

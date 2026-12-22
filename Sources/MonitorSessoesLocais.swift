@@ -30,6 +30,13 @@ final class MonitorSessoesLocais {
         let app: String
         let desde: Date
         let atualizada: Date
+        let cliSessionID: String?
+
+        init(id: String, ia: IA, titulo: String, estado: Estado, endereco: URL?, app: String, desde: Date, atualizada: Date, cliSessionID: String? = nil) {
+            self.id = id; self.ia = ia; self.titulo = titulo; self.estado = estado
+            self.endereco = endereco; self.app = app; self.desde = desde; self.atualizada = atualizada
+            self.cliSessionID = cliSessionID
+        }
     }
 
     struct MetadadoClaudeDesktop: Equatable {
@@ -51,6 +58,7 @@ final class MonitorSessoesLocais {
     /// sem congelar a avaliação de tempo (`idade` / timeout de permissão).
     private var cacheTexto: [String: (mtime: Date, size: UInt64, texto: String)] = [:]
     private var cacheMeta: [String: (mtime: Date, size: UInt64, dados: Data)] = [:]
+    private var cacheCabeca: [String: (size: UInt64, texto: String)] = [:]
     private var turnosBase: [String: Int] = [:]
     private var estadosAnteriores: [String: Estado] = [:]
     private var iniciada = false
@@ -114,25 +122,52 @@ final class MonitorSessoesLocais {
         return d
     }
 
+    /// Lê apenas o início de transcrições longas (>140 KB) para recuperar o título/prompt inicial quando a cauda não traz título explícito.
+    private func lerCabecaComCache(_ u: URL, size: UInt64) -> String? {
+        let chave = u.path
+        if let hit = cacheCabeca[chave], hit.size == size { return hit.texto }
+        guard let h = try? FileHandle(forReadingFrom: u) else { return nil }
+        defer { try? h.close() }
+        guard let d = try? h.read(upToCount: 14_000), !d.isEmpty else { return nil }
+        let texto = String(decoding: d, as: UTF8.self)
+        cacheCabeca[chave] = (size, texto)
+        return texto
+    }
+
     private func varrer(agora: Date = Date()) {
         let fm = FileManager.default
         let home = fm.homeDirectoryForCurrentUser
         let codeSessionsRaiz = home.appendingPathComponent("Library/Application Support/Claude/claude-code-sessions")
+        let coworkRaiz = home.appendingPathComponent("Library/Application Support/Claude/local-agent-mode-sessions")
         let metaCode = Self.lerMetadadosClaudeDesktop(em: codeSessionsRaiz, agora: agora)
+        let metaCowork = Self.lerMetadadosClaudeDesktop(em: coworkRaiz, agora: agora)
         var porCLI: [String: MetadadoClaudeDesktop] = [:]
-        for m in metaCode { if let c = m.cliSessionID, !c.isEmpty { porCLI[c] = m } }
+        for m in metaCode + metaCowork {
+            if let c = m.cliSessionID, !c.isEmpty {
+                if let antigo = porCLI[c] {
+                    if Self.ehTituloGenerico(antigo.titulo) && !Self.ehTituloGenerico(m.titulo) || m.atualizada > antigo.atualizada {
+                        porCLI[c] = m
+                    }
+                } else {
+                    porCLI[c] = m
+                }
+            }
+        }
 
         var lista: [Sessao] = []
         var idsVistos = Set<String>()
 
         // 1) Claude Code e aba Code do Claude Desktop (~/.claude/projects/**/*.jsonl)
         let projetos = home.appendingPathComponent(".claude/projects")
+        let indiceSessoes = Self.lerIndiceSessoesClaude(em: projetos, agora: agora)
         let arqClaude = Self.recentes(em: projetos, extensao: "jsonl", profundidadeMax: 5, janela: 7200, limite: 32, agora: agora)
         for (u, mtime, size) in arqClaude {
             let cliID = u.deletingPathExtension().lastPathComponent
             let meta = porCLI[cliID]
-            guard let texto = lerCaudaComCache(u, mtime: mtime, size: size),
-                  let s = Self.analisarClaudeJSONL(texto, idSessao: cliID, arquivo: u, mtime: mtime, meta: meta, agora: agora) else { continue }
+            let tituloIndice = indiceSessoes[cliID]
+            guard let texto = lerCaudaComCache(u, mtime: mtime, size: size) else { continue }
+            let cabeca = size > 140_000 ? lerCabecaComCache(u, size: size) : nil
+            guard let s = Self.analisarClaudeJSONL(texto, idSessao: cliID, arquivo: u, mtime: mtime, meta: meta, tituloIndice: tituloIndice, textoCabeca: cabeca, agora: agora) else { continue }
             let ajustada = aplicarTransicao(s, meta: meta, agora: agora)
             if idsVistos.insert(ajustada.id).inserted { lista.append(ajustada) }
         }
@@ -142,14 +177,15 @@ final class MonitorSessoesLocais {
         for (u, mtime, size) in arqCodeSessions {
             let cliID = u.deletingPathExtension().lastPathComponent
             let meta = porCLI[cliID] ?? metaCode.first { u.path.contains($0.desktopID) }
-            guard let texto = lerCaudaComCache(u, mtime: mtime, size: size),
-                  let s = Self.analisarClaudeJSONL(texto, idSessao: meta?.desktopID ?? cliID, arquivo: u, mtime: mtime, meta: meta, agora: agora) else { continue }
+            let tituloIndice = indiceSessoes[meta?.cliSessionID ?? cliID]
+            guard let texto = lerCaudaComCache(u, mtime: mtime, size: size) else { continue }
+            let cabeca = size > 140_000 ? lerCabecaComCache(u, size: size) : nil
+            guard let s = Self.analisarClaudeJSONL(texto, idSessao: meta?.desktopID ?? cliID, arquivo: u, mtime: mtime, meta: meta, tituloIndice: tituloIndice, textoCabeca: cabeca, agora: agora) else { continue }
             let ajustada = aplicarTransicao(s, meta: meta, agora: agora)
             if idsVistos.insert(ajustada.id).inserted { lista.append(ajustada) }
         }
 
         // 2) Claude Desktop Chat / Cowork (local-agent-mode-sessions/**/local_*.json + audit.jsonl + *.jsonl)
-        let coworkRaiz = home.appendingPathComponent("Library/Application Support/Claude/local-agent-mode-sessions")
         let sessoesCowork = varrerCowork(em: coworkRaiz, agora: agora)
         for s in sessoesCowork {
             let ajustada = aplicarTransicao(s, meta: nil, agora: agora)
@@ -169,6 +205,7 @@ final class MonitorSessoesLocais {
         // Limpa cache de arquivos antigos
         if cacheTexto.count > 90 { cacheTexto = cacheTexto.filter { agora.timeIntervalSince($0.value.mtime) < 7200 } }
         if cacheMeta.count > 90 { cacheMeta = cacheMeta.filter { agora.timeIntervalSince($0.value.mtime) < 7200 } }
+        if cacheCabeca.count > 90 { cacheCabeca.removeAll() }
         iniciada = true
 
         let ativas = lista.filter { $0.estado != .inativa }
@@ -203,7 +240,7 @@ final class MonitorSessoesLocais {
             estadoFinal = .inativa
         }
         estadosAnteriores[s.id] = estadoFinal
-        return Sessao(id: s.id, ia: s.ia, titulo: s.titulo, estado: estadoFinal, endereco: s.endereco, app: s.app, desde: s.desde, atualizada: s.atualizada)
+        return Sessao(id: s.id, ia: s.ia, titulo: s.titulo, estado: estadoFinal, endereco: s.endereco, app: s.app, desde: s.desde, atualizada: s.atualizada, cliSessionID: s.cliSessionID)
     }
 
     // MARK: Descoberta limitada de arquivos
@@ -251,6 +288,62 @@ final class MonitorSessoesLocais {
 
     // MARK: Parsers puros (testáveis)
 
+    /// Identifica títulos provisórios ou genéricos que devem ceder lugar ao nome real da conversa assim que disponível.
+    static func ehTituloGenerico(_ t: String) -> Bool {
+        let l = t.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if l.isEmpty { return true }
+        let comuns: Set<String> = [
+            "claude", "claude desktop", "claude code", "claude web",
+            "chatgpt", "codex", "manus",
+            "new chat", "nova conversa", "untitled", "sem título", "sem titulo",
+            "new conversation", "new session", "nova sessão", "nova sessao",
+            "chat", "code", "cowork"
+        ]
+        if comuns.contains(l) { return true }
+        return l.hasPrefix("pasta ") || l.hasPrefix("sessão ") || l.hasPrefix("sessao ") || l.hasPrefix("conversa ")
+    }
+
+    /// Escolhe o melhor título entre campos de metadados, priorizando títulos reais (não genéricos).
+    private static func melhorTituloDeMetadado(_ o: [String: Any]) -> String {
+        let chaves = ["customTitle", "custom_title", "sessionTitle", "session_title", "chatTitle", "displayName", "title", "name", "summary"]
+        let candidatos = chaves.compactMap { (o[$0] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        if let real = candidatos.first(where: { !ehTituloGenerico($0) }) { return real }
+        return candidatos.first ?? ""
+    }
+
+    /// Lê `sessions-index.json` gravado pelo Claude Code em `~/.claude/projects/<projeto>/sessions-index.json`
+    /// para obter o nome atualizado (`customTitle` / `summary` / `firstPrompt`) mesmo em transcrições longas.
+    static func lerIndiceSessoesClaude(em projetosRaiz: URL, agora: Date = Date()) -> [String: String] {
+        let arquivos = recentes(em: projetosRaiz, extensao: "json", profundidadeMax: 3, janela: 86400 * 14, limite: 40, agora: agora)
+            .filter { $0.0.lastPathComponent == "sessions-index.json" }
+        var mapa: [String: String] = [:]
+        for (u, _, size) in arquivos where size > 0 && size <= 2_097_152 {
+            guard let d = try? Data(contentsOf: u),
+                  let raiz = try? JSONSerialization.jsonObject(with: d) else { continue }
+            let entradas: [[String: Any]]
+            if let dict = raiz as? [String: Any], let arr = dict["entries"] as? [[String: Any]] {
+                entradas = arr
+            } else if let arr = raiz as? [[String: Any]] {
+                entradas = arr
+            } else {
+                continue
+            }
+            for item in entradas {
+                guard let sid = ((item["sessionId"] as? String) ?? (item["id"] as? String))?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !sid.isEmpty else { continue }
+                var titulo = melhorTituloDeMetadado(item)
+                if ehTituloGenerico(titulo), let fp = (item["firstPrompt"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !fp.isEmpty, !fp.hasPrefix("<"), !ehTituloGenerico(fp) {
+                    titulo = fp
+                }
+                if !ehTituloGenerico(titulo) {
+                    mapa[sid] = titulo.aparado(70)
+                }
+            }
+        }
+        return mapa
+    }
+
     /// Lê os metadados da aba Code do Claude Desktop (`claude-code-sessions/**/*.json`).
     static func lerMetadadosClaudeDesktop(em raiz: URL, agora: Date = Date()) -> [MetadadoClaudeDesktop] {
         let arquivos = recentes(em: raiz, extensao: "json", profundidadeMax: 5, janela: 86400 * 3, limite: 80, agora: agora)
@@ -261,7 +354,7 @@ final class MonitorSessoesLocais {
             let rawID = (o["id"] as? String) ?? (o["sessionId"] as? String) ?? u.deletingPathExtension().lastPathComponent
             let desktopID = rawID.hasPrefix("local_") ? rawID : "local_" + rawID
             let cliID = (o["cliSessionId"] as? String) ?? (o["claudeSessionId"] as? String) ?? (o["transcriptId"] as? String)
-            let titulo = [(o["title"] as? String), (o["name"] as? String), (o["summary"] as? String)].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty } ?? ""
+            let titulo = melhorTituloDeMetadado(o)
             let pasta = (o["cwd"] as? String) ?? (o["projectPath"] as? String) ?? (o["workingDirectory"] as? String)
             let turnos = (o["completedTurns"] as? Int) ?? (o["turnCount"] as? Int) ?? 0
             return MetadadoClaudeDesktop(desktopID: desktopID, cliSessionID: cliID, titulo: titulo.aparado(70), pasta: pasta, turnosConcluidos: turnos, atualizada: mtime)
@@ -332,8 +425,10 @@ final class MonitorSessoesLocais {
     }
 
     /// Analisa a cauda de uma transcrição JSONL do Claude Code / Claude Desktop Code / Cowork.
-    static func analisarClaudeJSONL(_ texto: String, idSessao: String, arquivo: URL, mtime: Date, meta: MetadadoClaudeDesktop?, agora: Date = Date()) -> Sessao? {
-        var titulo = meta?.titulo ?? ""
+    static func analisarClaudeJSONL(_ texto: String, idSessao: String, arquivo: URL, mtime: Date, meta: MetadadoClaudeDesktop?, tituloIndice: String? = nil, textoCabeca: String? = nil, agora: Date = Date()) -> Sessao? {
+        var tituloExplicito = ""
+        var tituloResumo = ""
+        var tituloPrompt = ""
         var cwd = meta?.pasta ?? ""
         var pendentes: [(id: String, nome: String, pergunta: String, input: [String: Any])] = []
         var resolvidos = Set<String>()
@@ -343,6 +438,32 @@ final class MonitorSessoesLocais {
         var esperaExplicita: String?
         var primeiraData: Date?
         var ultimaData = mtime
+
+        func registrarTituloExplicito(_ candidato: String?) {
+            guard let c = candidato?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !c.isEmpty, !ehTituloGenerico(c) else { return }
+            tituloExplicito = c.aparado(70)
+        }
+
+        func registrarTituloResumo(_ candidato: String?) {
+            guard let c = candidato?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !c.isEmpty, !ehTituloGenerico(c) else { return }
+            tituloResumo = c.aparado(70)
+        }
+
+        func extrairTituloExplicitoDeLinha(_ obj: [String: Any], tipo: String) {
+            if tipo == "custom-title" || tipo == "custom_title" {
+                registrarTituloExplicito((obj["customTitle"] as? String) ?? (obj["custom_title"] as? String) ?? (obj["title"] as? String))
+            } else if tipo == "agent-name" || tipo == "agent_name" {
+                registrarTituloExplicito((obj["agentName"] as? String) ?? (obj["agent_name"] as? String) ?? (obj["name"] as? String))
+            } else if tipo == "summary" {
+                registrarTituloResumo((obj["summary"] as? String) ?? (obj["title"] as? String))
+            } else if tipo == "session-title" || tipo == "session_title" || tipo == "rename" || tipo == "title_updated" {
+                registrarTituloExplicito((obj["title"] as? String) ?? (obj["sessionTitle"] as? String) ?? (obj["name"] as? String))
+            } else {
+                registrarTituloExplicito((obj["customTitle"] as? String) ?? (obj["custom_title"] as? String) ?? (obj["sessionTitle"] as? String))
+            }
+        }
 
         for linha in texto.split(separator: "\n") {
             guard linha.first == "{",
@@ -354,7 +475,8 @@ final class MonitorSessoesLocais {
             }
             let tipo = (obj["type"] as? String) ?? ""
             let sub = (obj["subtype"] as? String) ?? ""
-            if tipo == "summary", titulo.isEmpty, let s = obj["summary"] as? String, !s.isEmpty { titulo = s.aparado(70) }
+            // Renomeações e títulos explícitos (custom-title, summary, agent-name) SEMPRE atualizam o nome da conversa.
+            extrairTituloExplicitoDeLinha(obj, tipo: tipo)
 
             // Eventos explícitos de espera / permissão gravados em transcrições ou audit.jsonl.
             if tipo == "permission_request" || sub == "permission_prompt" || sub == "waiting_for_input" || sub == "elicitation_dialog" {
@@ -377,7 +499,7 @@ final class MonitorSessoesLocais {
                 esperaExplicita = nil
                 if let content = msg["content"] as? String {
                     let limpo = content.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if titulo.isEmpty && !limpo.isEmpty && !limpo.hasPrefix("<") { titulo = limpo.aparado(70) }
+                    if tituloPrompt.isEmpty && !limpo.isEmpty && !limpo.hasPrefix("<") && !ehTituloGenerico(limpo) { tituloPrompt = limpo.aparado(70) }
                 } else if let blocos = msg["content"] as? [[String: Any]] {
                     var sohResultado = !blocos.isEmpty
                     for b in blocos {
@@ -386,8 +508,9 @@ final class MonitorSessoesLocais {
                             resolvidos.insert(tid)
                         } else {
                             sohResultado = false
-                            if bt == "text", titulo.isEmpty, let t = b["text"] as? String, !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                titulo = t.aparado(70)
+                            if bt == "text", tituloPrompt.isEmpty, let t = b["text"] as? String {
+                                let limpo = t.trimmingCharacters(in: .whitespacesAndNewlines)
+                                if !limpo.isEmpty && !limpo.hasPrefix("<") && !ehTituloGenerico(limpo) { tituloPrompt = limpo.aparado(70) }
                             }
                         }
                     }
@@ -430,6 +553,40 @@ final class MonitorSessoesLocais {
 
         let abertos = pendentes.filter { !resolvidos.contains($0.id) }
         let idade = max(0, agora.timeIntervalSince(ultimaData))
+
+        // Se ainda não há título real (conversa longa cuja cauda perdeu o início), tenta extrair da cabeça do arquivo.
+        let metaTitulo = meta?.titulo ?? ""
+        let indiceTitulo = tituloIndice ?? ""
+        if ehTituloGenerico(tituloExplicito) && ehTituloGenerico(metaTitulo) && ehTituloGenerico(tituloResumo) && ehTituloGenerico(indiceTitulo) && ehTituloGenerico(tituloPrompt),
+           let textoCabeca, !textoCabeca.isEmpty {
+            for linha in textoCabeca.split(separator: "\n") {
+                guard linha.first == "{",
+                      let obj = try? JSONSerialization.jsonObject(with: Data(linha.utf8)) as? [String: Any] else { continue }
+                let tipo = (obj["type"] as? String) ?? ""
+                extrairTituloExplicitoDeLinha(obj, tipo: tipo)
+                let msg = (obj["message"] as? [String: Any]) ?? obj
+                let role = (msg["role"] as? String) ?? tipo
+                if role == "user", tituloPrompt.isEmpty {
+                    if let content = msg["content"] as? String {
+                        let limpo = content.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !limpo.isEmpty && !limpo.hasPrefix("<") && !ehTituloGenerico(limpo) { tituloPrompt = limpo.aparado(70) }
+                    } else if let blocos = msg["content"] as? [[String: Any]] {
+                        for b in blocos where (b["type"] as? String) == "text" {
+                            if let t = b["text"] as? String {
+                                let limpo = t.trimmingCharacters(in: .whitespacesAndNewlines)
+                                if !limpo.isEmpty && !limpo.hasPrefix("<") && !ehTituloGenerico(limpo) { tituloPrompt = limpo.aparado(70); break }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Prioridade: último título explícito/renomeação no JSONL > metadado do Claude Desktop > sessions-index.json > primeiro prompt > pasta.
+        var titulo = ""
+        for candidato in [tituloExplicito, metaTitulo, tituloResumo, indiceTitulo, tituloPrompt] {
+            if !ehTituloGenerico(candidato) { titulo = candidato.aparado(70); break }
+        }
         if titulo.isEmpty {
             let pasta = (cwd as NSString).lastPathComponent
             titulo = pasta.isEmpty ? "Sessão " + String(idSessao.prefix(8)) : "Pasta " + pasta
@@ -474,7 +631,8 @@ final class MonitorSessoesLocais {
             endereco: meta?.deepLink,
             app: "Claude",
             desde: primeiraData ?? ultimaData,
-            atualizada: ultimaData
+            atualizada: ultimaData,
+            cliSessionID: meta?.cliSessionID ?? idSessao
         )
     }
 
@@ -512,8 +670,27 @@ final class MonitorSessoesLocais {
         for (u, mtime, size) in avulsos where !auditsVistos.contains(u.path) {
             let idDir = u.deletingLastPathComponent().lastPathComponent
             let desktopID = idDir.hasPrefix("local_") ? idDir : "local_" + idDir
-            guard let texto = lerCaudaComCache(u, mtime: mtime, size: size),
-                  let s = Self.analisarClaudeJSONL(texto, idSessao: desktopID, arquivo: u, mtime: mtime, meta: nil, agora: agora) else { continue }
+            let dirAvo = u.deletingLastPathComponent().deletingLastPathComponent()
+            let candidatosMeta = [
+                dirAvo.appendingPathComponent("\(desktopID).json"),
+                u.deletingLastPathComponent().appendingPathComponent("\(desktopID).json"),
+            ]
+            let metaArq = candidatosMeta.first { fm.fileExists(atPath: $0.path) }
+            let metaDados = metaArq.flatMap { arq -> Data? in
+                let attrs = try? fm.attributesOfItem(atPath: arq.path)
+                let mm = (attrs?[.modificationDate] as? Date) ?? mtime
+                let ms = (attrs?[.size] as? UInt64) ?? 0
+                return lerDadosComCache(arq, mtime: mm, size: ms)
+            }
+            guard let texto = lerCaudaComCache(u, mtime: mtime, size: size) else { continue }
+            let s: Sessao?
+            if let metaDados {
+                s = Self.analisarCowork(metaData: metaDados, auditTexto: texto, desktopID: desktopID, mtime: mtime, agora: agora)
+            } else {
+                let cabeca = size > 140_000 ? lerCabecaComCache(u, size: size) : nil
+                s = Self.analisarClaudeJSONL(texto, idSessao: desktopID, arquivo: u, mtime: mtime, meta: nil, textoCabeca: cabeca, agora: agora)
+            }
+            guard let s else { continue }
             if !saida.contains(where: { $0.id == s.id }) { saida.append(s) }
         }
         return saida
@@ -522,8 +699,8 @@ final class MonitorSessoesLocais {
     /// Parser puro para uma sessão Chat / Cowork do Claude Desktop (`local_<uuid>.json` + `audit.jsonl`).
     static func analisarCowork(metaData: Data?, auditTexto: String?, desktopID: String, mtime: Date, agora: Date = Date()) -> Sessao? {
         let meta = metaData.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
-        var titulo = [(meta["title"] as? String), (meta["name"] as? String), (meta["summary"] as? String)]
-            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty } ?? ""
+        var titulo = melhorTituloDeMetadado(meta)
+        let cliID = (meta["cliSessionId"] as? String) ?? (meta["claudeSessionId"] as? String) ?? (meta["transcriptId"] as? String)
         let status = ((meta["status"] as? String) ?? (meta["state"] as? String) ?? "").lowercased()
         let esperandoMeta = (meta["waitingForApproval"] as? Bool == true)
             || (meta["needsInput"] as? Bool == true)
@@ -536,7 +713,7 @@ final class MonitorSessoesLocais {
         if let auditTexto, !auditTexto.isEmpty {
             let dummy = URL(fileURLWithPath: "/tmp/\(desktopID).jsonl")
             if let parsed = analisarClaudeJSONL(auditTexto, idSessao: desktopID, arquivo: dummy, mtime: mtime, meta: nil, agora: agora) {
-                if titulo.isEmpty { titulo = parsed.titulo }
+                if ehTituloGenerico(titulo) && !ehTituloGenerico(parsed.titulo) { titulo = parsed.titulo }
                 estadoAudit = parsed.estado
             }
         }
@@ -562,7 +739,8 @@ final class MonitorSessoesLocais {
             endereco: URL(string: "claude://claude.ai/epitaxy/\(desktopID)"),
             app: "Claude",
             desde: mtime,
-            atualizada: mtime
+            atualizada: mtime,
+            cliSessionID: cliID
         )
     }
 
@@ -700,5 +878,36 @@ final class MonitorSessoesLocais {
         let s5 = analisarCodexJSONL(codex, arquivo: URL(fileURLWithPath: "/tmp/codex.jsonl"), mtime: agora, agora: agora)
         prova("Monitor local: identifica sessão local do Codex em execução com link codex://",
               s5?.estado == .trabalhando && s5?.endereco?.absoluteString == "codex://threads/11111111-2222-3333-4444-555555555555")
+
+        // Atualização de títulos: renomeação (custom-title / summary), sessions-index.json e placeholder no Cowork.
+        let renomeada = """
+        {"type":"user","cwd":"/Users/gino/ons","timestamp":"\(t15)","message":{"role":"user","content":"oi começa analisando o arquivo"}}
+        {"type":"custom-title","customTitle":"ONS EE","timestamp":"\(t8)"}
+        {"type":"assistant","timestamp":"\(t5)","message":{"role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","id":"tu9","name":"Bash","input":{"command":"ls"}}]}}
+        """
+        let s6 = analisarClaudeJSONL(renomeada, idSessao: "sessao-ons", arquivo: u, mtime: agora.addingTimeInterval(-5), meta: nil, agora: agora)
+        prova("Monitor local: atualiza título da conversa quando chega custom-title (ONS EE) depois do primeiro prompt",
+              s6?.titulo == "ONS EE" && s6?.estado == .trabalhando)
+
+        let comSummary = """
+        {"type":"user","cwd":"/Users/gino/ons","timestamp":"\(t15)","message":{"role":"user","content":"Primeiro prompt genérico"}}
+        {"type":"summary","summary":"ONS EE","timestamp":"\(t5)"}
+        {"type":"assistant","timestamp":"\(t5)","message":{"role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","id":"tu10","name":"Edit","input":{"file_path":"a.swift"}}]}}
+        """
+        let s7 = analisarClaudeJSONL(comSummary, idSessao: "sessao-sum", arquivo: u, mtime: agora.addingTimeInterval(-5), meta: nil, agora: agora)
+        prova("Monitor local: summary mais recente substitui o primeiro prompt congelado",
+              s7?.titulo == "ONS EE")
+
+        let caudaLonga = """
+        {"type":"assistant","cwd":"/Users/gino/faisca","timestamp":"\(t5)","message":{"role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","id":"tu11","name":"Bash","input":{"command":"pwd"}}]}}
+        """
+        let s8 = analisarClaudeJSONL(caudaLonga, idSessao: "sessao-longa", arquivo: u, mtime: agora.addingTimeInterval(-5), meta: nil, tituloIndice: "ONS EE", agora: agora)
+        prova("Monitor local: usa sessions-index.json em transcrições longas em vez de cair em Pasta",
+              s8?.titulo == "ONS EE")
+
+        let coworkPlaceholder = Data(#"{"title":"New chat","customTitle":"ONS EE","isRunning":true}"#.utf8)
+        let s9 = analisarCowork(metaData: coworkPlaceholder, auditTexto: nil, desktopID: "local_onsee123", mtime: agora, agora: agora)
+        prova("Monitor local: ignora placeholder New chat e usa customTitle ONS EE no Cowork",
+              s9?.titulo == "ONS EE" && s9?.estado == .trabalhando)
     }
 }

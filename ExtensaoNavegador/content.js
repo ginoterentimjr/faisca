@@ -37,6 +37,17 @@
   }
 
   function tituloConversa() {
+    const generico = (s) => !s || /^(claude|claude web|chatgpt|manus|new chat|nova conversa|untitled)$/i.test(s);
+    if (ia === "claude") {
+      const seletores = ['[data-testid="chat-title-button"]', 'header [data-testid*="title"]', 'nav a[aria-current="page"]'];
+      for (const sel of seletores) {
+        const el = document.querySelector(sel);
+        if (el && visivel(el)) {
+          const r = rotulo(el);
+          if (r && r.length <= 90 && !generico(r)) return r;
+        }
+      }
+    }
     const t = (document.title || "").replace(/\s*[-—|·]\s*(Claude|ChatGPT|Manus).*$/i, "").trim();
     return t || (ia === "claude" ? "Claude Web" : ia === "gpt" ? "ChatGPT" : "Manus");
   }
