@@ -235,7 +235,7 @@ final class Fotos {
             var ja = 0.0
             for (k, t) in ts.enumerated() { await esperar(t - ja); ja = t; foto("vida-\(g)-\(k + 1)") }
         }
-        for g in ["historia-bote", "historia-presente"] { let d = chita.demonstrarGesto(g) ?? 13; let fim = Date().addingTimeInterval(d); await esperar(d - 0.5); for k in 1...14 { let q = Int(Date().timeIntervalSince(fim) * 1000); foto("fim-\(g)-\(k)-\(q)ms") } }
+        for g in ["historia-bote"] { let d = chita.demonstrarGesto(g) ?? 13; let fim = Date().addingTimeInterval(d); await esperar(d - 3); for k in 1...60 where Date().timeIntervalSince(fim) < 0.9 { let q = Int(Date().timeIntervalSince(fim) * 1000); foto("fim-\(g)-\(k)-\(q)ms") } }
         var todas = true; for g in JanelaChita.historias { if chita.demonstrarGesto(g) == nil { todas = false }; await esperar(0.25) }
         prova("Cenas: as \(JanelaChita.historias.count) micro-histórias tocam no aplicativo", todas && JanelaChita.historias.count > 20)
         let x0 = chita.painel.frame.minX
