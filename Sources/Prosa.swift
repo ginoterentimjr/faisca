@@ -68,7 +68,7 @@ final class Prosa: ObservableObject {
         usos = Sugestoes.registrar(t, em: usos); if !demonstracao { Sugestoes.gravar(usos) }
         for i in linhas.indices { linhas[i].opcoes = [] }
         linhas.append(Linha(minha: true, texto: t))
-        let o = Ordem.ler(t), ia = o.ia ?? principal
+        let o = Ordem.ler(t), ia = o.ia ?? (central.danteComChave && Ordem.ehDoDante(t) ? Catalogo.dante : principal)
         // O Dante não tem conversas: tudo o que é dito a ele vira um pedido.
         if ia == Catalogo.dante { entregar(o.mensagem.isEmpty ? t : o.mensagem, ia, .faisca); return }
         switch o.alvo {
@@ -90,23 +90,30 @@ final class Prosa: ObservableObject {
         }
     }
 
+    /// A última troca com o Dante. Cada pedido chega a ele sozinho: sem isso, um "sim, faz assim" perderia o assunto.
+    private var troca: (pedido: String, resposta: String, quando: Date)?
+    nonisolated static func comAssunto(_ t: String, _ troca: (pedido: String, resposta: String, quando: Date)?, agora: Date = Date()) -> String {
+        guard let x = troca, !x.resposta.isEmpty, agora.timeIntervalSince(x.quando) < 1800 else { return t }
+        return t + "\n\n[Só para contexto, não é pedido e não deve ser executado de novo. Antes, pela Faísca, o Gino pediu: \u{201C}\(x.pedido.aparado(400))\u{201D}. O Dante respondeu: \u{201C}\(x.resposta.aparado(900))\u{201D}]"
+    }
+
     private func entregar(_ t: String, _ ia: IA, _ destino: Mensageiro.Destino) {
         var onde = "na conversa Faísca"
         switch destino { case .nova: onde = "em uma conversa nova"; case .conversa(let c): onde = "na conversa \(c.titulo.aparado(50))"; case .faisca: break }
         ocupada = true
         Task {
-            let r = await mensageiro.entregar(t, ia: ia, destino: destino); ocupada = false
+            let r = await mensageiro.entregar(ia == Catalogo.dante ? Self.comAssunto(t, troca) : t, ia: ia, destino: destino); ocupada = false
             switch r {
             case .enviada(let tarefa, _) where tarefa.hasPrefix("dante:"):
                 dizer("Pedido entregue ao Dante. A resposta chega aqui e no balão, com a voz da Faísca.", ia: ia)
-                if !central.demonstracao, let id = Int(tarefa.dropFirst(6)) { acompanharDante(id) }
+                if !central.demonstracao, let id = Int(tarefa.dropFirst(6)) { acompanharDante(id, t) }
             case .enviada(let tarefa, let pagina):
                 dizer("Enviado ao \(ia.nome), \(onde). A resposta chega aqui.", ia: ia, pagina.map { p in [Opcao("Abrir") { NSWorkspace.shared.open(p) }] } ?? [])
                 if !central.demonstracao { acompanhar(tarefa, pagina) }
             case .pronta: dizer("O pedido está escrito \(onde), no \(ia.nome). Confira e tecle Enter para enviar.", ia: ia); falar("Está pronto no \(ia.nome). Confira e tecle Enter.")
             case .copiada: dizer("Abri o \(ia.nome), \(onde). O pedido está copiado: cole com Command V e envie.", ia: ia); falar("Abri a conversa. O pedido está copiado.")
             case .aberta: dizer("Conversa aberta no \(ia.nome).", ia: ia)
-            case .falhou(let m): central.viver("brava", por: 5); dizer(m, ia: ia)
+            case .falhou(let m): central.viver("brava", por: 5); dizer(m, ia: ia, ia == Catalogo.dante ? [Opcao("Tentar de novo", principal: true) { [weak self] in self?.entregar(t, ia, destino) }] : [])
             }
         }
     }
@@ -127,7 +134,7 @@ final class Prosa: ObservableObject {
     }
 
     /// Acompanha o pedido no serviço do Dante por até meia hora. A voz fica com o aviso que chega ao balão.
-    private func acompanharDante(_ id: Int) {
+    private func acompanharDante(_ id: Int, _ pedido: String) {
         Task { [weak self] in
             var perguntou = ""
             for i in 0..<230 {
@@ -135,7 +142,7 @@ final class Prosa: ObservableObject {
                 guard let s = self else { return }
                 guard let a = await s.central.andamentoDante(id) else { continue }
                 switch a.status {
-                case "concluida": s.dizer(a.relato.isEmpty ? "O Dante concluiu o pedido." : a.relato.aparadoEmLinhas(900), ia: Catalogo.dante); return
+                case "concluida": s.troca = (pedido, a.relato, Date()); s.dizer(a.relato.isEmpty ? "O Dante concluiu o pedido." : a.relato.aparadoEmLinhas(900), ia: Catalogo.dante); return
                 case "erro": s.dizer("O Dante não concluiu o pedido" + (a.erro.isEmpty ? "." : ": \(a.erro)."), ia: Catalogo.dante); return
                 case "na_sessao": s.dizer("O Dante mandou o pedido para a sessão completa do Claude. Quando ficar pronto, o aviso chega ao balão e ao seu e-mail.", ia: Catalogo.dante); return
                 case "aguardando_gino" where a.pergunta != perguntou: perguntou = a.pergunta; s.dizer("O Dante perguntou: \(a.pergunta) Responda pelo balão da Faísca.", ia: Catalogo.dante)
@@ -240,7 +247,7 @@ struct ProsaView: View {
     private var inicio: some View {
         VStack(alignment: .leading, spacing: 12) {
             (Text("O que você ").foregroundColor(GT.tinta) + Text("precisa?").foregroundColor(GT.laranja)).font(GT.fonte(19, .forte))
-            Text(prosa.principal == Catalogo.dante ? "Escreva ou fale. O pedido segue para o Dante, e a resposta chega aqui e no balão." : "Escreva ou fale. Sem dizer a conversa, o pedido segue para a conversa Faísca, no \(prosa.principal.nome). Para o Dante, comece por \u{201C}Dante,\u{201D}.")
+            Text(prosa.principal == Catalogo.dante ? "Escreva ou fale. O pedido vai direto ao Dante, e a resposta chega aqui e no balão." : "Escreva ou fale. Sem dizer a conversa, o pedido segue para a conversa Faísca, no \(prosa.principal.nome). Para o Dante, comece por \u{201C}Dante,\u{201D}.")
                 .font(GT.fonte(12.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
             if !prosa.sugestoesAgora.isEmpty {
                 Sobrancelha(texto: "Agora").padding(.top, 4)

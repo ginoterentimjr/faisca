@@ -33,6 +33,7 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         tr.impedida = { [weak self] in self?.balao?.painel.isVisible == true || sat.aberta }
         c.pairando = { tr.mostrar($0) }; c.vizinho = { tr.aVista ? tr.painel.frame : nil }
         c.conversar = { sat.fechar(); tr.mostrar(false); pr.alternar() }
+        c.alertar = { [weak self] in self?.verAlerta() }
         pr.ocupado = { [weak self] in self?.balao?.painel.isVisible == true ? self?.balao?.painel.frame : nil }
         if !demonstracao { dock = central.$ajustes.map(\.noDock).removeDuplicates().receive(on: RunLoop.main).sink { v in if (NSApp.activationPolicy() == .regular) != v { NSApp.setActivationPolicy(v ? .regular : .accessory) } } }
         barra(); menuPrincipal()
@@ -57,6 +58,14 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         assinatura = central.$pedidos.receive(on: RunLoop.main).sink { [weak i] p in i?.button?.title = p.isEmpty ? "" : " \(p.count)" }
     }
     func menuNeedsUpdate(_ m: NSMenu) { m.removeAllItems(); for x in montarMenu().items { x.menu?.removeItem(x); m.addItem(x) } }
+
+    /// Traz de volta o alerta sem resposta, onde quer que ele tenha ficado.
+    func verAlerta() {
+        satelites?.fechar(); trabalhos?.mostrar(false)
+        if let c = chita, c.espiando || c.escondida { c.restaurar(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.balao?.alertar() } }
+        balao?.alertar()
+        if let p = prosa, p.aberta { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { p.arrumar() } }
+    }
 
     // MARK: Menu do botão direito e da barra de menus
 
@@ -95,6 +104,7 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.autoenablesItems = true
         if c.pedidos.isEmpty { m.addItem(it("Nenhum pedido pendente", nil, icone: "checkmark.seal")) }
         for p in c.pedidos { m.addItem(grupo("\(p.ia.nome): \((p.ehEspera ? p.conversa : p.texto).aparado(52))", icone: p.ehEspera ? "hand.raised" : "exclamationmark.bubble", itensDoPedido(p))) }
+        if !c.pedidos.isEmpty { m.addItem(faz(c.pedidos.count > 1 ? "Mostrar os alertas pendentes (\(c.pedidos.count))" : "Mostrar o alerta pendente", icone: "bell.badge") { [weak self] in self?.verAlerta() }) }
         // Silenciar: um grupo à parte, com cada conversa que tem pedido aberto, para não mexer nas opções de cada pedido.
         var vistas = Set<String>()
         let paraCalar = c.pedidos.filter { p in if case .dante = p.canal { return false }; return vistas.insert(p.ia.id + "|" + p.conversaID).inserted }
@@ -105,6 +115,10 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let and = c.trabalhos, pro = c.prontas
         m.addItem(and.isEmpty && pro.isEmpty ? it("Nenhuma conversa em andamento", nil, icone: "hourglass") : grupo("Conversas em andamento (\(and.count))", icone: "hourglass", and.map { t in faz("\(t.ia.nome): \((t.titulo.isEmpty ? "conversa" : t.titulo).aparado(48))") { c.abrir(t) } } + (pro.isEmpty ? [] : [.separator()] + pro.map { t in faz("Pronta, \(t.ia.nome): \(t.titulo.aparado(44))", icone: "checkmark.circle") { c.abrir(t) } })))
         m.addItem(faz("Verificar atualizações…", icone: "arrow.triangle.2.circlepath") { [weak self] in self?.verificarAtualizacao() })
+        m.addItem(.separator())
+        let comMac = SMAppService.mainApp.status == .enabled, naBarra = BarraDoMac.fixada
+        m.addItem(faz("Iniciar com a sessão", icone: "power.circle", marcado: comMac) { [weak self] in self?.abrirComOMac(!comMac) })
+        m.addItem(faz("Fixar na barra do Mac", icone: "dock.rectangle", marcado: naBarra) { c.fixarNaBarra(!naBarra) })
         m.addItem(.separator())
 
         m.addItem(grupo("Meus aplicativos", icone: "circle.grid.cross", a.satelites.filter(\.ativo).map { s in
@@ -117,8 +131,8 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         m.addItem(chita?.espiando == true || chita?.escondida == true ? faz("Mostrar a Faísca", icone: "eye") { [weak self] in self?.chita?.restaurar() } : faz("Minimizar a Faísca", icone: "minus.circle") { [weak self] in self?.chita?.minimizar() })
         func calar(_ d: Date) -> () -> Void { { c.silenciar(ate: d) } }
-        m.addItem(c.emSilencio ? faz("Encerrar o silêncio", icone: "bell") { c.silenciar(ate: nil) }
-            : grupo("Silêncio", icone: "moon", [faz("Por 1 hora", calar(Date().addingTimeInterval(3600))), faz("Por 3 horas", calar(Date().addingTimeInterval(10800))), faz("Até as \(a.horaManha)h da manhã", calar(c.manha))]))
+        m.addItem(c.emSilencio ? faz("Acordar a Faísca", icone: "sun.max") { c.silenciar(ate: nil) }
+            : grupo("Colocar a Faísca para dormir", icone: "moon.zzz", [faz("Por 1 hora", calar(Date().addingTimeInterval(3600))), faz("Por 3 horas", calar(Date().addingTimeInterval(10800))), faz("Até as \(a.horaManha)h da manhã", calar(c.manha)), faz("Até eu acordá-la", calar(.distantFuture))]))
 
         var aut: [NSMenuItem] = []
         for x in c.autonomias.filter({ $0.vale() }) { aut.append(faz("Desligar: \(Catalogo.porID(x.iaID, extras: a.extras)?.nome ?? x.iaID), \(x.titulo.aparado(34))", marcado: true) { c.tirarAutonomia(x) }) }
@@ -136,9 +150,6 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.addItem(faz("Voz da Faísca", icone: a.voz ? "speaker.wave.2" : "speaker.slash", marcado: a.voz) { c.ajustes.voz.toggle(); if !c.ajustes.voz { c.voz.calar() } })
         let perfil = PerfilDeAvisos.de(a.avisos)
         m.addItem(grupo("Avisos", icone: "bell.badge", PerfilDeAvisos.allCases.map { p in faz(p.nome, marcado: perfil == p) { c.ajustes.avisos = PerfilDeAvisos.guardar(p) } } + [.separator(), faz(perfil == nil ? "Personalizada…" : "Assunto por assunto…", marcado: perfil == nil) { [weak self] in self?.abrirAjustes(.avisos) }]))
-        let comMac = SMAppService.mainApp.status == .enabled
-        m.addItem(faz("Abrir ao iniciar o Mac", icone: "power.circle", marcado: comMac) { [weak self] in self?.abrirComOMac(!comMac) })
-        m.addItem(faz("Mostrar no Dock", icone: "dock.rectangle", marcado: a.noDock) { c.ajustes.noDock.toggle() })
         m.addItem(faz("Sempre na frente", icone: "square.stack.3d.up", marcado: a.sempreFrente) { c.ajustes.sempreFrente.toggle() })
         m.addItem(.separator())
 
@@ -158,7 +169,8 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func verificarAtualizacao() { if chita?.escondida == true { abrirAjustes(.aparencia) } else { chita?.restaurar() }; Task { await atualizador.conferir(manual: true) } }
     private func abrirComOMac(_ sim: Bool) {
         do { if sim { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } } catch { central.dizer("O macOS não aceitou a mudança. Confira em Ajustes do Sistema, Geral, Itens de Início.", por: 9); return }
-        central.dizer(sim ? "A Faísca abre junto com este Mac." : "A Faísca não abre mais sozinha neste Mac.")
+        if sim, SMAppService.mainApp.status == .requiresApproval { central.dizer("Falta o seu ok no macOS: ligue a Faísca em Itens de Início, na janela que abri.", por: 12); SMAppService.openSystemSettingsLoginItems(); return }
+        central.dizer(sim ? "A Faísca abre quando você inicia a sessão neste Mac." : "A Faísca não abre mais sozinha neste Mac.")
     }
     /// Mostra o que a Faísca enxerga das janelas das IAs, com um botão para copiar.
     private func diagnosticar() {
@@ -205,6 +217,7 @@ final class Fotos {
             for c in ["brava", "espera", "compromisso", "traducao"] + RecadoDante.Tipo.allCases.map({ "dante-" + $0.rawValue }) { balao.recolher(); central.demonstrar(c); if c != "brava" { central.pulsar.send(); balao.abrir() }; await esperar(1.6); foto(c) }
             balao.recolher(); central.demonstrar("tranquila"); chita.controlesVisiveis(); await esperar(0.6); foto("controles")
             central.demonstrar("tranquila"); chita.minimizar(); await esperar(1.6); foto("espiando"); chita.restaurar(); await esperar(0.8)
+
             chita.redimensionar(360, ancoraTopo: false); central.demonstrar("manus"); central.pulsar.send(); balao.abrir(); await esperar(1.2); foto("grande"); chita.redimensionar(110, ancoraTopo: false); balao.arrumar(); await esperar(1); foto("pequena")
             chita.redimensionar(200, ancoraTopo: false); central.demonstrar("tranquila")
             let n = Atualizador.Nova(versao: "1.0.9", itens: ["Aviso de versão nova, com instalação automática.", "Menu completo no botão direito."])
@@ -227,6 +240,33 @@ final class Fotos {
         func prova(_ n: String, _ ok: Bool) { r.append((ok ? "ok    " : "FALHA ") + n) }
         func evento(_ t: CGEventType, _ p: NSPoint, _ b: CGMouseButton = .left) { let h = NSScreen.screens[0].frame.height; CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: CGPoint(x: p.x, y: h - p.y), mouseButton: b)?.post(tap: .cghidEventTap) }
         func clicar(_ p: NSPoint) async { evento(.mouseMoved, p); await esperar(0.35); evento(.mouseMoved, NSPoint(x: p.x + 1, y: p.y)); await esperar(0.25); evento(.leftMouseDown, p); await esperar(0.08); evento(.leftMouseUp, p); await esperar(0.7) }
+        // Vida própria: as cenas, fotografadas nos melhores momentos.
+        central.demonstrar("tranquila"); await esperar(0.6)
+        for (g, ts) in [("historia-bote", [3.0, 6.4, 7.7, 8.8]), ("historia-vagalumes", [8.0]), ("historia-soneca", [6.0]), ("historia-vidro", [1.7, 2.6, 3.8, 5.6, 7.6, 9.0]), ("historia-moeda", [3.3, 7.6]), ("historia-placa", [4.0, 9.9]), ("historia-festa", [6.0, 10.0]), ("historia-rabo", [4.6, 10.0]), ("historia-reflexo", [8.4]), ("historia-arvore", [8.0]), ("historia-carga", [8.0]), ("historia-mudo", [7.4]), ("historia-detetive", [7.6]), ("historia-paraquedas", [6.0]), ("historia-portal", [7.6]), ("historia-mergulho", [9.4]), ("historia-trofeu", [4.4]), ("historia-feito", [8.6]), ("historia-mba", [7.0, 12.4]), ("historia-canetao", [3.0, 6.6]), ("historia-postits", [7.6]), ("historia-mosca", [4.0, 11.8]), ("historia-lambe", [5.0]), ("historia-tedio", [9.0]), ("historia-lista", [9.6]), ("historia-bilhete", [3.6, 9.0]), ("gesto-sentada", [2.6]), ("gesto-foco", [2.4])] as [(String, [Double])] {
+            prova("Cena: \(g) começa na hora", chita.demonstrarGesto(g) != nil)
+            var ja = 0.0
+            for (k, t) in ts.enumerated() { await esperar(t - ja); ja = t; foto("vida-\(g)-\(k + 1)") }
+        }
+        var todas = true; for g in JanelaChita.historias { if chita.demonstrarGesto(g) == nil { todas = false }; await esperar(0.25) }
+        prova("Cenas: as \(JanelaChita.historias.count) micro-histórias tocam no aplicativo", todas && JanelaChita.historias.count >= 92)
+        let casa = chita.painel.frame.origin, telaDela = NSScreen.screens[0].frame
+        func emCasa() -> Bool { hypot(chita.painel.frame.minX - casa.x, chita.painel.frame.minY - casa.y) < 2 }
+        chita.demonstrarGesto("historia-disparada-esq"); await esperar(1.6); foto("vida-corre-1"); await esperar(0.8); foto("vida-corre-0"); await esperar(0.8); prova("Disparada: ela some da tela", !telaDela.intersects(chita.painel.frame))
+        await esperar(1); foto("vida-corre-2"); prova("Disparada: atravessa a parte de baixo", chita.painel.frame.minY <= (NSScreen.screens[0].visibleFrame.minY + 2)); await esperar(3.6); prova("Disparada: volta ao lugar", emCasa()); await esperar(0.8); foto("vida-corre-3")
+        for b in ["esq", "dir", "topo"] {
+            chita.demonstrarGesto("historia-susto-" + b); await esperar(6.8); foto("vida-susto-" + b)
+            let f = chita.painel.frame; prova("Susto \(b): encostada na borda", b == "esq" ? abs(f.minX - telaDela.minX) < 2 : b == "dir" ? abs(f.maxX - telaDela.maxX) < 2 : abs(f.maxY - NSScreen.screens[0].visibleFrame.maxY) < 2)
+            if b == "esq" { chita.palco.encerrarGesto(); central.demonstrar("claude"); await esperar(0.9); prova("Susto: um pedido a traz de volta na hora", emCasa()); central.demonstrar("tranquila"); await esperar(0.6) }
+            else { await esperar(7.4); prova("Susto \(b): volta ao lugar", emCasa()) }
+        }
+        let x0 = chita.painel.frame.minX
+        chita.demonstrarGesto("gesto-passeio-esq"); await esperar(2.9); prova("Passeio: a janela anda durante o gesto", chita.painel.frame.minX < x0 - 20)
+        await esperar(4.2); prova("Passeio: ela volta ao lugar de onde saiu", abs(chita.painel.frame.minX - x0) < 2)
+        central.demonstrar("dormindo"); await esperar(1); foto("vida-sono-0-base")
+        for (g, t) in [("sono-deitar", 4.4), ("sono-espia", 3.0), ("sono-vira", 7.0), ("sono-coca", 5.4), ("sono-acorda", 3.6)] { prova("Sono: \(g) começa na hora", chita.demonstrarGesto(g) != nil); await esperar(t); foto("vida-\(g)") }
+        central.demonstrar("tranquila"); await esperar(0.5)
+        chita.demonstrarGesto("historia-bote"); await esperar(1); central.demonstrar("claude"); await esperar(0.5)
+        prova("Cena: um pedido interrompe a história na hora", chita.demonstrarGesto("gesto-vigia") != nil); central.demonstrar("tranquila"); await esperar(0.5)
         NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate(); await esperar(0.8)
         let f = chita.painel.frame, barriga = NSPoint(x: f.midX - f.width * 0.02, y: f.minY + f.height * 0.25)
         evento(.mouseMoved, NSPoint(x: 200, y: 400)); await esperar(0.4)
@@ -256,6 +296,17 @@ final class Fotos {
         let naLua = await caminhar(barriga, chita.lugarDoControle(1)); foto("botoes"); await apertar(chita.lugarDoControle(1))
         prova("Botão de silêncio: continua à vista no caminho e funciona", naLua && central.emSilencio); central.silenciar(ate: nil)
         var pediuAjustes = false; let abrirAntes = chita.abrirAjustes; chita.abrirAjustes = { pediuAjustes = true }
+        // Alerta perdido: o balão se fecha, o botão fica, e um clique traz tudo de volta.
+        prova("Alerta: sem nada pendente, o botão não aparece", !chita.alertaAVista)
+        central.demonstrar("espera"); central.pulsar.send(); await esperar(0.7); balao.recolher(); await esperar(0.4); evento(.mouseMoved, NSPoint(x: 200, y: 400)); await esperar(1.2); foto("alerta-1")
+        prova("Alerta: com o balão fechado, o botão continua à vista sem passar o mouse", chita.alertaAVista && !balao.painel.isVisible)
+        func noAlerta() async { let q = chita.lugarDoControle(5); evento(.mouseMoved, NSPoint(x: q.x - 60, y: q.y)); await esperar(0.2); evento(.mouseMoved, q); await esperar(0.2); evento(.mouseMoved, NSPoint(x: q.x + 1, y: q.y)); await esperar(0.3); await apertar(q) }
+        await noAlerta(); foto("alerta-2"); prova("Alerta: um clique reabre o que falta responder, com o balão inteiro", balao.inteiro && balao.painel.frame.height > 120)
+        await noAlerta(); prova("Alerta: outro clique não fecha", balao.painel.isVisible)
+        balao.recolher(); central.silenciar(ate: Date().addingTimeInterval(3600)); await esperar(0.6); await noAlerta(); prova("Alerta: abre também durante o silêncio, sem acordar a chita", balao.painel.isVisible && central.emSilencio); central.silenciar(ate: nil); await esperar(0.3)
+        central.demonstrar("varios"); await esperar(0.5); foto("alerta-3")
+        for p in central.pedidos { central.dispensar(p) }; await esperar(0.6); prova("Alerta: tudo dispensado, o botão some", !chita.alertaAVista && !balao.painel.isVisible)
+        central.demonstrar("tranquila"); balao.recolher(); evento(.mouseMoved, NSPoint(x: 200, y: 400)); await esperar(1)
         let naEngrenagem = await caminhar(barriga, chita.lugarDoControle(2)); await apertar(chita.lugarDoControle(2))
         prova("Botão de ajustes: continua à vista no caminho e funciona", naEngrenagem && pediuAjustes); chita.abrirAjustes = abrirAntes
         let naAlca = await caminhar(barriga, chita.lugarDoControle(3)), l0 = chita.painel.frame.width, q = chita.lugarDoControle(3)
@@ -279,6 +330,12 @@ final class Fotos {
         prosa.prosa.enviar("Abre a conversa do orçamento da viagem e calcula o total"); await esperar(0.4); prova("Conversa: nome não encontrado oferece a Faísca ou uma nova", prosa.prosa.linhas.last?.opcoes.count == 3)
         prosa.prosa.ditado("agenda uma reunião com a equipe na terça"); await esperar(0.6); foto("conversa-3"); let esperou = prosa.prosa.contagem != nil; await esperar(3)
         prova("Conversa: o que é ditado espera três segundos e segue para a conversa Faísca", esperou && prosa.prosa.contagem == nil && prosa.prosa.linhas.last?.texto.contains("na conversa Faísca, no Claude") == true); foto("conversa-4")
+        // Com o Dante como destino, texto e voz vão direto a ele: nada se abre, e não há Enter.
+        prosa.prosa.escolherPrincipal(Catalogo.dante); let frenteAntes = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        prosa.prosa.enviar("Passa o bloco do roteador para as 22h"); await esperar(0.5); foto("conversa-6")
+        prova("Dante direto: o texto é entregue sem abrir o Claude nem pedir Enter", prosa.prosa.linhas.last?.texto.contains("entregue ao Dante") == true && NSWorkspace.shared.frontmostApplication?.bundleIdentifier == frenteAntes)
+        prosa.prosa.limpar(); prosa.prosa.ditado("me lembra amanhã às dez"); await esperar(3.6)
+        prova("Dante direto: o que é ditado também vai a ele", prosa.prosa.linhas.last?.texto.contains("entregue ao Dante") == true); prosa.prosa.escolherPrincipal(Catalogo.claude)
         prosa.prosa.limpar(); central.demonstrar("prontas"); await esperar(0.6); foto("conversa-5")
         prova("Conversa: sugere abrir a conversa que ficou pronta e os pedidos frequentes", prosa.prosa.sugestoesAgora.first?.texto == "Abre a conversa Proposta da oficina no Claude" && prosa.prosa.sugestoesFrequentes.count == 3)
         central.demonstrar("tranquila"); prosa.fechar(); evento(.mouseMoved, NSPoint(x: 200, y: 400)); await esperar(1.3)
@@ -314,8 +371,11 @@ final class Fotos {
         central.demonstrar("varios"); evento(.mouseMoved, barriga); await esperar(0.4); evento(.rightMouseDown, barriga, .right); await esperar(0.05); evento(.rightMouseUp, barriga, .right); await esperar(2.6)
         prova("Botão direito na chita abre o menu", abriu); NotificationCenter.default.removeObserver(o)
         let m = menu(), nomes = m.items.map(\.title)
-        prova("Menu: \(nomes.filter { !$0.isEmpty }.count) opções, com atualização, silêncio, autonomia e tamanho", ["Verificar atualizações…", "Conversar com a Faísca", "Abrir ao iniciar o Mac", "Mostrar no Dock", "Silêncio", "Auto", "Meus aplicativos", "Tamanho", "Animação", "Diário", "Encerrar a Faísca"].allSatisfy(nomes.contains))
+        prova("Menu: \(nomes.filter { !$0.isEmpty }.count) opções, com atualização, silêncio, autonomia e tamanho", ["Verificar atualizações…", "Conversar com a Faísca", "Iniciar com a sessão", "Fixar na barra do Mac", "Colocar a Faísca para dormir", "Auto", "Meus aplicativos", "Tamanho", "Animação", "Diário", "Encerrar a Faísca"].allSatisfy(nomes.contains))
         ServicoResposta.provarMenu(m, prova: prova)
+        // Por último, porque a barra reabre: fixa de verdade no Dock, confere e desfaz.
+        let fixou = BarraDoMac.fixar(true), ficou = BarraDoMac.fixada; await esperar(4); let resistiu = BarraDoMac.fixada; foto("barra-do-mac")
+        let tirou = BarraDoMac.fixar(false); await esperar(3); prova("Barra do Mac: o ícone é fixado, continua depois de a barra reabrir e sai quando pedido", fixou && ficou && resistiu && tirou && !BarraDoMac.fixada)
         try? r.joined(separator: "\n").write(toFile: pasta + "/cliques.txt", atomically: true, encoding: .utf8)
     }
 }

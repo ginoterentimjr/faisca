@@ -75,6 +75,11 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     private var faltas: [String: Int] = [:]
     private var titulos: [String: String] = [:]
     private var dispensados: [String: Date] = [:]
+    private var calados: [String: (visto: Date, texto: String)] = [:]      // dispensado por você e ainda parado na IA
+    /// O mesmo alerta dispensado não volta enquanto continuar parado do mesmo jeito na IA. Volta se o texto mudar ou se ele sumir por dez minutos e reaparecer.
+    nonisolated static func segueCalado(visto: Date, texto: String, novo: String, agora: Date) -> Bool { texto == novo && agora.timeIntervalSince(visto) < 600 }
+    /// Posição do alerta que mais precisa de você: o último que chama, ou o último da lista.
+    var pedidoEmFoco: Int { pedidos.lastIndex { !quietos.contains($0.id) } ?? max(0, pedidos.count - 1) }
     private var relogio: Timer?
     private var ultimoLembrete = Date()
     private var frenteDesde: (String, Date)?
@@ -121,14 +126,14 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         manus.situacao = { [weak self] s in MainActor.assumeIsolated { self?.situacaoManus = s } }
         dante.chegou = { [weak self] r in MainActor.assumeIsolated { self?.receber(r) } }
         dante.situacao = { [weak self] s in MainActor.assumeIsolated { guard let self else { return }; self.situacaoDante = s; self.danteEscutando = s == nil ? (self.danteEscutando ?? Date()) : nil } }
-        danteComChave = FonteDante.chave != nil; voz.aquecer(ajustes)
+        danteComChave = FonteDante.chave != nil; if danteComChave { ajustes.ligarDanteDireto() }; voz.aquecer(ajustes)
         UNUserNotificationCenter.current().delegate = self
         UNUserNotificationCenter.current().setNotificationCategories([
             UNNotificationCategory(identifier: "responde", actions: [UNNotificationAction(identifier: "autorizar", title: "Autorizar"), UNNotificationAction(identifier: "recusar", title: "Recusar"), UNNotificationAction(identifier: "abrir", title: "Abrir a conversa", options: .foreground)], intentIdentifiers: []),
             UNNotificationCategory(identifier: "observa", actions: [UNNotificationAction(identifier: "abrir", title: "Abrir a conversa", options: .foreground)], intentIdentifiers: []),
         ])
         conferirLigacoes(); aplicarAjustes()
-        if !demonstracao { Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.atualizarConsumo(); self?.gravarDiagnostico() } }; DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.atualizarConsumo(forcar: true) } }
+        if !demonstracao { Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.atualizarConsumo(); self?.gravarDiagnostico(); self?.atualizarMural() } }; DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.atualizarConsumo(forcar: true) } }
         relogio = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.ciclo() } }
         relogio?.tolerance = 1.5
     }
@@ -164,6 +169,10 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         if let i = pedidos.firstIndex(where: { $0.id == novo.id }) {
             if pedidos[i].texto != novo.texto { pedidos[i].texto = novo.texto; pedidos[i].risco = novo.risco }
             return
+        }
+        if let c = calados[novo.id] {
+            if Self.segueCalado(visto: c.visto, texto: c.texto, novo: novo.texto, agora: Date()) { calados[novo.id] = (Date(), c.texto); liberar(novo); return }
+            calados[novo.id] = nil
         }
         if let q = dispensados[novo.id], Date().timeIntervalSince(q) < 1800 { return }
         // Conversa silenciada por você: nada chama você, e o pedido segue na própria IA.
@@ -615,13 +624,48 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         }
         FonteTelas.abrir(app: p.app, ia: p.ia, titulo: p.conversa, url: p.endereco)
     }
-    func dispensar(_ p: Pedido) { liberar(p); dispensados[p.id] = Date(); sair(p.id, .dispensado, festa: false) }
+    func dispensar(_ p: Pedido) { liberar(p); dispensados[p.id] = Date(); calados[p.id] = (Date(), p.texto); sair(p.id, .dispensado, festa: false) }
 
     // MARK: Dante
 
     /// Os últimos recados do Dante e o que a Faísca fez com cada um, para o diagnóstico.
     private var historicoDante: [String] = []
+    /// O que ela sabe para escrever no vidro: agenda, entregas de hoje e o que chegou para o mural.
+    var mural: Mural {
+        if demonstracao { return Mural(agenda: [.init(titulo: "Reunião com a equipe | Zoom", inicio: Date().addingTimeInterval(40 * 60), diaInteiro: false)], entregasHoje: 3) }
+        return Mural(agenda: ajustes.vidroPessoal ? compromissos.map { .init(titulo: $0.titulo, inicio: $0.inicio, diaInteiro: $0.diaInteiro) } : [], entregasHoje: ajustes.vidroPessoal && hoje.dia == EstatisticaDoDia.hoje() ? hoje.total : 0,
+                     notas: ajustes.vidroPessoal ? Mural.ler() : [], podeCitar: ajustes.ocultarNaTransmissao)
+    }
+    /// Pede novidades ao Dante só nos bons momentos, com você por perto e a Faísca acordada.
+    private var pedindoMural = false
+    private func atualizarMural() {
+        guard !demonstracao, !pedindoMural, ajustes.gestos, ajustes.vidroPessoal, ajustes.muralDante, danteComChave, ajustes.ligada(Catalogo.dante), !emSilencio,
+              CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) < 600 else { return }
+        let u = d.object(forKey: "muralPedido") as? Date, base = u.map { EstatisticaDoDia.hoje($0) == EstatisticaDoDia.hoje() } == true ? d.integer(forKey: "muralEntregas") : 0
+        let feitas = hoje.dia == EstatisticaDoDia.hoje() ? hoje.total : 0
+        guard Mural.horaDeAtualizar(Date(), ultima: u, entregas: max(0, feitas - base)) else { return }
+        d.set(Date(), forKey: "muralPedido"); d.set(feitas, forKey: "muralEntregas"); pedindoMural = true
+        Task {
+            defer { pedindoMural = false }
+            guard case .aceito(let id) = await pedirAoDante(Mural.pedido) else { return }
+            for _ in 0..<24 {
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                guard let a = await andamentoDante(id) else { continue }
+                let l = Mural.lerResposta(a.relato, quando: Date()); if !l.isEmpty { l.reversed().forEach { Mural.guardar($0) }; return }
+                if !a.erro.isEmpty || !a.pergunta.isEmpty || !a.relato.isEmpty { return }
+            }
+        }
+    }
+    private var escritas: [String] = []
+    func recadoDoBilhete() -> String { anotar(mural.recado(evitando: escritas)) }
+    func fraseDoVidro() -> String { anotar(mural.escolher(evitando: escritas)) }
+    private func anotar(_ f: String) -> String { escritas.append(f); if escritas.count > 14 { escritas.removeFirst() }; return f }
+
     private func receber(_ r: RecadoDante) {
+        // A resposta ao pedido do mural é lida direto; o aviso dela não interessa ao Gino.
+        if (r.titulo + r.texto).lowercased().contains("mural da faísca") { return }
+        if let n = Mural.nota(r) { if !demonstracao { Mural.guardar(n) }; return }
+        if !demonstracao, r.aviso == .danteRetorno { Mural.guardar(.init(tipo: .conquista, texto: r.titulo.replacingOccurrences(of: "Pronto: ", with: ""), quando: r.quando)) }
         let regra = ajustes.regra(r.aviso)
         let chama = regra.quando == .sempre || (regra.quando == .importantes && r.importante)
         let velho = Date().timeIntervalSince(r.quando) >= 12 * 3600
@@ -698,13 +742,18 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     /// Guarda a chave da Faísca depois de conferir com o serviço do Dante. Devolve o que dizer a você.
     func guardarChaveDante(_ bruta: String?) async -> String {
         let c = (bruta ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !c.isEmpty else { Cofre.gravar("dante-chave", nil); danteComChave = false; compromissos = []; agendaLidaEm = nil; if ajustes.principal == Catalogo.dante.id { ajustes.principal = Catalogo.claude.id }; return "Chave removida. A Faísca não manda mais pedidos ao Dante nem lê a agenda." }
+        guard !c.isEmpty else { Cofre.gravar("dante-chave", nil); danteComChave = false; compromissos = []; agendaLidaEm = nil; if ajustes.principal == Catalogo.dante.id { ajustes.principal = Catalogo.claude.id }; ajustes.danteDireto = false; return "Chave removida. A Faísca não manda mais pedidos ao Dante nem lê a agenda." }
         guard c.hasPrefix("fsk_"), c.count >= 30 else { return "Essa não é a chave da Faísca. Ela começa com fsk_ e é gerada no painel do Dante, em E-mails do Dante." }
         switch await dante.testar(c) {
         case .recusada: return "O Dante não reconheceu essa chave. Gere outra no painel do Dante e cole aqui."
-        case .ok: Cofre.gravar("dante-chave", c); danteComChave = true; await lerAgenda(); return "Chave guardada. A Faísca já manda pedidos ao Dante e avisa os compromissos da sua agenda."
-        case .semConexao: Cofre.gravar("dante-chave", c); danteComChave = true; return "Chave guardada. O serviço do Dante não respondeu agora; a Faísca tenta de novo sozinha."
+        case .ok: Cofre.gravar("dante-chave", c); danteComChave = true; ajustes.ligarDanteDireto(); await lerAgenda(); return "Chave guardada. A Faísca já manda pedidos ao Dante e avisa os compromissos da sua agenda."
+        case .semConexao: Cofre.gravar("dante-chave", c); danteComChave = true; ajustes.ligarDanteDireto(); return "Chave guardada. O serviço do Dante não respondeu agora; a Faísca tenta de novo sozinha."
         }
+    }
+    /// Fixa ou tira o ícone da barra do Mac. Fixada, ela também aparece ali enquanto está aberta.
+    func fixarNaBarra(_ sim: Bool) {
+        guard BarraDoMac.fixar(sim) else { dizer("O macOS não aceitou a mudança na barra. Tente de novo.", por: 8); return }
+        ajustes.noDock = sim; dizer(sim ? "Fiquei fixada na barra do Mac." : "Saí da barra do Mac.")
     }
     func pedirAoDante(_ t: String) async -> FonteDante.Envio { if demonstracao { return .aceito(1) }; return await dante.pedir(t) }
     func andamentoDante(_ id: Int) async -> FonteDante.Andamento? { await dante.andamento(id) }
@@ -823,9 +872,9 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     // MARK: Silêncio, sons e notificações
 
     func silenciar(ate: Date?) { silencioAte = ate; if ate != nil { voz.calar() }; if ate == nil, !pedidos.isEmpty { pulsar.send() } }
-    func tocar(_ nome: String) {
+    func tocar(_ nome: String, volume v: Double = 1) {
         guard ajustes.som, !demonstracao, !emSilencio, let u = Bundle.main.url(forResource: nome, withExtension: "wav"), let s = NSSound(contentsOf: u, byReference: true) else { return }
-        s.volume = Float(ajustes.volume); s.play()
+        s.volume = Float(ajustes.volume * v); s.play()
     }
     private func notificar(_ p: Pedido) {
         guard ajustes.notificacao, !demonstracao else { return }
@@ -1298,7 +1347,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             if frenteDesde?.0 != ia.id { frenteDesde = (ia.id, agora) }
             else if agora.timeIntervalSince(frenteDesde!.1) > 9 { for p in pedidos where p.ia == ia && p.id.hasPrefix("aviso:") && Self.vendo(p.conversaID, ia: ia, abertas: abertas[ia.id] ?? []) { sair(p.id, .resolvido) } }
         } else { frenteDesde = nil }
-        for p in pedidos where p.canal == .aviso && agora.timeIntervalSince(p.desde) > 6 * 3600 { sair(p.id, .dispensado, festa: false) }
+        for p in pedidos where p.canal == .aviso && agora.timeIntervalSince(p.desde) > 6 * 3600 { calados[p.id] = (agora, p.texto); sair(p.id, .dispensado, festa: false) }
         // Respostas prontas, compromissos e informes do Dante avisam uma vez só; o que espera a sua resposta é lembrado.
         let insistir = pedidos.filter { p in
             if quietos.contains(p.id) { return false }
