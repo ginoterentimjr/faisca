@@ -123,7 +123,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         manus.situacao = { [weak self] s in MainActor.assumeIsolated { self?.situacaoManus = s } }
         dante.chegou = { [weak self] r in MainActor.assumeIsolated { self?.receber(r) } }
         dante.situacao = { [weak self] s in MainActor.assumeIsolated { guard let self else { return }; self.situacaoDante = s; self.danteEscutando = s == nil ? (self.danteEscutando ?? Date()) : nil } }
-        danteComChave = FonteDante.chave != nil; voz.aquecer(ajustes)
+        danteComChave = FonteDante.chave != nil; if danteComChave { ajustes.ligarDanteDireto() }; voz.aquecer(ajustes)
         UNUserNotificationCenter.current().delegate = self
         UNUserNotificationCenter.current().setNotificationCategories([
             UNNotificationCategory(identifier: "responde", actions: [UNNotificationAction(identifier: "autorizar", title: "Autorizar"), UNNotificationAction(identifier: "recusar", title: "Recusar"), UNNotificationAction(identifier: "abrir", title: "Abrir a conversa", options: .foreground)], intentIdentifiers: []),
@@ -682,12 +682,12 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     /// Guarda a chave da Faísca depois de conferir com o serviço do Dante. Devolve o que dizer a você.
     func guardarChaveDante(_ bruta: String?) async -> String {
         let c = (bruta ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !c.isEmpty else { Cofre.gravar("dante-chave", nil); danteComChave = false; compromissos = []; agendaLidaEm = nil; if ajustes.principal == Catalogo.dante.id { ajustes.principal = Catalogo.claude.id }; return "Chave removida. A Faísca não manda mais pedidos ao Dante nem lê a agenda." }
+        guard !c.isEmpty else { Cofre.gravar("dante-chave", nil); danteComChave = false; compromissos = []; agendaLidaEm = nil; if ajustes.principal == Catalogo.dante.id { ajustes.principal = Catalogo.claude.id }; ajustes.danteDireto = false; return "Chave removida. A Faísca não manda mais pedidos ao Dante nem lê a agenda." }
         guard c.hasPrefix("fsk_"), c.count >= 30 else { return "Essa não é a chave da Faísca. Ela começa com fsk_ e é gerada no painel do Dante, em E-mails do Dante." }
         switch await dante.testar(c) {
         case .recusada: return "O Dante não reconheceu essa chave. Gere outra no painel do Dante e cole aqui."
-        case .ok: Cofre.gravar("dante-chave", c); danteComChave = true; await lerAgenda(); return "Chave guardada. A Faísca já manda pedidos ao Dante e avisa os compromissos da sua agenda."
-        case .semConexao: Cofre.gravar("dante-chave", c); danteComChave = true; return "Chave guardada. O serviço do Dante não respondeu agora; a Faísca tenta de novo sozinha."
+        case .ok: Cofre.gravar("dante-chave", c); danteComChave = true; ajustes.ligarDanteDireto(); await lerAgenda(); return "Chave guardada. A Faísca já manda pedidos ao Dante e avisa os compromissos da sua agenda."
+        case .semConexao: Cofre.gravar("dante-chave", c); danteComChave = true; ajustes.ligarDanteDireto(); return "Chave guardada. O serviço do Dante não respondeu agora; a Faísca tenta de novo sozinha."
         }
     }
     func pedirAoDante(_ t: String) async -> FonteDante.Envio { if demonstracao { return .aceito(1) }; return await dante.pedir(t) }

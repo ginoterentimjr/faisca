@@ -328,6 +328,12 @@ final class Fotos {
         prosa.prosa.enviar("Abre a conversa do orçamento da viagem e calcula o total"); await esperar(0.4); prova("Conversa: nome não encontrado oferece a Faísca ou uma nova", prosa.prosa.linhas.last?.opcoes.count == 3)
         prosa.prosa.ditado("agenda uma reunião com a equipe na terça"); await esperar(0.6); foto("conversa-3"); let esperou = prosa.prosa.contagem != nil; await esperar(3)
         prova("Conversa: o que é ditado espera três segundos e segue para a conversa Faísca", esperou && prosa.prosa.contagem == nil && prosa.prosa.linhas.last?.texto.contains("na conversa Faísca, no Claude") == true); foto("conversa-4")
+        // Com o Dante como destino, texto e voz vão direto a ele: nada se abre, e não há Enter.
+        prosa.prosa.escolherPrincipal(Catalogo.dante); let frenteAntes = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        prosa.prosa.enviar("Passa o bloco do roteador para as 22h"); await esperar(0.5); foto("conversa-6")
+        prova("Dante direto: o texto é entregue sem abrir o Claude nem pedir Enter", prosa.prosa.linhas.last?.texto.contains("entregue ao Dante") == true && NSWorkspace.shared.frontmostApplication?.bundleIdentifier == frenteAntes)
+        prosa.prosa.limpar(); prosa.prosa.ditado("me lembra amanhã às dez"); await esperar(3.6)
+        prova("Dante direto: o que é ditado também vai a ele", prosa.prosa.linhas.last?.texto.contains("entregue ao Dante") == true); prosa.prosa.escolherPrincipal(Catalogo.claude)
         prosa.prosa.limpar(); central.demonstrar("prontas"); await esperar(0.6); foto("conversa-5")
         prova("Conversa: sugere abrir a conversa que ficou pronta e os pedidos frequentes", prosa.prosa.sugestoesAgora.first?.texto == "Abre a conversa Proposta da oficina no Claude" && prosa.prosa.sugestoesFrequentes.count == 3)
         central.demonstrar("tranquila"); prosa.fechar(); evento(.mouseMoved, NSPoint(x: 200, y: 400)); await esperar(1.3)

@@ -1,3 +1,5 @@
+- Direto ao Dante: o que você escreve ou fala à Faísca vai para ele na hora, sem abrir o Claude e sem Enter. A resposta chega na própria conversa e no balão. Para usar outra IA, basta citá-la ("no Claude, ..."). A escolha fica em Ajustes.
+- A conversa com o Dante mantém o assunto: um "sim, faz assim" segue com a pergunta que ele acabou de fazer.
 - Botão de alerta ao lado da Faísca: aparece sozinho, com a contagem, enquanto houver algo sem resposta. Um clique reabre o alerta, mesmo que o balão tenha se perdido atrás de outra janela, durante o silêncio ou com ela minimizada. Também está no botão direito: "Mostrar o alerta pendente".
 - Alerta dispensado não volta em círculo: enquanto a conversa continuar parada do mesmo jeito, a Faísca não repete o aviso. Se surgir algo novo, ela avisa. Os pedidos de autorização ganharam um "x" para dispensar no próprio balão.
 - Espiando pela borda da tela, a Faísca agora se segura com as próprias patas, presas aos ombros: solta uma para dar tchau e continua agarrada com a outra. As patas soltas, que pareciam de outra pessoa, saíram do desenho.

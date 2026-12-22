@@ -269,6 +269,9 @@ struct Ajustes: Codable, Equatable {
     var silenciadas: [Silenciada] = []
     var escuta = true
     var principal = "claude"           // para onde vão os pedidos feitos à Faísca
+    /// Uma vez só: com a chave do Dante, os pedidos passam a ir direto a ele. Depois disso, vale a sua escolha.
+    var danteDireto = false
+    mutating func ligarDanteDireto() { guard !danteDireto else { return }; danteDireto = true; principal = Catalogo.dante.id }
     var noDock = false
     /// A cada dois minutos, a Faísca grava o Diagnóstico das IAs na pasta Faisca, na pasta de usuário, sem o texto das conversas.
     var diagnosticoEmArquivo = true
@@ -291,7 +294,7 @@ struct Ajustes: Codable, Equatable {
         minimizar = v(.minimizar, minimizar); som = v(.som, som); volume = v(.volume, volume); notificacao = v(.notificacao, notificacao)
         repetirMinutos = v(.repetirMinutos, repetirMinutos); horaManha = v(.horaManha, horaManha); sempre = v(.sempre, sempre); atualizacao = v(.atualizacao, atualizacao)
         voz = v(.voz, voz); timbre = v(.timbre, timbre); volumeVoz = v(.volumeVoz, volumeVoz); falaInteira = v(.falaInteira, falaInteira); vozMicrofone = v(.vozMicrofone, vozMicrofone)
-        principal = v(.principal, principal); diagnosticoEmArquivo = v(.diagnosticoEmArquivo, diagnosticoEmArquivo); noDock = v(.noDock, noDock); consumo = v(.consumo, consumo)
+        principal = v(.principal, principal); danteDireto = v(.danteDireto, danteDireto); diagnosticoEmArquivo = v(.diagnosticoEmArquivo, diagnosticoEmArquivo); noDock = v(.noDock, noDock); consumo = v(.consumo, consumo)
         escuta = v(.escuta, escuta); avisos = v(.avisos, avisos); agendaAntes = v(.agendaAntes, agendaAntes); agendaNaHora = v(.agendaNaHora, agendaNaHora); silenciadas = v(.silenciadas, silenciadas); vozID = (try? c.decodeIfPresent(String.self, forKey: .vozID)) ?? nil
         if c.contains(.satelites) { satelites = Satelite.juntar(v(.satelites, satelites), conhecidos: v(.satelitesConhecidos, [])) }
     }
