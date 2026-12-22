@@ -230,12 +230,11 @@ final class Fotos {
         func clicar(_ p: NSPoint) async { evento(.mouseMoved, p); await esperar(0.35); evento(.mouseMoved, NSPoint(x: p.x + 1, y: p.y)); await esperar(0.25); evento(.leftMouseDown, p); await esperar(0.08); evento(.leftMouseUp, p); await esperar(0.7) }
         // Vida própria: as cenas, fotografadas nos melhores momentos.
         central.demonstrar("tranquila"); await esperar(0.6)
-        for (g, ts) in [("historia-bote", [3.0, 6.4, 7.7]), ("historia-borboleta", [6.6]), ("historia-novelo", [8.0]), ("historia-chuva", [5.8]), ("historia-vagalumes", [8.0]), ("historia-bolha", [5.0]), ("historia-soneca", [6.0]), ("historia-pesca", [8.6]), ("historia-disco", [6.0]), ("historia-balao", [4.6]), ("historia-musica", [4.6]), ("historia-corrida", [8.6]), ("historia-fantasma", [10.6]), ("gesto-sentada", [2.6]), ("gesto-foco", [2.4])] as [(String, [Double])] {
+        for (g, ts) in [("historia-bote", [3.0, 6.4, 7.7, 8.8]), ("historia-borboleta", [6.6]), ("historia-novelo", [8.0]), ("historia-chuva", [5.8]), ("historia-vagalumes", [8.0]), ("historia-bolha", [5.0]), ("historia-soneca", [6.0]), ("historia-pesca", [8.6]), ("historia-disco", [6.0]), ("historia-balao", [4.6]), ("historia-musica", [4.6]), ("historia-corrida", [8.6]), ("historia-fantasma", [10.6]), ("gesto-sentada", [2.6]), ("gesto-foco", [2.4])] as [(String, [Double])] {
             prova("Cena: \(g) começa na hora", chita.demonstrarGesto(g) != nil)
             var ja = 0.0
             for (k, t) in ts.enumerated() { await esperar(t - ja); ja = t; foto("vida-\(g)-\(k + 1)") }
         }
-        for g in ["historia-bote"] { let d = chita.demonstrarGesto(g) ?? 13; let fim = Date().addingTimeInterval(d); await esperar(d - 3); for k in 1...60 where Date().timeIntervalSince(fim) < 0.9 { let q = Int(Date().timeIntervalSince(fim) * 1000); foto("fim-\(g)-\(k)-\(q)ms") } }
         var todas = true; for g in JanelaChita.historias { if chita.demonstrarGesto(g) == nil { todas = false }; await esperar(0.25) }
         prova("Cenas: as \(JanelaChita.historias.count) micro-histórias tocam no aplicativo", todas && JanelaChita.historias.count > 20)
         let x0 = chita.painel.frame.minX

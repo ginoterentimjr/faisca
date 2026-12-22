@@ -251,6 +251,8 @@ def historia(nome, dur, mostra, expressoes, roteiro, soltas=()):
         if pts[0][0] > 0: pts.insert(0, (0, pts[0][1] if no_ in mostra else base))
         if pts[-1][0] < dur: pts.append((dur, pts[-1][1]))
         assert all(x[0] < y[0] for x, y in zip(pts, pts[1:])), (nome, no_, prop)
+        # Escala zero exata não tem giro definido e pode soltar um quadro torto: o quase zero some do mesmo jeito.
+        if prop.startswith("escala"): pts = [(x, v or .001) for x, v in pts]
         trilhas.append(t(no_, prop, dur, [v for _, v in pts], [round(x / dur, 5) for x, _ in pts]))
     e = gesto(expressoes[0][1], dur, trilhas + list(soltas)); e["mostra"] = mostra; e["expressoes"] = expressoes; e["quadros"] = 60
     ESTADOS["historia-" + nome] = e
@@ -264,6 +266,7 @@ VIDA = [RESPIRA_TRONCO, ANTENA, LUZ_CALMA]
 # 1. O bote: some atrás do mato, só os olhos e o rabo à vista, e salta na direção de quem olha.
 historia("bote", 14, ["mato", "folhas"], [(0, "olhos_aberto"), (.8, "olhos_alerta"), (2.1, "olhos_aberto"), (5.2, "olhos_trabalha"), (8, "olhos_alerta"), (9.5, "olhos_feliz"), (12.6, "olhos_aberto")], {
     ("mato", "escalaY"): [(0, 0), (.3, 0), (.9, 1.1), (1.15, .95), (1.4, 1), (7.95, 1), (8.2, .3), (8.6, 0)],
+    ("mato", "opacidade"): [(0, 0), (.3, 0), (.35, 1), (8.4, 1), (8.6, 0)],
     ("mato", "rotacao"): [(0, 0), (2.2, 0)] + vaivem(2.6, 4, .35, -.8, .8) + vaivem(6.2, 7.5, .13, -1.3, 1.3),
     ("tudo", "y"): [(0, 0), (1.3, 0), (1.5, -8), (2.2, 152), (3.7, 152), (4, 218), (4.7, 218), (5, 148), (7.5, 154), (7.85, 178), (8.15, 46), (9, 48), (9.35, 0), (9.5, 6), (9.7, 0)],
     ("tudo", "x"): [(0, 0), (6.2, 0)] + vaivem(6.3, 7.5, .13, -4, 4),
