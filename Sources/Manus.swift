@@ -1,20 +1,132 @@
 import Foundation
 import Security
 
+// ============================================================================
+// ARQUITETURA DE BAIXO NÍVEL DA FAÍSCA — NÃO SOBRESCREVER NEM REMOVER
+// Cofre local protegido (0600) com cache em memória e migração única serializada
+// do Keychain legado. Evita que compilações com assinatura ad-hoc disparem
+// dezenas de caixas de senha ("Permitir Sempre") do Keychain a cada atualização.
+// ============================================================================
 enum Cofre {
     private static let servico = "br.com.ginoterentim.faisca"
+    private static let chavesLegadas = ["manus", "dante-chave", "dante-canal", "dante-token"]
+    private static let trava = NSLock()
+    private struct Estado: Codable {
+        var versao = 1
+        var migradoDoKeychain = false
+        var chaves: [String: String] = [:]
+    }
+    private static var estadoCarregado: Estado?
+    private static var tentadasNaSessao = Set<String>()
+    private static var houveRecusaNaSessao = false
+    static var arquivoCustomizado: URL? = nil
+
+    static var arquivo: URL {
+        if let custom = arquivoCustomizado { return custom }
+        return FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Faisca/cofre.json")
+    }
+
     private static func base(_ c: String) -> [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: servico, kSecAttrAccount as String: c] }
-    static func ler(_ c: String) -> String? {
+
+    /// Verifica se o item existe no Keychain legado SEM pedir senha ao usuário.
+    private static func existeNoKeychain(_ c: String) -> Bool {
+        guard arquivoCustomizado == nil else { return false }
+        var q = base(c); q[kSecReturnAttributes as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var r: CFTypeRef?
+        return SecItemCopyMatching(q as CFDictionary, &r) == errSecSuccess
+    }
+
+    private static func lerDoKeychain(_ c: String) -> (ok: Bool, valor: String?) {
+        guard arquivoCustomizado == nil else { return (true, nil) }
         var q = base(c); q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
         var r: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &r) == errSecSuccess, let d = r as? Data else { return nil }
-        return String(decoding: d, as: UTF8.self)
+        let st = SecItemCopyMatching(q as CFDictionary, &r)
+        if st == errSecSuccess, let d = r as? Data { return (true, String(decoding: d, as: UTF8.self)) }
+        if st == errSecItemNotFound { return (true, nil) }
+        return (false, nil)
     }
+
+    private static func carregarTrancado() -> Estado {
+        if let e = estadoCarregado { return e }
+        if let d = try? Data(contentsOf: arquivo), let e = try? JSONDecoder().decode(Estado.self, from: d) {
+            estadoCarregado = e
+            return e
+        }
+        let novo = Estado()
+        estadoCarregado = novo
+        return novo
+    }
+
+    @discardableResult private static func salvarTrancado(_ e: Estado) -> Bool {
+        estadoCarregado = e
+        let url = arquivo, pasta = url.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: pasta, withIntermediateDirectories: true)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: pasta.path)
+        guard let dados = try? JSONEncoder().encode(e) else { return false }
+        let temp = pasta.appendingPathComponent(".cofre-\(UUID().uuidString).tmp")
+        guard FileManager.default.createFile(atPath: temp.path, contents: dados, attributes: [.posixPermissions: 0o600]) else { return false }
+        do {
+            if FileManager.default.fileExists(atPath: url.path) { _ = try FileManager.default.replaceItemAt(url, withItemAt: temp) }
+            else { try FileManager.default.moveItem(at: temp, to: url) }
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            return true
+        } catch {
+            try? FileManager.default.removeItem(at: temp)
+            return false
+        }
+    }
+
+    /// Reinicia o cache em memória (usado apenas nos testes automatizados).
+    static func reiniciarCache() {
+        trava.withLock { estadoCarregado = nil; tentadasNaSessao.removeAll(); houveRecusaNaSessao = false }
+    }
+
+    static func ler(_ c: String) -> String? {
+        trava.withLock {
+            var e = carregarTrancado()
+            if let v = e.chaves[c], !v.isEmpty { return v }
+            if e.migradoDoKeychain || tentadasNaSessao.contains(c) { return nil }
+            tentadasNaSessao.insert(c)
+            var mudou = false
+            if existeNoKeychain(c) {
+                let res = lerDoKeychain(c)
+                if res.ok, let v = res.valor, !v.isEmpty {
+                    e.chaves[c] = v
+                    mudou = true
+                } else if !res.ok {
+                    houveRecusaNaSessao = true
+                }
+            }
+            // Só marca migração concluída quando nenhuma outra chave legada pendente existir no Keychain.
+            let aindaFalta = chavesLegadas.contains { k in
+                (e.chaves[k] ?? "").isEmpty && !tentadasNaSessao.contains(k) && existeNoKeychain(k)
+            }
+            if !houveRecusaNaSessao && !aindaFalta && !e.migradoDoKeychain {
+                e.migradoDoKeychain = true
+                mudou = true
+            }
+            if mudou { _ = salvarTrancado(e) }
+            return e.chaves[c]
+        }
+    }
+
     @discardableResult static func gravar(_ c: String, _ v: String?) -> Bool {
-        SecItemDelete(base(c) as CFDictionary)
-        guard let v, !v.isEmpty else { return true }
-        var q = base(c); q[kSecValueData as String] = Data(v.utf8); q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
+        trava.withLock {
+            var e = carregarTrancado()
+            tentadasNaSessao.insert(c)
+            if let v, !v.isEmpty {
+                e.chaves[c] = v
+            } else {
+                e.chaves.removeValue(forKey: c)
+                if arquivoCustomizado == nil { SecItemDelete(base(c) as CFDictionary) }
+            }
+            let aindaFalta = chavesLegadas.contains { k in
+                (e.chaves[k] ?? "").isEmpty && !tentadasNaSessao.contains(k) && existeNoKeychain(k)
+            }
+            if !houveRecusaNaSessao && !aindaFalta { e.migradoDoKeychain = true }
+            return salvarTrancado(e)
+        }
     }
 }
 

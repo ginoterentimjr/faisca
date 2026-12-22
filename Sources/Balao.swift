@@ -9,6 +9,8 @@ final class LugarDoBalao: ObservableObject {
     @Published var desvio: CGFloat = 170
     @Published var aberto = false
     @Published var indice = 0
+    @Published var alturaMaxima: CGFloat = 680
+    var alturaListaNovidades: CGFloat { min(240, max(120, alturaMaxima - 220)) }
 }
 
 /// O balão de fala: ao lado da chita, do tamanho do que tem a dizer.
@@ -54,18 +56,32 @@ final class JanelaBalao {
         let mostrar = (lugar.aberto && !central.emSilencio) || (lugar.aberto && central.pedidos.isEmpty) || central.recado != nil || falta || atualizacao
         if central.pedidos.isEmpty && lugar.indice != 0 { lugar.indice = 0 }
         guard mostrar, !chita.escondida, !(chita.espiando && central.recado == nil && !atualizacao) else { painel.orderOut(nil); return }
+        let c = chita.painel.frame, v = (chita.painel.screen ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+        let limiteTela = max(260, v.height - 24)
+        if abs(lugar.alturaMaxima - limiteTela) > 2 { lugar.alturaMaxima = limiteTela }
         hospedeira.layoutSubtreeIfNeeded()
-        let t = hospedeira.fittingSize, c = chita.painel.frame, v = (chita.painel.screen ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+        let medida = hospedeira.fittingSize
+        let t = NSSize(width: medida.width, height: min(medida.height, limiteTela))
         let topo = c.maxY - c.height * (chita.espiando ? 0.5 : 0.015), meio = c.midX
         var o: NSPoint, ponta: LugarDoBalao.Ponta
         if topo + t.height <= v.maxY { ponta = .baixo; o = NSPoint(x: meio - t.width / 2, y: topo) }
         else if c.minX - t.width >= v.minX { ponta = .direita; o = NSPoint(x: c.minX - t.width + c.width * 0.1, y: c.maxY - c.height * 0.32 - t.height / 2) }
         else if c.maxX + t.width <= v.maxX { ponta = .esquerda; o = NSPoint(x: c.maxX - c.width * 0.1, y: c.maxY - c.height * 0.32 - t.height / 2) }
         else { ponta = .cima; o = NSPoint(x: meio - t.width / 2, y: c.minY - t.height) }
-        o.x = min(max(o.x, v.minX + 6), v.maxX - t.width - 6); o.y = min(max(o.y, v.minY + 4), v.maxY - t.height - 2)
+        let quadro = Self.enquadrar(tamanho: t, em: v, origem: o)
+        o = quadro.origin
         let desvio = ponta == .baixo || ponta == .cima ? min(max(meio - o.x, 40), t.width - 40) : min(max(o.y + t.height - (c.maxY - c.height * 0.32), 34), t.height - 34)
         if lugar.ponta != ponta { lugar.ponta = ponta }; if abs(lugar.desvio - desvio) > 0.5 { lugar.desvio = desvio }
-        painel.setFrame(NSRect(origin: o, size: t), display: true); painel.invalidateShadow(); if !painel.isVisible || !central.pedidos.isEmpty { painel.orderFrontRegardless() }
+        painel.setFrame(quadro, display: true); painel.invalidateShadow(); if !painel.isVisible || !central.pedidos.isEmpty { painel.orderFrontRegardless() }
+    }
+
+    /// Garante que o balão nunca ultrapasse a base ou o topo da tela visível do Mac.
+    nonisolated static func enquadrar(tamanho: NSSize, em visivel: NSRect, origem: NSPoint) -> NSRect {
+        let h = min(tamanho.height, max(120, visivel.height - 6))
+        let w = min(tamanho.width, max(200, visivel.width - 12))
+        let minX = visivel.minX + 6, maxX = max(minX, visivel.maxX - w - 6)
+        let minY = visivel.minY + 4, maxY = max(minY, visivel.maxY - h - 2)
+        return NSRect(x: min(max(origem.x, minX), maxX), y: min(max(origem.y, minY), maxY), width: w, height: h)
     }
 }
 
@@ -306,19 +322,19 @@ struct BalaoView: View {
         VStack(alignment: .leading, spacing: 9) {
             switch atualizador.fase {
             case .disponivel(let n):
-                Text("Versão \(n.versao) disponível").font(GT.fonte(14.5, .forte)).foregroundStyle(GT.tinta)
-                novidades(n.itens)
+                cabecalhoAtualizacao("Versão \(n.versao) disponível")
+                ListaNovidades(itens: n.itens, alturaMaxima: lugar.alturaListaNovidades)
                 if let s = atualizador.contagem { Text(s > 0 ? "A instalação começa em \(s) segundos." : "A instalação começa assim que não houver pedido em aberto.").font(GT.fonte(12.5)).foregroundStyle(GT.corpo).monospacedDigit() }
                 HStack(spacing: 8) { Button("Instalar agora") { atualizador.instalarAgora() }.buttonStyle(BotaoPrincipal()); Button("Mais tarde") { atualizador.adiar() }.buttonStyle(BotaoClaro()) }
             case .baixando(let v), .instalando(let v):
                 HStack(spacing: 10) { ProgressView().controlSize(.small); Text(atualizador.baixando ? "Baixando a versão \(v)…" : "Instalando a versão \(v). A Faísca volta em instantes.").font(GT.fonte(13.5, .medio)).foregroundStyle(GT.tinta).fixedSize(horizontal: false, vertical: true) }
             case .falhou(let m):
-                Text("A atualização não foi concluída").font(GT.fonte(14.5, .forte)).foregroundStyle(GT.tinta)
+                cabecalhoAtualizacao("A atualização não foi concluída")
                 Text(m).font(GT.fonte(13)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) { Button("Tentar de novo") { Task { await atualizador.conferir(manual: true) } }.buttonStyle(BotaoPrincipal()); Button("Fechar") { atualizador.fecharAviso() }.buttonStyle(BotaoClaro()) }
             case .concluida(let n):
-                Text("Faísca atualizada: versão \(n.versao)").font(GT.fonte(14.5, .forte)).foregroundStyle(GT.tinta)
-                novidades(n.itens)
+                cabecalhoAtualizacao("Faísca atualizada: versão \(n.versao)")
+                ListaNovidades(itens: n.itens, alturaMaxima: lugar.alturaListaNovidades)
                 Button("Fechar") { atualizador.fecharAviso() }.buttonStyle(BotaoClaro())
             case .emDia:
                 Text("Você já está na versão mais nova (\(atualizador.versao)).").font(GT.fonte(13.5, .medio)).foregroundStyle(GT.tinta).fixedSize(horizontal: false, vertical: true)
@@ -326,8 +342,23 @@ struct BalaoView: View {
             }
         }
     }
-    private func novidades(_ l: [String]) -> some View {
-        ForEach(Array(l.prefix(6).enumerated()), id: \.offset) { _, t in HStack(alignment: .top, spacing: 8) { Circle().fill(GT.laranja).frame(width: 5, height: 5).padding(.top, 7); Text(t).font(GT.fonte(13)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true) } }
+
+    private func cabecalhoAtualizacao(_ titulo: String) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            Text(titulo).font(GT.fonte(14.5, .forte)).foregroundStyle(GT.tinta).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Button { atualizador.fecharAviso() } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(GT.corpo)
+                    .frame(width: 22, height: 22)
+                    .background(Circle().fill(GT.papel))
+                    .overlay(Circle().strokeBorder(GT.fio))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .help("Fechar")
+        }
     }
 
     private var falta: some View {
@@ -361,4 +392,70 @@ struct BalaoView: View {
 
     static func hora(_ d: Date) -> String { let f = DateFormatter(); f.dateFormat = "HH'h'mm"; return f.string(from: d) }
     static func ha(_ d: Date) -> String { let s = Int(Date().timeIntervalSince(d)); return s < 60 ? "agora" : s < 3600 ? "há \(s / 60) min" : "há \(s / 3600) h" }
+}
+
+/// Lista de novidades da versão com altura controlada e barra de rolagem visível,
+/// garantindo que o balão nunca ultrapasse a borda da tela nem esconda o botão de fechar.
+struct ListaNovidades: View {
+    let itens: [String]
+    let alturaMaxima: CGFloat
+
+    nonisolated static func alturaNatural(_ itens: [String], larguraTexto: CGFloat = 272) -> CGFloat {
+        guard !itens.isEmpty else { return 0 }
+        let fonte = NSFont(name: "Poppins-Regular", size: 13) ?? NSFont.systemFont(ofSize: 13)
+        let atributos: [NSAttributedString.Key: Any] = [.font: fonte]
+        let limite = NSSize(width: max(120, larguraTexto), height: .greatestFiniteMagnitude)
+        var soma: CGFloat = 20 // padding vertical interno (10 + 10)
+        for (i, texto) in itens.enumerated() {
+            let r = (texto as NSString).boundingRect(with: limite, options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: atributos)
+            soma += max(19, ceil(r.height) + 3)
+            if i < itens.count - 1 { soma += 17 } // spacing + separador
+        }
+        return ceil(soma)
+    }
+
+    var body: some View {
+        if itens.isEmpty {
+            EmptyView()
+        } else {
+            let natural = Self.alturaNatural(itens)
+            let rola = natural > alturaMaxima
+            let altura = min(natural, alturaMaxima)
+            VStack(alignment: .leading, spacing: 5) {
+                if rola {
+                    HStack(spacing: 6) {
+                        Text("NOVIDADES (\(itens.count))")
+                            .font(GT.fonte(10.5, .forte)).tracking(1.1).foregroundStyle(GT.suave)
+                        Spacer(minLength: 4)
+                        HStack(spacing: 3) {
+                            Image(systemName: "arrow.up.and.down").font(.system(size: 9, weight: .semibold))
+                            Text("Role para ler").font(GT.fonte(10.5, .medio))
+                        }.foregroundStyle(GT.suave)
+                    }
+                }
+                ScrollView(.vertical, showsIndicators: true) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(Array(itens.enumerated()), id: \.offset) { idx, t in
+                            HStack(alignment: .top, spacing: 8) {
+                                Circle().fill(GT.laranja).frame(width: 5, height: 5).padding(.top, 7)
+                                Text(t)
+                                    .font(GT.fonte(13))
+                                    .foregroundStyle(GT.corpo)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            if idx < itens.count - 1 {
+                                Rectangle().fill(GT.fio.opacity(0.65)).frame(height: 1).padding(.leading, 13)
+                            }
+                        }
+                    }
+                    .padding(.leading, 10).padding(.trailing, 14).padding(.vertical, 10)
+                }
+                .scrollIndicators(.visible)
+                .frame(height: altura)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(GT.papel))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(GT.fio, lineWidth: 1))
+            }
+        }
+    }
 }
