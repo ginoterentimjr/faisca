@@ -120,17 +120,34 @@ final class PalcoChita: NSView {
     @discardableResult func gesticular(_ nome: String, terminou: (() -> Void)? = nil) -> Double? {
         guard gesto == nil, limiteQuadros > 0, !parada, let g = esq.estados[nome], let d = g.duracao else { return nil }
         gesto = nome; refazer()
-        let w = DispatchWorkItem { [weak self] in self?.encerrarGesto(); terminou?() }
+        let w = DispatchWorkItem { [weak self] in self?.encerrarGesto(natural: true); terminou?() }
         fimDoGesto = w; DispatchQueue.main.asyncAfter(deadline: .now() + d, execute: w)
         return d
     }
-    func encerrarGesto(refazer r: Bool = true) {
+    func encerrarGesto(refazer r: Bool = true, natural: Bool = false) {
         fimDoGesto?.cancel(); fimDoGesto = nil
         guard gesto != nil else { return }
         gesto = nil
+        // No fim do roteiro, ela já está na pose neutra e o cenário já saiu: a troca é direta, só com os balanços soltos se acomodando.
+        if natural { let soltos = balancos(); if r { refazer() }; acomodar(soltos); return }
         // Interrompida no meio, a cena se desfaz num instante, sem salto.
         let f = CATransition(); f.type = .fade; f.duration = 0.22; desloca.add(f, forKey: "troca")
         if r { refazer() }
+    }
+
+    /// Cauda, braços, cabeça e antena no ângulo em que a cena os deixou.
+    private func balancos() -> [(no: String, angulo: Double)] {
+        ["cauda", "braco_e", "braco_d", "cabeca", "antena", "orelha_e", "orelha_d"].compactMap { n in (nos[n]?.presentation()?.value(forKeyPath: "transform.rotation.z") as? Double).map { (n, $0) } }
+    }
+    /// Leva cada um, suavemente, do ângulo da cena ao começo do estado.
+    private func acomodar(_ soltos: [(no: String, angulo: Double)]) {
+        guard limiteQuadros > 0, let e = esq.estados[estado] else { return }
+        for (n, angulo) in soltos {
+            let inicio = (e.trilhas.first { $0.no == n && $0.prop == "rotacao" }?.valores.first ?? 0) * .pi / 180, falta = angulo - inicio
+            guard abs(falta) > 0.004 else { continue }
+            let a = CABasicAnimation(keyPath: "transform.rotation.z"); a.isAdditive = true; a.fromValue = falta; a.toValue = 0; a.duration = 0.3; a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            nos[n]?.add(a, forKey: "acomodar")
+        }
     }
 
     private func refazer() {
@@ -138,33 +155,51 @@ final class PalcoChita: NSView {
         CATransaction.begin(); CATransaction.setDisableActions(true)
         for n in esq.nos { nos[n.id]?.removeAllAnimations(); if !n.visivel {
             let mostra = e.mostra.contains(n.id) || (n.id == "lenco" && lenco); nos[n.id]?.isHidden = !mostra
+            // Objeto de cena só existe enquanto o roteiro o mostra: fora dele é transparente, e nenhum quadro solto o faz piscar.
+            nos[n.id]?.opacity = mostra && !(gesto != nil && e.mostra.contains(n.id)) ? 1 : 0
             for x in emCena[n.id] ?? [] { if mostra { x.camada.contents = imagem(x.imagem) } else if x.camada.contents != nil { x.camada.contents = nil; imagens[x.imagem] = nil } }
         } }
         nos["gola"]?.isHidden = lenco
         olhos.contents = imagem(e.olhos); olhos.removeAnimation(forKey: "expressoes")
         if let x = e.expressoes, let d = e.duracao, limiteQuadros > 0 {
-            let a = CAKeyframeAnimation(keyPath: "contents"); a.calculationMode = .discrete; a.duration = d
+            let a = CAKeyframeAnimation(keyPath: "contents"); a.calculationMode = .discrete; a.duration = d; a.fillMode = .both; a.isRemovedOnCompletion = false
             a.values = x.compactMap { imagem($0.olhos) }; a.keyTimes = (x.map { $0.quando / d } + [1]).map { NSNumber(value: $0) }
             olhos.add(a, forKey: "expressoes")
         }
         if !e.segueCursor { nos["olhar"]?.position = CGPoint(x: 200, y: 144) }
         quadros = min(e.quadros, limiteQuadros)
-        let agora = CACurrentMediaTime()
+        let agora = mundo.convertTime(CACurrentMediaTime(), from: nil)     // o relógio da chita para quando ela descansa
         // Com a animação parada, os corações e as letras ficam à vista; o resto permanece em repouso.
-        if limiteQuadros > 0 { for t in e.trilhas + (lenco ? esq.lenco : []) { if let l = nos[t.no], !l.isHidden { l.add(animacao(t, agora), forKey: t.prop) } } }
+        if limiteQuadros > 0 { for t in e.trilhas + (lenco ? esq.lenco : []) { if let l = nos[t.no], !l.isHidden { l.add(animacao(t, agora, umaVez: gesto != nil ? e.duracao : nil), forKey: t.prop) } } }
+        if gesto != nil, limiteQuadros > 0, let d = e.duracao {
+            for n in e.mostra where !e.trilhas.contains(where: { $0.no == n && $0.prop == "opacidade" }) {
+                let a = CABasicAnimation(keyPath: "opacity"); a.fromValue = 1; a.toValue = 1; a.duration = d; a.fillMode = .both; a.isRemovedOnCompletion = false; nos[n]?.add(a, forKey: "opacidade")
+            }
+        }
         if gesto == nil { pintarVisor(e.lcd) }     // durante o gesto, o visor continua o do estado
         CATransaction.commit()
     }
 
-    private func animacao(_ t: Esqueleto.Trilha, _ agora: CFTimeInterval) -> CAAnimation {
+    /// Nos estados, a trilha se repete. Na cena, a que dura a cena inteira toca uma vez e segura o último quadro: o começo nunca volta.
+    private func animacao(_ t: Esqueleto.Trilha, _ agora: CFTimeInterval, umaVez: Double? = nil) -> CAAnimation {
         let chave = ["x": "transform.translation.x", "y": "transform.translation.y", "rotacao": "transform.rotation.z", "escalaX": "transform.scale.x", "escalaY": "transform.scale.y", "opacidade": "opacity"][t.prop]!
         let a = CAKeyframeAnimation(keyPath: chave)
         a.values = t.prop == "rotacao" ? t.valores.map { $0 * .pi / 180 } : t.valores
         a.keyTimes = t.tempos.map { NSNumber(value: $0) }; a.duration = t.dur; a.repeatCount = .infinity; a.isRemovedOnCompletion = false
         a.timingFunctions = Array(repeating: CAMediaTimingFunction(name: t.curva == "linear" ? .linear : .easeInEaseOut), count: t.valores.count - 1)
         a.beginTime = agora + t.atraso; a.fillMode = .backwards
+        if let d = umaVez, abs(t.dur - d) < 0.001 { a.repeatCount = 1; a.fillMode = .both }
         a.preferredFrameRateRange = CAFrameRateRange(minimum: min(10, quadros), maximum: quadros, preferred: quadros)
         return a
+    }
+
+    /// Para as provas: o roteiro toca uma vez, segura o fim, e os objetos são transparentes fora dele.
+    func terminaLimpa(_ nome: String) -> Bool {
+        guard gesticular(nome) != nil, let e = esq.estados[nome], let d = e.duracao else { return false }
+        let roteiro = e.trilhas.filter { abs($0.dur - d) < 0.001 }.allSatisfy { t in nos[t.no]?.isHidden == true || (nos[t.no]?.animation(forKey: t.prop)).map { $0.repeatCount == 1 && $0.fillMode == .both && !$0.isRemovedOnCompletion } == true }
+        let objetos = e.mostra.allSatisfy { nos[$0]?.opacity == 0 && nos[$0]?.animation(forKey: "opacidade") != nil }
+        encerrarGesto(natural: true)
+        return roteiro && objetos && e.mostra.allSatisfy { nos[$0]?.isHidden == true && nos[$0]?.opacity == 0 }
     }
 
     // MARK: Visor da barriga
