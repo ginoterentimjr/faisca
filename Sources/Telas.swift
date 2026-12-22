@@ -69,9 +69,9 @@ enum Detector {
     static func indicador(_ n: NoAX) -> Bool {
         if n.papel == "AXProgressIndicator" || n.papel == "AXBusyIndicator" { return true }
         for c in n.classes.split(separator: " ") {
-            if c.hasPrefix("animate-spin") || c.hasPrefix("animate-pulse") || c.hasPrefix("animate-bounce") || c.hasPrefix("animate-ping") { return true }
-            if c.contains("spinner") || c.contains("spinning") || c.contains("loader") || c.contains("loading") { return true }
-            if ["running", "is-running", "streaming", "is-streaming", "generating", "is-generating", "thinking", "in-progress", "busy", "is-busy"].contains(String(c)) { return true }
+            if c.hasPrefix("animate-spin") || c.hasPrefix("animate-pulse") || c.hasPrefix("animate-bounce") || c.hasPrefix("animate-ping") || c.contains("shimmer") || c.contains("pulsing") { return true }
+            if c.contains("spinner") || c.contains("spinning") || c.contains("loader") || c.contains("loading") || c.contains("streaming") || c.contains("data-streaming") { return true }
+            if ["running", "is-running", "streaming", "is-streaming", "generating", "is-generating", "thinking", "in-progress", "busy", "is-busy", "working", "executing", "aria-busy"].contains(String(c)) { return true }
             // A bolinha amarela ao lado do nome: a conversa está em andamento.
             if n.texto.isEmpty, c.contains("yellow") || c.contains("amber") { return true }
         }
@@ -401,8 +401,15 @@ final class FonteTelas {
             if let ia = Catalogo.porApp(nome, extras: ajustes.extras), ajustes.ligada(ia) {
                 let raiz = preparar(pid, navegador: false)
                 let funda = vez % 6 == 1 || querRelatorio != nil
-                for (i, j) in (Self.lista(raiz, kAXWindowsAttribute)).prefix(5).enumerated() {
-                    let nos = colher(j, limite: funda ? 9000 : 3500, tempo: funda ? 0.9 : 0.35)
+                var janelas = Self.lista(raiz, kAXWindowsAttribute)
+                if janelas.isEmpty {
+                    var mainWin: CFTypeRef?
+                    if AXUIElementCopyAttributeValue(raiz, kAXMainWindowAttribute as CFString, &mainWin) == .success, let mw = mainWin {
+                        janelas = [mw as! AXUIElement]
+                    }
+                }
+                for (i, j) in janelas.prefix(5).enumerated() {
+                    let nos = colher(j, limite: funda ? 9500 : 4500, tempo: funda ? 1.0 : 0.55)
                     let cj = "\(pid)#\(i)"; usadas.insert(cj)
                     if funda || (laterais[cj]?.isEmpty ?? true) && vez % 2 == 1 { laterais[cj] = acharLateral(j) }
                     let lat = lerLateral(laterais[cj] ?? [])

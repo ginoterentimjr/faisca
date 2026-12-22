@@ -11,7 +11,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     @Published private(set) var diario: [Registro] = []
     @Published private(set) var trabalhando: [String: Date] = [:]          // conversa em andamento, por fonte
     @Published private(set) var prontas: [Trabalho] = []                   // terminaram e esperam você
-    private var detalhes: [String: Trabalho] = [:], certos = Set<String>(), ausencias: [String: Int] = [:], vezes: [String: Int] = [:]
+    private var detalhes: [String: Trabalho] = [:], certos = Set<String>(), ausencias: [String: Int] = [:], vezes: [String: Int] = [:], ultimoSinalTela: [String: Date] = [:]
     let caderno: Caderno
     @Published private(set) var silencioAte: Date?
     @Published private(set) var recado: String?                            // faixa curta no balão
@@ -65,6 +65,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     private let ganchos = GanchoServidor(), telas = FonteTelas(), dante = FonteDante()
     // ARQUITETURA DE BAIXO NÍVEL — Camadas 1, 3 e 4 isoladas em módulos dedicados (não remover).
     private let sessoesLocais = MonitorSessoesLocais()
+    private let sessoesClaudeAPI = MonitorSessoesClaudeAPI()
     private let notasMac = MonitorNotificacoesMac()
     let ponte = PonteNavegador()
     /// Apaga o que a Faísca aprendeu sobre as listas das IAs.
@@ -109,6 +110,8 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         // ARQUITETURA DE BAIXO NÍVEL — liga Camadas 1 (sessões locais), 3 (banco usernoted) e 4 (ponte do navegador).
         sessoesLocais.mudou = { [weak self] s in MainActor.assumeIsolated { self?.receberSessoesLocais(s) } }
         sessoesLocais.ligar()
+        sessoesClaudeAPI.mudou = { [weak self] s in MainActor.assumeIsolated { self?.receberSessoesClaudeAPI(s) } }
+        sessoesClaudeAPI.ligar()
         notasMac.avisou = { [weak self] a in MainActor.assumeIsolated { self?.receber(a); self?.gravarDiagnosticoLogo() } }
         notasMac.ligar()
         ponte.recebeuAbas = { [weak self] abas in MainActor.assumeIsolated { self?.receberAbasWeb(abas) } }
@@ -234,7 +237,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
                           canal: m.aguarda && !ia.soObserva ? .gancho(m.fd) : .aviso, risco: Risco.ler(t + " " + entrada), endereco: nil, app: ServicoResposta.nomeApp(origem: m.origem)))
         case "PostToolUse": comecou(chaveTitulo, ia, ServicoResposta.nomeApp(origem: m.origem), tituloExplicito: tituloEvento); resolver(sessao: sessao, ia: ia)
         // ARQUITETURA DE BAIXO NÍVEL (Camada 2): SessionStart, PreToolUse e Notification oficiais do Claude Code.
-        case "SessionStart", "PreToolUse":
+        case "SessionStart", "PreToolUse", "PostToolUseFailure", "SubagentStart", "SubagentStop":
             comecou(chaveTitulo, ia, ServicoResposta.nomeApp(origem: m.origem), tituloExplicito: tituloEvento)
         case "Notification":
             let tipoNotif = (ev["notification_type"] as? String) ?? ""
@@ -374,6 +377,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         let sinal = FonteDante.ultimoSinal.map { AjustesView.dia($0) } ?? "nunca"
         let dn = "Dante: " + (!danteComCanal ? "canal de avisos não informado em Ajustes, Conexões." : iaDanteLigada != true ? "canal informado, mas o Dante está desligado em Ajustes, IAs." : (situacaoDante ?? "conectado") + ". Último sinal do canal: \(sinal).") + (historicoDante.isEmpty ? " Nenhum recado recebido desde que a Faísca abriu." : "\nÚltimos recados:\n" + historicoDante.joined(separator: "\n"))
         let bn = "Arquitetura de baixo nível:\n- \(sessoesLocais.resumoDiagnostico)\n- \(notasMac.resumoDiagnostico)\n- \(ponte.resumoDiagnostico)"
+        let bn = "Arquitetura de baixo nível:\n- \(sessoesLocais.resumoDiagnostico)\n- \(sessoesClaudeAPI.resumoDiagnostico)\n- \(notasMac.resumoDiagnostico)\n- \(ponte.resumoDiagnostico)"
         let dt = "Detecções das IAs, na hora exata: " + (deteccoes.isEmpty ? "nenhuma desde que a Faísca abriu." : "\n" + deteccoes.joined(separator: "\n"))
         if demonstracao { f(v + "\n\n" + dn + "\n\n" + bn + "\n\n" + dt) } else { telas.diagnosticar { f(v + "\n\n" + dn + "\n\n" + bn + "\n\n" + dt + "\n\n" + $0) } }
     }
@@ -410,7 +414,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         }
         for p in pedidos where p.ehEspera && !vistos.contains(p.id) && visoes.contains(where: { $0.ia == p.ia }) {
             // Pedidos de espera das camadas de baixo nível (sessões locais, gancho Notification e ponte web) têm ciclo próprio.
-            if p.id.hasPrefix("espera:local:") || p.id.hasPrefix("espera:web:") || p.id.hasPrefix("espera:gancho:") { continue }
+            if p.id.hasPrefix("espera:local:") || p.id.hasPrefix("espera:claudeapi:") || p.id.hasPrefix("espera:web:") || p.id.hasPrefix("espera:gancho:") { continue }
             let aberta = visoes.contains { $0.ia == p.ia && $0.titulo == p.conversaID && $0.esperando }
             faltas[p.id, default: 0] += aberta ? 0 : 1; if faltas[p.id]! >= 3 { sair(p.id, .resolvido, festa: false) }
         }
@@ -446,6 +450,27 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         if !pedidos.contains(where: { $0.id == id }) { anotar(ia, titulo, "espera você", fonte: fonte) }
         chegou(Pedido(id: id, ia: ia, conversaID: titulo, conversa: titulo, texto: "Esta conversa parou e espera a sua resposta.", respostas: [], canal: .aviso, risco: Risco(), endereco: pagina.map { ConversaIA(ia: ia.id, titulo: titulo, endereco: $0).paraAbrir }, app: app))
     }
+
+    /// Política de permanência em segundo plano para conversas detectadas na janela (`tela:`):
+    /// evita que uma conversa em execução no Claude suma da Faísca assim que o usuário minimiza,
+    /// sai da janela ou troca para outra conversa sem indicador lateral de execução.
+    nonisolated static func deveManterTelaEmSegundoPlano(
+        confirmada: Bool,
+        vezes: Int,
+        aberta: Bool,
+        listada: Bool,
+        listaTemIndicadorAtivo: Bool,
+        appRodando: Bool,
+        cobertaPorOutraCamada: Bool,
+        idadeUltimoSinal: TimeInterval
+    ) -> Bool {
+        if !appRodando || cobertaPorOutraCamada { return false }
+        if aberta { return false }
+        if listada && listaTemIndicadorAtivo { return false }
+        guard confirmada || vezes >= 2 else { return false }
+        return idadeUltimoSinal <= 90
+    }
+
     private func acompanhar(_ visoes: [FonteTelas.Visao]) {
         let agora = Date(); var vivos: [String: Trabalho] = [:]
         for v in visoes {
@@ -475,12 +500,39 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             let t = detalhes[k], aberta = visoes.contains { $0.ia == t?.ia && $0.titulo == t?.titulo }
             // Saiu da lista dos que trabalham e continua listada: terminou. Se a lista sumiu (barra lateral fechada), não se sabe.
             let listada = t.map { t in visoes.contains { $0.ia == t.ia && $0.listados.contains(t.titulo) } } ?? false
+            let listaTemIndicador = t.map { t in visoes.contains { $0.ia == t.ia && !$0.naLista.isEmpty } } ?? false
+            let appRodando = t.map { t in
+                NSWorkspace.shared.runningApplications.contains {
+                    guard let n = $0.localizedName else { return false }
+                    return Catalogo.porApp(n, extras: ajustes.extras) == t.ia
+                }
+            } ?? false
+            let cobertaOutra = t.map { t in
+                let ch = Sugestoes.chave(t.titulo)
+                return trabalhando.keys.contains { outro in
+                    guard !outro.hasPrefix("tela:"), let d = detalhes[outro], d.ia == t.ia else { return false }
+                    return !ch.isEmpty && Sugestoes.chave(d.titulo) == ch
+                }
+            } ?? false
+            let idadeSinal = agora.timeIntervalSince(ultimoSinalTela[k] ?? t?.desde ?? .distantPast)
+            if Self.deveManterTelaEmSegundoPlano(
+                confirmada: certos.contains(k),
+                vezes: vezes[k] ?? 0,
+                aberta: aberta,
+                listada: listada,
+                listaTemIndicadorAtivo: listaTemIndicador,
+                appRodando: appRodando,
+                cobertaPorOutraCamada: cobertaOutra,
+                idadeUltimoSinal: idadeSinal
+            ) {
+                continue
+            }
             let certo = certos.remove(k) != nil, firme = (vezes.removeValue(forKey: k) ?? 0) >= 3
-            trabalhando[k] = nil; detalhes[k] = nil; ausencias[k] = nil
+            trabalhando[k] = nil; detalhes[k] = nil; ausencias[k] = nil; ultimoSinalTela[k] = nil
             // Avisa mesmo com o Claude à frente, quando a conversa que terminou não é a que você está vendo.
             if let t, agora.timeIntervalSince(t.desde) > 20, !(aFrente == t.ia && aberta), (certo && aberta) || (firme && listada && !aberta) { anotar(t.ia, t.titulo, "terminou", fonte: aberta ? "conversa aberta" : "lista lateral"); terminou(t) }
         }
-        for (k, t) in vivos { ausencias[k] = nil; vezes[k, default: 0] += 1; if trabalhando[k] == nil { trabalhando[k] = agora; detalhes[k] = t } }
+        for (k, t) in vivos { ausencias[k] = nil; ultimoSinalTela[k] = agora; vezes[k, default: 0] += 1; if trabalhando[k] == nil { trabalhando[k] = agora; detalhes[k] = t } }
         vezes = vezes.filter { trabalhando[$0.key] != nil || vivos[$0.key] != nil }
         if let ia = aFrente { prontas.removeAll { p in p.ia == ia && visoes.contains { $0.ia == ia && $0.titulo == p.titulo } } }
     }
@@ -500,6 +552,15 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     }
     private var ultimaConclusao: [String: Date] = [:]
     private func concluiu(_ ia: IA, conversa: String, duracao: TimeInterval? = nil) {
+        // Se uma conversa mantida em segundo plano pela janela (`tela:`) recebeu notificação de conclusão, encerra na hora.
+        let chaveConv = Sugestoes.chave(conversa)
+        for k in Array(trabalhando.keys) where k.hasPrefix("tela:" + ia.id + ":") {
+            guard let t = detalhes[k] else { continue }
+            let chT = Sugestoes.chave(t.titulo)
+            if chaveConv.isEmpty || chaveConv == Sugestoes.chave(ia.nome) || chT == chaveConv || chT.contains(chaveConv) || chaveConv.contains(chT) {
+                trabalhando[k] = nil; detalhes[k] = nil; ausencias[k] = nil; ultimoSinalTela[k] = nil; certos.remove(k)
+            }
+        }
         let k = ia.id + conversa
         if let u = ultimaConclusao[k], Date().timeIntervalSince(u) < 20 { return }
         ultimaConclusao[k] = Date()
@@ -1041,6 +1102,55 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         }
     }
 
+    /// Recebe sessões ativas do Claude via API OAuth oficial (`MonitorSessoesClaudeAPI` — Camada 1B),
+    /// garantindo que conversas em nuvem / Desktop / Remote Control continuem visíveis mesmo minimizadas.
+    private func receberSessoesClaudeAPI(_ sessoes: [MonitorSessoesClaudeAPI.Sessao]) {
+        guard ajustes.ligada(Catalogo.claude) else {
+            for k in trabalhando.keys where k.hasPrefix("claudeapi:") { trabalhando[k] = nil; detalhes[k] = nil }
+            return
+        }
+        let agora = Date()
+        var vivosTrabalho = Set<String>()
+        var vivosEspera = Set<String>()
+        for s in sessoes {
+            if let u = s.endereco { caderno.anotar([ConversaIA(ia: "claude", titulo: s.titulo, endereco: u)]) }
+            switch s.estado {
+            case .trabalhando:
+                vivosTrabalho.insert(s.id)
+                if trabalhando[s.id] == nil {
+                    trabalhando[s.id] = s.desde
+                    detalhes[s.id] = Trabalho(id: s.id, ia: Catalogo.claude, titulo: s.titulo, app: "Claude", endereco: s.endereco, desde: s.desde)
+                } else {
+                    detalhes[s.id] = Trabalho(id: s.id, ia: Catalogo.claude, titulo: s.titulo, app: "Claude", endereco: s.endereco ?? detalhes[s.id]?.endereco, desde: detalhes[s.id]?.desde ?? s.desde)
+                }
+            case .esperando(let texto):
+                let pid = "espera:" + s.id
+                vivosEspera.insert(pid)
+                let chaveTitulo = Sugestoes.chave(s.titulo)
+                if pedidos.contains(where: { $0.ia == Catalogo.claude && ($0.id.hasPrefix("gancho:") || $0.id.hasPrefix("espera:local:")) && !chaveTitulo.isEmpty && Sugestoes.chave($0.conversa) == chaveTitulo }) { continue }
+                if aFrente == Catalogo.claude && Self.vendo(s.titulo, ia: Catalogo.claude, abertas: abertas["claude"] ?? []) { continue }
+                if !pedidos.contains(where: { $0.id == pid }) { anotar(Catalogo.claude, s.titulo, "espera você", fonte: "sessão OAuth do Claude") }
+                chegou(Pedido(id: pid, ia: Catalogo.claude, conversaID: s.titulo, conversa: s.titulo, texto: texto, respostas: [], canal: .aviso, risco: Risco.ler(texto), endereco: s.endereco, app: "Claude"))
+            case .concluida:
+                if let antigo = detalhes.removeValue(forKey: s.id) {
+                    trabalhando[s.id] = nil
+                    if agora.timeIntervalSince(antigo.desde) > 6 {
+                        anotar(Catalogo.claude, s.titulo, "terminou", fonte: "sessão OAuth do Claude")
+                        terminou(antigo)
+                    }
+                }
+            case .inativa:
+                break
+            }
+        }
+        for k in trabalhando.keys where k.hasPrefix("claudeapi:") && !vivosTrabalho.contains(k) {
+            trabalhando[k] = nil; detalhes[k] = nil
+        }
+        for p in pedidos where p.id.hasPrefix("espera:claudeapi:") && !vivosEspera.contains(p.id) {
+            sair(p.id, .resolvido, festa: false)
+        }
+    }
+
     private func receberAbasWeb(_ abas: [PonteNavegador.Aba]) {
         if !ponteNavegadorConectada { ponteNavegadorConectada = true }
         let agora = Date()
@@ -1182,7 +1292,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         // A reunião terminou: as falas que esperavam o microfone saem agora, uma por vez.
         adiadas.removeAll { a in agora.timeIntervalSince(a.desde) > 7200 || !pedidos.contains { $0.id == a.pedido } }
         if let a = adiadas.first, !voz.falando, !escuta.ouvindo, !emSilencio, ajustes.voz, Microfone.impede(ajustes.vozMicrofone) == nil { adiadas.removeFirst(); falandoDe = a.pedido; voz.falar(a.frase, ajustes); vozCalada = nil }
-        for (k, v) in trabalhando where !k.hasPrefix("tela:") && !k.hasPrefix("manus:") && !k.hasPrefix("local:") && !k.hasPrefix("web:") && agora.timeIntervalSince(v) > 180 { trabalhando[k] = nil; detalhes[k] = nil }
+        for (k, v) in trabalhando where !k.hasPrefix("tela:") && !k.hasPrefix("manus:") && !k.hasPrefix("local:") && !k.hasPrefix("claudeapi:") && !k.hasPrefix("web:") && agora.timeIntervalSince(v) > 600 { trabalhando[k] = nil; detalhes[k] = nil }
         prontas.removeAll { agora.timeIntervalSince($0.desde) > 3600 }
         // Você abriu a conversa do aviso e ficou nela: ele cumpriu o papel. Estar no Claude, em outra conversa, não basta.
         if let ia = NSWorkspace.shared.frontmostApplication?.localizedName.flatMap({ Catalogo.porApp($0, extras: ajustes.extras) }) {

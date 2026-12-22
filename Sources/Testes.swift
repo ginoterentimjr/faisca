@@ -16,6 +16,7 @@ enum Testes {
         ServicoResposta.provar(prova)
         // ARQUITETURA DE BAIXO NÍVEL — provas das 4 camadas e do serviço unificado de consumo (não remover).
         MonitorSessoesLocais.provar(prova)
+        MonitorSessoesClaudeAPI.provar(prova)
         MonitorNotificacoesMac.provar(prova)
         PonteNavegador.provar(prova)
         ServicoConsumo.provar(prova)
@@ -387,6 +388,13 @@ enum Testes {
               && !Detector.girando(nosComRecursos).contains("Recursos")
               && !Detector.titulos(nosComRecursos).contains("Recursos")
               && !AprendizLista.linhas(nosComRecursos).map(\.nome).contains("Recursos"))
+        prova("Persistência em segundo plano: mantém conversa do Claude ao sair da janela ou minimizar, e encerra ao parar aberta ou fechar app",
+              Central.deveManterTelaEmSegundoPlano(confirmada: true, vezes: 2, aberta: false, listada: false, listaTemIndicadorAtivo: false, appRodando: true, cobertaPorOutraCamada: false, idadeUltimoSinal: 25)
+              && Central.deveManterTelaEmSegundoPlano(confirmada: true, vezes: 3, aberta: false, listada: true, listaTemIndicadorAtivo: false, appRodando: true, cobertaPorOutraCamada: false, idadeUltimoSinal: 40)
+              && !Central.deveManterTelaEmSegundoPlano(confirmada: true, vezes: 3, aberta: true, listada: true, listaTemIndicadorAtivo: false, appRodando: true, cobertaPorOutraCamada: false, idadeUltimoSinal: 5)
+              && !Central.deveManterTelaEmSegundoPlano(confirmada: true, vezes: 3, aberta: false, listada: false, listaTemIndicadorAtivo: false, appRodando: false, cobertaPorOutraCamada: false, idadeUltimoSinal: 5)
+              && !Central.deveManterTelaEmSegundoPlano(confirmada: true, vezes: 3, aberta: false, listada: false, listaTemIndicadorAtivo: false, appRodando: true, cobertaPorOutraCamada: true, idadeUltimoSinal: 5)
+              && !Central.deveManterTelaEmSegundoPlano(confirmada: true, vezes: 3, aberta: false, listada: false, listaTemIndicadorAtivo: false, appRodando: true, cobertaPorOutraCamada: false, idadeUltimoSinal: 95))
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
         let noite = cal.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 23))!
         prova("Autonomia da noite termina na manhã seguinte", cal.dateComponents([.day, .hour], from: Autonomias.proximaHora(9, depoisDe: noite, calendario: cal)) == DateComponents(day: 21, hour: 9))

@@ -144,7 +144,8 @@
 
   async function inspecionar(forcar = false) {
     const pedido = encontrarPedido();
-    const rodando = !!encontrarBotaoParar();
+    const streamingClaude = ia === "claude" && !!document.querySelector('[data-is-streaming="true"]');
+    const rodando = !!encontrarBotaoParar() || streamingClaude;
     let estado = "parada";
     if (pedido) {
       estado = "pedido";
@@ -193,7 +194,7 @@
   });
 
   const obs = new MutationObserver(() => inspecionar(false));
-  obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-label", "disabled", "class"] });
+  obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-label", "disabled", "class", "data-is-streaming"] });
   setInterval(() => inspecionar(false), 3000);
   setTimeout(() => inspecionar(true), 1200);
 })();

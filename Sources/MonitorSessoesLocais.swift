@@ -7,6 +7,7 @@
 // ligação dele em Central.swift.
 // ============================================================================
 
+import CoreServices
 import Foundation
 
 /// Monitora em baixo nível os arquivos locais de sessão gravados no Mac por:
@@ -54,6 +55,7 @@ final class MonitorSessoesLocais {
     private let fila = DispatchQueue(label: "faisca.sessoes.locais", qos: .utility)
     private var relogio: DispatchSourceTimer?
     private var observadores: [DispatchSourceFileSystemObject] = []
+    private var fluxoFS: FSEventStreamRef?
     /// Guarda apenas o texto bruto da cauda do arquivo por `(mtime, size)` para evitar releitura de disco
     /// sem congelar a avaliação de tempo (`idade` / timeout de permissão).
     private var cacheTexto: [String: (mtime: Date, size: UInt64, texto: String)] = [:]
@@ -78,6 +80,12 @@ final class MonitorSessoesLocais {
     func desligar() {
         fila.async { [self] in
             relogio?.cancel(); relogio = nil
+            if let f = fluxoFS {
+                FSEventStreamStop(f)
+                FSEventStreamInvalidate(f)
+                FSEventStreamRelease(f)
+                fluxoFS = nil
+            }
             for o in observadores { o.cancel() }
             observadores.removeAll()
         }
@@ -89,9 +97,36 @@ final class MonitorSessoesLocais {
             home.appendingPathComponent(".claude/projects"),
             home.appendingPathComponent("Library/Application Support/Claude/claude-code-sessions"),
             home.appendingPathComponent("Library/Application Support/Claude/local-agent-mode-sessions"),
+            home.appendingPathComponent("Library/Application Support/Claude-3p/claude-code-sessions"),
+            home.appendingPathComponent("Library/Application Support/Claude-3p/local-agent-mode-sessions"),
             home.appendingPathComponent(".codex/sessions"),
         ]
-        for p in pastas where FileManager.default.fileExists(atPath: p.path) {
+        let existentes = pastas.filter { FileManager.default.fileExists(atPath: $0.path) }
+        // FSEventStream recursivo: detecta mudanças em subpastas profundas (`.claude/projects/<cwd>/<uuid>.jsonl` e `subagents/`),
+        // onde kqueue (`O_EVTONLY`) na pasta raiz não dispara eventos.
+        if !existentes.isEmpty {
+            var ctx = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
+            let caminhos = existentes.map(\.path) as CFArray
+            let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer | kFSEventStreamCreateFlagUseCFTypes)
+            if let stream = FSEventStreamCreate(
+                kCFAllocatorDefault,
+                { _, info, _, _, _, _ in
+                    guard let info else { return }
+                    let monitor = Unmanaged<MonitorSessoesLocais>.fromOpaque(info).takeUnretainedValue()
+                    monitor.varrer()
+                },
+                &ctx,
+                caminhos,
+                FSEventStreamEventId(kFSEventStreamEventIdSinceNow),
+                0.45,
+                flags
+            ) {
+                FSEventStreamSetDispatchQueue(stream, fila)
+                FSEventStreamStart(stream)
+                fluxoFS = stream
+            }
+        }
+        for p in existentes {
             let fd = open(p.path, O_EVTONLY)
             guard fd >= 0 else { continue }
             let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .extend], queue: fila)
@@ -139,8 +174,10 @@ final class MonitorSessoesLocais {
         let home = fm.homeDirectoryForCurrentUser
         let codeSessionsRaiz = home.appendingPathComponent("Library/Application Support/Claude/claude-code-sessions")
         let coworkRaiz = home.appendingPathComponent("Library/Application Support/Claude/local-agent-mode-sessions")
-        let metaCode = Self.lerMetadadosClaudeDesktop(em: codeSessionsRaiz, agora: agora)
-        let metaCowork = Self.lerMetadadosClaudeDesktop(em: coworkRaiz, agora: agora)
+        let codeSessions3p = home.appendingPathComponent("Library/Application Support/Claude-3p/claude-code-sessions")
+        let cowork3p = home.appendingPathComponent("Library/Application Support/Claude-3p/local-agent-mode-sessions")
+        let metaCode = Self.lerMetadadosClaudeDesktop(em: codeSessionsRaiz, agora: agora) + Self.lerMetadadosClaudeDesktop(em: codeSessions3p, agora: agora)
+        let metaCowork = Self.lerMetadadosClaudeDesktop(em: coworkRaiz, agora: agora) + Self.lerMetadadosClaudeDesktop(em: cowork3p, agora: agora)
         var porCLI: [String: MetadadoClaudeDesktop] = [:]
         for m in metaCode + metaCowork {
             if let c = m.cliSessionID, !c.isEmpty {
@@ -160,21 +197,45 @@ final class MonitorSessoesLocais {
         // 1) Claude Code e aba Code do Claude Desktop (~/.claude/projects/**/*.jsonl)
         let projetos = home.appendingPathComponent(".claude/projects")
         let indiceSessoes = Self.lerIndiceSessoesClaude(em: projetos, agora: agora)
-        let arqClaude = Self.recentes(em: projetos, extensao: "jsonl", profundidadeMax: 5, janela: 7200, limite: 32, agora: agora)
+        let arqClaudeBrutos = Self.recentes(em: projetos, extensao: "jsonl", profundidadeMax: 6, janela: 7200, limite: 48, agora: agora)
+        // Identifica subagentes ativos (`<sessionId>/subagents/agent-*.jsonl`) para propagar `.trabalhando` à sessão-pai.
+        var subagentesAtivos: [String: Date] = [:]
+        var arqClaude: [(URL, Date, UInt64)] = []
+        for item in arqClaudeBrutos {
+            let (u, mtime, size) = item
+            if u.deletingLastPathComponent().lastPathComponent == "subagents" {
+                let paiID = u.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
+                if agora.timeIntervalSince(mtime) < 180,
+                   let txt = lerCaudaComCache(u, mtime: mtime, size: size),
+                   let subS = Self.analisarClaudeJSONL(txt, idSessao: paiID, arquivo: u, mtime: mtime, meta: nil, agora: agora),
+                   subS.estado == .trabalhando {
+                    subagentesAtivos[paiID] = subagentesAtivos[paiID].map { max($0, mtime) } ?? mtime
+                }
+            } else {
+                arqClaude.append(item)
+            }
+        }
         for (u, mtime, size) in arqClaude {
             let cliID = u.deletingPathExtension().lastPathComponent
             let meta = porCLI[cliID]
             let tituloIndice = indiceSessoes[cliID]
             guard let texto = lerCaudaComCache(u, mtime: mtime, size: size) else { continue }
             let cabeca = size > 140_000 ? lerCabecaComCache(u, size: size) : nil
-            guard let s = Self.analisarClaudeJSONL(texto, idSessao: cliID, arquivo: u, mtime: mtime, meta: meta, tituloIndice: tituloIndice, textoCabeca: cabeca, agora: agora) else { continue }
+            guard var s = Self.analisarClaudeJSONL(texto, idSessao: cliID, arquivo: u, mtime: mtime, meta: meta, tituloIndice: tituloIndice, textoCabeca: cabeca, agora: agora) else { continue }
+            if let subData = subagentesAtivos[cliID], s.estado != .trabalhando {
+                if case .esperando = s.estado {} else {
+                    s = Sessao(id: s.id, ia: s.ia, titulo: s.titulo, estado: .trabalhando, endereco: s.endereco, app: s.app, desde: s.desde, atualizada: max(s.atualizada, subData), cliSessionID: s.cliSessionID)
+                }
+            }
             let ajustada = aplicarTransicao(s, meta: meta, agora: agora)
             if idsVistos.insert(ajustada.id).inserted { lista.append(ajustada) }
         }
 
-        // 1b) Transcrições JSONL gravadas direto em claude-code-sessions (profundidade até 5)
-        let arqCodeSessions = Self.recentes(em: codeSessionsRaiz, extensao: "jsonl", profundidadeMax: 5, janela: 7200, limite: 20, agora: agora)
+        // 1b) Transcrições JSONL gravadas direto em claude-code-sessions (incluindo `.claude` oculto, profundidade até 7)
+        let arqCodeSessions = Self.recentes(em: codeSessionsRaiz, extensao: "jsonl", profundidadeMax: 7, janela: 7200, limite: 24, agora: agora, incluirOcultas: [".claude"])
+            + Self.recentes(em: codeSessions3p, extensao: "jsonl", profundidadeMax: 7, janela: 7200, limite: 12, agora: agora, incluirOcultas: [".claude"])
         for (u, mtime, size) in arqCodeSessions {
+            if u.deletingLastPathComponent().lastPathComponent == "subagents" { continue }
             let cliID = u.deletingPathExtension().lastPathComponent
             let meta = porCLI[cliID] ?? metaCode.first { u.path.contains($0.desktopID) }
             let tituloIndice = indiceSessoes[meta?.cliSessionID ?? cliID]
@@ -185,8 +246,8 @@ final class MonitorSessoesLocais {
             if idsVistos.insert(ajustada.id).inserted { lista.append(ajustada) }
         }
 
-        // 2) Claude Desktop Chat / Cowork (local-agent-mode-sessions/**/local_*.json + audit.jsonl + *.jsonl)
-        let sessoesCowork = varrerCowork(em: coworkRaiz, agora: agora)
+        // 2) Claude Desktop Chat / Cowork (local-agent-mode-sessions/**/local_*.json + audit.jsonl + .claude/projects/**/*.jsonl)
+        let sessoesCowork = varrerCowork(em: coworkRaiz, agora: agora) + varrerCowork(em: cowork3p, agora: agora)
         for s in sessoesCowork {
             let ajustada = aplicarTransicao(s, meta: nil, agora: agora)
             if idsVistos.insert(ajustada.id).inserted { lista.append(ajustada) }
@@ -245,14 +306,17 @@ final class MonitorSessoesLocais {
 
     // MARK: Descoberta limitada de arquivos
 
-    private static func recentes(em raiz: URL, extensao: String, profundidadeMax: Int, janela: TimeInterval, limite: Int, agora: Date) -> [(URL, Date, UInt64)] {
+    private static func recentes(em raiz: URL, extensao: String, profundidadeMax: Int, janela: TimeInterval, limite: Int, agora: Date, incluirOcultas: Set<String> = []) -> [(URL, Date, UInt64)] {
         let fm = FileManager.default
         guard fm.fileExists(atPath: raiz.path) else { return [] }
         var achados: [(URL, Date, UInt64)] = []
+        let opcoes: FileManager.DirectoryEnumerationOptions = incluirOcultas.isEmpty ? [.skipsHiddenFiles] : []
         func andar(_ dir: URL, nivel: Int) {
             guard nivel <= profundidadeMax else { return }
-            let itens = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isDirectoryKey, .contentModificationDateKey, .fileSizeKey], options: [.skipsHiddenFiles])) ?? []
+            let itens = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isDirectoryKey, .contentModificationDateKey, .fileSizeKey], options: opcoes)) ?? []
             for u in itens {
+                let nome = u.lastPathComponent
+                if !incluirOcultas.isEmpty && nome.hasPrefix(".") && !incluirOcultas.contains(nome) { continue }
                 let rv = try? u.resourceValues(forKeys: [.isDirectoryKey, .contentModificationDateKey, .fileSizeKey])
                 if rv?.isDirectory == true {
                     andar(u, nivel: nivel + 1)
@@ -310,7 +374,7 @@ final class MonitorSessoesLocais {
 
     /// Escolhe o melhor título entre campos de metadados, priorizando títulos reais (não genéricos).
     private static func melhorTituloDeMetadado(_ o: [String: Any]) -> String {
-        let chaves = ["customTitle", "custom_title", "sessionTitle", "session_title", "chatTitle", "displayName", "title", "name", "summary"]
+        let chaves = ["customTitle", "custom_title", "sessionTitle", "session_title", "chatTitle", "displayName", "title", "name", "summary", "initialMessage"]
         var candidatos = chaves.compactMap { (o[$0] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         for subChave in ["session", "metadata", "chat"] {
             if let sub = o[subChave] as? [String: Any] {
@@ -434,6 +498,32 @@ final class MonitorSessoesLocais {
             || l.contains("confirm") || l.contains("elicitation") || l.contains("user_input")
     }
 
+    /// Ferramentas autônomas ou de longa duração que executam sem parar para pedir permissão
+    /// (ex.: Agent/Task/Subagent, WebSearch, WebFetch, Read, Grep, Glob). Mantêm a conversa como `.trabalhando`.
+    static func ehFerramentaAutonoma(_ nome: String) -> Bool {
+        let l = nome.lowercased()
+        let conhecidas: Set<String> = [
+            "read", "grep", "glob", "ls", "find",
+            "agent", "task", "taskoutput", "taskstop", "subagent",
+            "websearch", "webfetch", "search", "fetch",
+            "todowrite", "todoread", "notebookread", "toolsearch", "skill", "lsp",
+            "listmcpresourcestool", "readmcpresourcetool", "sendmessage", "teamcreate",
+            "cronlist", "schedulewakeup", "tasklist", "taskget", "taskupdate", "taskcreate"
+        ]
+        return conhecidas.contains(l)
+    }
+
+    /// Extrai timestamp de linhas JSONL do Claude Code (`timestamp`) ou Cowork `audit.jsonl` (`_audit_timestamp`).
+    private static func lerTimestamp(_ obj: [String: Any]) -> Date? {
+        for chave in ["timestamp", "_audit_timestamp", "created_at", "updated_at"] {
+            if let s = obj[chave] as? String, let d = FonteConsumo.iso(s) { return d }
+            if let n = FonteConsumo.num(obj[chave]), n > 1_000_000_000 {
+                return Date(timeIntervalSince1970: n > 10_000_000_000 ? n / 1000.0 : n)
+            }
+        }
+        return nil
+    }
+
     /// Analisa a cauda de uma transcrição JSONL do Claude Code / Claude Desktop Code / Cowork.
     static func analisarClaudeJSONL(_ texto: String, idSessao: String, arquivo: URL, mtime: Date, meta: MetadadoClaudeDesktop?, tituloIndice: String? = nil, textoCabeca: String? = nil, agora: Date = Date()) -> Sessao? {
         var tituloExplicito = ""
@@ -479,7 +569,7 @@ final class MonitorSessoesLocais {
             guard linha.first == "{",
                   let obj = try? JSONSerialization.jsonObject(with: Data(linha.utf8)) as? [String: Any] else { continue }
             if cwd.isEmpty, let c = obj["cwd"] as? String, !c.isEmpty { cwd = c }
-            if let ts = (obj["timestamp"] as? String).flatMap(FonteConsumo.iso) {
+            if let ts = lerTimestamp(obj) {
                 if primeiraData == nil { primeiraData = ts }
                 ultimaData = max(ultimaData, ts)
             }
@@ -495,17 +585,32 @@ final class MonitorSessoesLocais {
                 ultimoTipo = "waiting"
                 continue
             }
-            if tipo == "progress" || sub == "bash_progress" {
+            // Fim explícito de turno no `audit.jsonl` do Cowork (`type: "result"`).
+            if tipo == "result" {
+                ultimoTipo = "turn_end"
+                ultimoStop = (obj["stop_reason"] as? String) ?? "end_turn"
+                pendentes.removeAll()
+                if let resTxt = obj["result"] as? String, !resTxt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    ultimoTextoAssistente = resTxt
+                }
+                continue
+            }
+            if tipo == "progress" || sub == "bash_progress" || tipo == "tool_use_summary"
+                || (tipo == "system" && sub == "init")
+                || (tipo == "queue-operation" && (obj["operation"] as? String) == "enqueue") {
                 ultimoTipo = "progress"
+                ultimoStop = ""
+                esperaExplicita = nil
                 continue
             }
 
             let msg = (obj["message"] as? [String: Any]) ?? obj
             let role = (msg["role"] as? String) ?? tipo
-            if let sr = msg["stop_reason"] as? String, !sr.isEmpty { ultimoStop = sr }
 
             if role == "user" {
                 ultimoTipo = "user"
+                // Zera `ultimoStop` no início de um novo turno para nunca herdar `end_turn` do turno anterior!
+                ultimoStop = ""
                 esperaExplicita = nil
                 if let content = msg["content"] as? String {
                     let limpo = content.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -528,6 +633,8 @@ final class MonitorSessoesLocais {
                 }
             } else if role == "assistant" {
                 ultimoTipo = "assistant"
+                // Cada entrada `assistant` define seu próprio `stop_reason` (vazio durante thinking/streaming).
+                ultimoStop = (msg["stop_reason"] as? String) ?? ""
                 esperaExplicita = nil
                 if let txt = msg["content"] as? String, !txt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     ultimoTextoAssistente = txt
@@ -558,6 +665,7 @@ final class MonitorSessoesLocais {
                 }
             } else if tipo == "system", sub == "turn_duration" || sub == "stop_hook_summary" {
                 ultimoTipo = "turn_end"
+                pendentes.removeAll()
             }
         }
 
@@ -613,24 +721,29 @@ final class MonitorSessoesLocais {
         } else if ultimoStop == "pause_turn" && idade < 3600 {
             estado = .esperando("Esta conversa do Claude pausou e espera a sua resposta.")
         } else if let travada = abertos.last, idade < 3600 {
-            // Qualquer tool_use sem tool_result e sem novos eventos de progresso por 6s (Edit/Write/MCP) ou 12s (Bash)
-            // indica que a conversa parou aguardando aprovação do usuário.
-            let ehShell = travada.nome.lowercased() == "bash" || travada.nome.lowercased().contains("shell")
-            let limiteEspera: TimeInterval = ehShell ? 12 : 6
-            if idade >= limiteEspera {
-                estado = .esperando(descreverFerramentaPendente(nome: travada.nome, input: travada.input))
+            if ehFerramentaAutonoma(travada.nome) {
+                // Ferramentas autônomas (Agent, WebSearch, WebFetch, Read, Grep, Glob…) executam em segundo plano
+                // sem pedir permissão: mantêm a conversa visível como `.trabalhando`.
+                estado = idade < 300 ? .trabalhando : .inativa
             } else {
-                estado = .trabalhando
+                // Ferramentas que exigem aprovação (Bash, Edit, Write, MCP) sem tool_result por 6s/12s indicam espera.
+                let ehShell = travada.nome.lowercased() == "bash" || travada.nome.lowercased().contains("shell")
+                let limiteEspera: TimeInterval = ehShell ? 12 : 6
+                if idade >= limiteEspera {
+                    estado = .esperando(descreverFerramentaPendente(nome: travada.nome, input: travada.input))
+                } else {
+                    estado = .trabalhando
+                }
             }
-        } else if (ultimoTipo == "user" || ultimoTipo == "tool_result" || ultimoTipo == "progress" || ultimoStop == "tool_use") && idade < 120 {
+        } else if (ultimoTipo == "user" || ultimoTipo == "tool_result" || ultimoTipo == "progress" || ultimoStop == "tool_use" || (ultimoTipo == "assistant" && ultimoStop.isEmpty)) && idade < 300 {
             estado = .trabalhando
-        } else if (ultimoTipo == "assistant" && ultimoStop == "end_turn") || ultimoTipo == "turn_end" {
+        } else if (ultimoTipo == "assistant" && ["end_turn", "stop_sequence", "max_tokens", "refusal"].contains(ultimoStop)) || ultimoTipo == "turn_end" {
             if let perguntaFinal = parecePerguntaParaUsuario(ultimoTextoAssistente), idade < 1800 {
                 estado = .esperando(perguntaFinal)
             } else {
                 estado = idade < 300 ? .concluida : .inativa
             }
-        } else if idade < 15 {
+        } else if idade < 30 {
             estado = .trabalhando
         } else {
             estado = .inativa
@@ -657,33 +770,72 @@ final class MonitorSessoesLocais {
         let todosJsons = Self.recentes(em: raiz, extensao: "json", profundidadeMax: 5, janela: 86400 * 30, limite: 250, agora: agora)
             .filter { $0.0.lastPathComponent.hasPrefix("local_") }
         var saida: [Sessao] = []
-        var auditsVistos = Set<String>()
+        var logsVistos = Set<String>()
         for (u, mtime, size) in todosJsons {
             let base = u.deletingPathExtension().lastPathComponent // local_<uuid>
             let uuid = String(base.dropFirst("local_".count))
             let dirPai = u.deletingLastPathComponent()
-            let candidatosAudit = [
-                dirPai.appendingPathComponent(String(uuid.prefix(8))).appendingPathComponent("audit.jsonl"),
-                dirPai.appendingPathComponent(base).appendingPathComponent("audit.jsonl"),
-                dirPai.appendingPathComponent(uuid).appendingPathComponent("audit.jsonl"),
+            let candidatosDir = [
+                dirPai.appendingPathComponent(base),
+                dirPai.appendingPathComponent(uuid),
+                dirPai.appendingPathComponent(String(uuid.prefix(8))),
             ]
-            let audit = candidatosAudit.first { fm.fileExists(atPath: $0.path) }
+            let dirSessao = candidatosDir.first { fm.fileExists(atPath: $0.path) }
+            let audit = candidatosDir.map { $0.appendingPathComponent("audit.jsonl") }.first { fm.fileExists(atPath: $0.path) }
             let auditAttrs = audit.flatMap { try? fm.attributesOfItem(atPath: $0.path) }
-            let auditMtime = (auditAttrs?[.modificationDate] as? Date) ?? mtime
+            let auditMtime = (auditAttrs?[.modificationDate] as? Date) ?? .distantPast
             let auditSize = (auditAttrs?[.size] as? UInt64) ?? 0
-            let mFinal = max(mtime, auditMtime)
-            // Só processa se o metadado OU o audit.jsonl teve atividade nas últimas 2 horas.
+
+            // Localiza também a transcrição viva gravada na pasta oculta `<sessionId>/.claude/projects/*/*.jsonl`
+            // (incluindo subagentes ativos em `subagents/agent-*.jsonl`).
+            var melhorTranscript: (url: URL, mtime: Date, size: UInt64)?
+            var subagenteAtivoData: Date?
+            if let dir = dirSessao {
+                let claudeProj = dir.appendingPathComponent(".claude/projects")
+                let trs = Self.recentes(em: claudeProj, extensao: "jsonl", profundidadeMax: 5, janela: 7200, limite: 12, agora: agora)
+                for (tu, tm, ts) in trs {
+                    logsVistos.insert(tu.path)
+                    if tu.deletingLastPathComponent().lastPathComponent == "subagents" {
+                        if agora.timeIntervalSince(tm) < 180,
+                           let txt = lerCaudaComCache(tu, mtime: tm, size: ts),
+                           let subS = Self.analisarClaudeJSONL(txt, idSessao: base, arquivo: tu, mtime: tm, meta: nil, agora: agora),
+                           subS.estado == .trabalhando {
+                            subagenteAtivoData = subagenteAtivoData.map { max($0, tm) } ?? tm
+                        }
+                    } else if melhorTranscript == nil || tm > melhorTranscript!.mtime {
+                        melhorTranscript = (tu, tm, ts)
+                    }
+                }
+            }
+
+            let mFinal = max(mtime, max(auditMtime, max(melhorTranscript?.mtime ?? .distantPast, subagenteAtivoData ?? .distantPast)))
+            // Só processa se o metadado, o audit.jsonl ou o transcript `.claude` teve atividade nas últimas 2 horas.
             guard agora.timeIntervalSince(mFinal) <= 7200 else { continue }
-            if let a = audit { auditsVistos.insert(a.path) }
+            if let a = audit { logsVistos.insert(a.path) }
             let metaData = lerDadosComCache(u, mtime: mtime, size: size)
-            let auditTexto = audit.flatMap { lerCaudaComCache($0, mtime: auditMtime, size: auditSize) }
-            if let s = Self.analisarCowork(metaData: metaData, auditTexto: auditTexto, desktopID: base, mtime: mFinal, agora: agora) {
+            // Prefere o arquivo de eventos mais recente entre `audit.jsonl` e `.claude/projects/.../<cliSessionId>.jsonl`.
+            let logTexto: String?
+            let logCabeca: String?
+            if let tr = melhorTranscript, tr.mtime >= auditMtime {
+                logTexto = lerCaudaComCache(tr.url, mtime: tr.mtime, size: tr.size)
+                logCabeca = tr.size > 140_000 ? lerCabecaComCache(tr.url, size: tr.size) : nil
+            } else {
+                logTexto = audit.flatMap { lerCaudaComCache($0, mtime: auditMtime, size: auditSize) }
+                logCabeca = (auditSize > 140_000) ? audit.flatMap { lerCabecaComCache($0, size: auditSize) } : nil
+            }
+            if var s = Self.analisarCowork(metaData: metaData, auditTexto: logTexto, desktopID: base, mtime: mFinal, textoCabeca: logCabeca, agora: agora) {
+                if let subData = subagenteAtivoData, s.estado != .trabalhando {
+                    if case .esperando = s.estado {} else {
+                        s = Sessao(id: s.id, ia: s.ia, titulo: s.titulo, estado: .trabalhando, endereco: s.endereco, app: s.app, desde: s.desde, atualizada: max(s.atualizada, subData), cliSessionID: s.cliSessionID)
+                    }
+                }
                 saida.append(s)
             }
         }
-        // Também varre qualquer `.jsonl` recente diretamente dentro de `local-agent-mode-sessions` ainda não associado.
-        let avulsos = Self.recentes(em: raiz, extensao: "jsonl", profundidadeMax: 5, janela: 7200, limite: 20, agora: agora)
-        for (u, mtime, size) in avulsos where !auditsVistos.contains(u.path) {
+        // Também varre qualquer `.jsonl` recente dentro de `local-agent-mode-sessions` (incluindo `.claude`) ainda não associado.
+        let avulsos = Self.recentes(em: raiz, extensao: "jsonl", profundidadeMax: 7, janela: 7200, limite: 24, agora: agora, incluirOcultas: [".claude"])
+        for (u, mtime, size) in avulsos where !logsVistos.contains(u.path) {
+            if u.deletingLastPathComponent().lastPathComponent == "subagents" { continue }
             let idDir = u.deletingLastPathComponent().lastPathComponent
             let dirAvo = u.deletingLastPathComponent().deletingLastPathComponent()
             let metaArq = Self.acharMetadadoCowork(paraPasta: idDir, em: [dirAvo, u.deletingLastPathComponent()], candidatos: todosJsons.map(\.0))
@@ -721,8 +873,9 @@ final class MonitorSessoesLocais {
     }
 
     /// Parser puro para uma sessão Chat / Cowork do Claude Desktop (`local_<uuid>.json` + `audit.jsonl`).
-    static func analisarCowork(metaData: Data?, auditTexto: String?, desktopID: String, mtime: Date, agora: Date = Date()) -> Sessao? {
+    static func analisarCowork(metaData: Data?, auditTexto: String?, desktopID: String, mtime: Date, textoCabeca: String? = nil, agora: Date = Date()) -> Sessao? {
         let meta = metaData.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        if (meta["isArchived"] as? Bool) == true { return nil }
         var titulo = melhorTituloDeMetadado(meta)
         let cliID = (meta["cliSessionId"] as? String) ?? (meta["claudeSessionId"] as? String) ?? (meta["transcriptId"] as? String)
         let status = ((meta["status"] as? String) ?? (meta["state"] as? String) ?? "").lowercased()
@@ -733,23 +886,33 @@ final class MonitorSessoesLocais {
             || status.contains("wait") || status.contains("approval") || status.contains("permission") || status.contains("input") || status.contains("attention")
         let rodandoMeta = (meta["isRunning"] as? Bool == true) || status == "running" || status == "working" || status == "in_progress"
 
+        var ultimaData = mtime
+        if let lastAct = FonteConsumo.num(meta["lastActivityAt"]), lastAct > 1_000_000_000 {
+            ultimaData = max(ultimaData, Date(timeIntervalSince1970: lastAct > 10_000_000_000 ? lastAct / 1000.0 : lastAct))
+        }
+        var desdeData = ultimaData
+        if let created = FonteConsumo.num(meta["createdAt"]), created > 1_000_000_000 {
+            desdeData = Date(timeIntervalSince1970: created > 10_000_000_000 ? created / 1000.0 : created)
+        }
+
         var estadoAudit: Estado?
         if let auditTexto, !auditTexto.isEmpty {
             let dummy = URL(fileURLWithPath: "/tmp/\(desktopID).jsonl")
-            if let parsed = analisarClaudeJSONL(auditTexto, idSessao: desktopID, arquivo: dummy, mtime: mtime, meta: nil, agora: agora) {
+            if let parsed = analisarClaudeJSONL(auditTexto, idSessao: desktopID, arquivo: dummy, mtime: ultimaData, meta: nil, textoCabeca: textoCabeca, agora: agora) {
                 if ehTituloGenerico(titulo) && !ehTituloGenerico(parsed.titulo) { titulo = parsed.titulo }
                 estadoAudit = parsed.estado
+                ultimaData = max(ultimaData, parsed.atualizada)
             }
         }
         if titulo.isEmpty { titulo = "Conversa " + String(desktopID.suffix(6)) }
 
-        let idade = max(0, agora.timeIntervalSince(mtime))
+        let idade = max(0, agora.timeIntervalSince(ultimaData))
         let estado: Estado
         if esperandoMeta && idade < 3600 {
             estado = .esperando("Esta conversa do Claude espera a sua confirmação.")
         } else if let e = estadoAudit, e != .inativa {
             estado = e
-        } else if rodandoMeta && idade < 180 {
+        } else if rodandoMeta && idade < 300 {
             estado = .trabalhando
         } else {
             estado = .inativa
@@ -762,8 +925,8 @@ final class MonitorSessoesLocais {
             estado: estado,
             endereco: URL(string: "claude://claude.ai/epitaxy/\(desktopID)"),
             app: "Claude",
-            desde: mtime,
-            atualizada: mtime,
+            desde: desdeData,
+            atualizada: ultimaData,
             cliSessionID: cliID
         )
     }
@@ -951,5 +1114,41 @@ final class MonitorSessoesLocais {
         )
         prova("Monitor local: associa pasta de 8 caracteres do audit.jsonl ao local_<uuid>.json completo",
               metaMatch?.lastPathComponent == "local_a1b2c3d4-9999-4444-8888-111111111111.json")
+
+        // Regressão crítica: Turno 2 em pensamento/streaming após Turno 1 com end_turn NÃO pode herdar end_turn nem sumir após 15s!
+        let t40 = iso.string(from: agora.addingTimeInterval(-40))
+        let t35 = iso.string(from: agora.addingTimeInterval(-35))
+        let turno2Pensando = """
+        {"type":"user","timestamp":"\(t40)","message":{"role":"user","content":"ONS EE"}}
+        {"type":"assistant","timestamp":"\(t40)","message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"Pronto no turno 1."}]}}
+        {"type":"user","timestamp":"\(t35)","message":{"role":"user","content":"Agora gere o relatório completo"}}
+        {"type":"assistant","timestamp":"\(t35)","message":{"role":"assistant","content":[{"type":"thinking","thinking":"Analisando os dados…"}]}}
+        """
+        let s11 = analisarClaudeJSONL(turno2Pensando, idSessao: "sessao-turno2", arquivo: u, mtime: agora.addingTimeInterval(-35), meta: nil, agora: agora)
+        prova("Monitor local: Turno 2 em thinking/streaming após end_turn do Turno 1 continua trabalhando além de 15s",
+              s11?.estado == .trabalhando && s11?.titulo == "ONS EE")
+
+        // Cowork audit.jsonl com _audit_timestamp, system/init, tool_use_summary e result.
+        let auditRodando = """
+        {"type":"system","subtype":"init","_audit_timestamp":"\(t40)","cwd":"/sessions/work"}
+        {"type":"user","_audit_timestamp":"\(t35)","message":{"role":"user","content":"Pesquisar dados ONS EE"}}
+        {"type":"assistant","_audit_timestamp":"\(t35)","message":{"role":"assistant","content":[{"type":"text","text":"Consultando bases…"}]}}
+        {"type":"tool_use_summary","_audit_timestamp":"\(t35)","summary":"Read 3 files"}
+        """
+        let s12 = analisarCowork(metaData: Data(#"{"title":"ONS EE"}"#.utf8), auditTexto: auditRodando, desktopID: "local_audit1", mtime: agora.addingTimeInterval(-35), agora: agora)
+        let auditFim = auditRodando + "\n" + #"{"type":"result","_audit_timestamp":"\#(t5)","stop_reason":"end_turn","total_cost_usd":0.12}"#
+        let s13 = analisarCowork(metaData: Data(#"{"title":"ONS EE"}"#.utf8), auditTexto: auditFim, desktopID: "local_audit2", mtime: agora.addingTimeInterval(-5), agora: agora)
+        prova("Monitor local: Cowork audit.jsonl reconhece em andamento (_audit_timestamp/tool_use_summary) e fim de turno (result)",
+              s12?.estado == .trabalhando && s13?.estado == .concluida)
+
+        // Ferramenta autônoma (Agent / WebSearch / Read) executando há 25s continua trabalhando (não vira espera após 6s).
+        let t25 = iso.string(from: agora.addingTimeInterval(-25))
+        let agenteRodando = """
+        {"type":"user","timestamp":"\(t25)","message":{"role":"user","content":"Pesquisa aprofundada"}}
+        {"type":"assistant","timestamp":"\(t25)","message":{"role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","id":"tu_ag","name":"Agent","input":{"prompt":"Investigar arquitetura"}}]}}
+        """
+        let s14 = analisarClaudeJSONL(agenteRodando, idSessao: "sessao-agente", arquivo: u, mtime: agora.addingTimeInterval(-25), meta: nil, agora: agora)
+        prova("Monitor local: ferramenta autônoma (Agent) em execução há 25s permanece trabalhando em segundo plano",
+              s14?.estado == .trabalhando)
     }
 }

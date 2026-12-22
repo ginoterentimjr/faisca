@@ -274,6 +274,12 @@ enum ServicoConsumo {
         return expiradaReserva
     }
 
+    /// Leitura segura da credencial OAuth oficial do Claude Code apenas em arquivos locais (`~/.claude/.credentials.json` ou cópia 0600 da Faísca),
+    /// sem nunca acionar janelas de senha do Keychain em segundo plano.
+    static func lerCredencialOAuthSemKeychain() -> CredencialOAuth? {
+        lerCredencialOAuthArquivo()
+    }
+
     private static func executarSecurity(servico: String, conta: String?) -> CredencialOAuth? {
         let p = Process(), saida = Pipe(), erro = Pipe()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/security")
