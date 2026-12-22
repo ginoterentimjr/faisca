@@ -561,7 +561,18 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
 
     /// Os últimos recados do Dante e o que a Faísca fez com cada um, para o diagnóstico.
     private var historicoDante: [String] = []
+    /// O que ela sabe para escrever no vidro: agenda, entregas de hoje e o que chegou para o mural.
+    var mural: Mural {
+        if demonstracao { return Mural(agenda: [.init(titulo: "Reunião com a equipe | Zoom", inicio: Date().addingTimeInterval(40 * 60), diaInteiro: false)], entregasHoje: 3) }
+        return Mural(agenda: ajustes.vidroPessoal ? compromissos.map { .init(titulo: $0.titulo, inicio: $0.inicio, diaInteiro: $0.diaInteiro) } : [], entregasHoje: ajustes.vidroPessoal && hoje.dia == EstatisticaDoDia.hoje() ? hoje.total : 0,
+                     notas: ajustes.vidroPessoal ? Mural.ler() : [], podeCitar: ajustes.ocultarNaTransmissao)
+    }
+    private var escritas: [String] = []
+    func fraseDoVidro() -> String { let f = mural.escolher(evitando: escritas); escritas.append(f); if escritas.count > 14 { escritas.removeFirst() }; return f }
+
     private func receber(_ r: RecadoDante) {
+        if let n = Mural.nota(r) { if !demonstracao { Mural.guardar(n) }; return }
+        if !demonstracao, r.aviso == .danteRetorno { Mural.guardar(.init(tipo: .conquista, texto: r.titulo.replacingOccurrences(of: "Pronto: ", with: ""), quando: r.quando)) }
         let regra = ajustes.regra(r.aviso)
         let chama = regra.quando == .sempre || (regra.quando == .importantes && r.importante)
         let velho = Date().timeIntervalSince(r.quando) >= 12 * 3600
@@ -763,9 +774,9 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     // MARK: Silêncio, sons e notificações
 
     func silenciar(ate: Date?) { silencioAte = ate; if ate != nil { voz.calar() }; if ate == nil, !pedidos.isEmpty { pulsar.send() } }
-    func tocar(_ nome: String) {
+    func tocar(_ nome: String, volume v: Double = 1) {
         guard ajustes.som, !demonstracao, !emSilencio, let u = Bundle.main.url(forResource: nome, withExtension: "wav"), let s = NSSound(contentsOf: u, byReference: true) else { return }
-        s.volume = Float(ajustes.volume); s.play()
+        s.volume = Float(ajustes.volume * v); s.play()
     }
     private func notificar(_ p: Pedido) {
         guard ajustes.notificacao, !demonstracao else { return }

@@ -399,6 +399,18 @@ enum Testes {
                 let neutro = t.prop.hasPrefix("escala") ? 1.0 : 0; return abs((t.valores.first ?? 9) - neutro) < 0.001 && abs((t.valores.last ?? 9) - neutro) < 0.001 } } } ?? false)
         prova("Cenas: nenhuma trilha repetida no mesmo movimento", Esqueleto.carregar().map { e in cenas.allSatisfy { g in let c = (e.estados[g]?.trilhas ?? []).map { $0.no + "." + $0.prop }; return Set(c).count == c.count } } ?? false)
         prova("Cenas: vagalumes só à noite, e nada de cochilo no trabalho", !JanelaChita.elenco(trabalhando: false, hora: 14).contains("historia-vagalumes") && JanelaChita.elenco(trabalhando: false, hora: 21).contains("historia-vagalumes") && !JanelaChita.elenco(trabalhando: true, hora: 21).contains("historia-soneca") && !JanelaChita.elenco(trabalhando: false, hora: 21).contains("historia-sol"))
+        // O vidro: agenda, conquistas e elogios em frases curtas
+        var cd = DateComponents(); cd.year = 2026; cd.month = 12; cd.day = 22; cd.hour = 13; cd.minute = 20
+        let tarde = Calendar.current.date(from: cd)!, reuniao = Mural.Encontro(titulo: "Alinhamento do projeto | Zoom", inicio: tarde.addingTimeInterval(40 * 60), diaInteiro: false)
+        var mu = Mural(agora: tarde, agenda: [reuniao], entregasHoje: 4, notas: [.init(tipo: .elogio, texto: "Adorei a oficina!", quando: tarde), .init(tipo: .conquista, texto: "Proposta enviada", quando: tarde.addingTimeInterval(-9 * 86400))])
+        prova("Vidro: o compromisso próximo aparece com o tempo que falta", mu.frases()[.agenda]?.first == "Alinhamento do projeto em 40 min")
+        prova("Vidro: entregas de hoje e elogios, e o que passou de sete dias sai", mu.frases()[.conquista]?.first == "4 entregas hoje. rawr!" && mu.frases()[.elogio] == ["“Adorei a oficina!”"] && mu.frases()[.conquista]?.contains { $0.contains("Proposta") } == false)
+        prova("Vidro: com compromisso perto, a agenda vem primeiro", mu.escolher(evitando: [], sorte: { 0 }) == "Alinhamento do projeto em 40 min" && mu.escolher(evitando: ["Alinhamento do projeto em 40 min"], sorte: { 0 }) != "Alinhamento do projeto em 40 min")
+        mu.podeCitar = false
+        prova("Vidro: visível na transmissão, nenhum título aparece", !(mu.frases().values.flatMap { $0 } + mu.bilhetes()).contains { $0.contains("Alinhamento") || $0.contains("Adorei") })
+        prova("Vidro: a frase se divide em duas linhas equilibradas", Mural.linhas("Alinhamento do projeto em 40 min") == ["Alinhamento do", "projeto em 40 min"] && Mural.linhas("miau corporativo") == ["miau corporativo"])
+        let rm = RecadoDante(id: "m", titulo: "Que aula incrível!", texto: "", prioridade: 1, etiquetas: ["mural", "heart"], acoes: [], pagina: nil, quando: tarde)
+        prova("Vidro: o elogio que chega pelo Dante vai para o mural", Mural.nota(rm)?.tipo == .elogio && Mural.nota(RecadoDante.exemplo(.lembrete)) == nil)
         let telaP = NSRect(x: 0, y: 0, width: 1440, height: 900)
         prova("Passeio: no canto direito, ela anda para a esquerda", JanelaChita.rumoDoPasseio(NSRect(x: 1220, y: 8, width: 200, height: 220), tela: telaP, distancia: 80, sorteio: true) == -80)
         prova("Passeio: no canto esquerdo, ela anda para a direita", JanelaChita.rumoDoPasseio(NSRect(x: 10, y: 8, width: 200, height: 220), tela: telaP, distancia: 80, sorteio: false) == 80)

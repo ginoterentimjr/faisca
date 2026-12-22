@@ -110,6 +110,7 @@ final class JanelaChita {
         painel.contentView = conteudo
         arrumarControles(); posicionarInicial(); aplicar(central.ajustes)
         palco.mudar(central.estado, lenco: central.temAutonomia, contagem: central.pedidos.count)
+        palco.frase = { [weak central] in Mural.linhas(central?.fraseDoVidro() ?? "oi, Gino. só oi.") }; palco.bilhetes = { [weak central] in central?.mural.bilhetes() ?? [] }; palco.tocar = { [weak central] in central?.tocar($0, volume: 0.45) }
         agendarGesto()
 
         central.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in self?.atualizar() }.store(in: &assinaturas)
@@ -132,12 +133,14 @@ final class JanelaChita {
     /// Micro-histórias e gestos: a vida de chita que acontece por conta própria, com pausas entre uma cena e outra.
     private var proximoGesto: DispatchWorkItem?, passeio: (origem: NSPoint, volta: DispatchWorkItem)?, baralho: [String] = []
     nonisolated static let historias = ["bote", "borboleta", "novelo", "chuva", "vagalumes", "bolha", "soneca", "pesca", "disco", "presente", "cafe", "balao", "sol", "neve", "pipa", "musica",
-        "flor", "peixe", "cartola", "estrela", "corrida", "biscoito", "fantasma"].map { "historia-" + $0 }
+        "flor", "peixe", "cartola", "estrela", "corrida", "biscoito", "fantasma",
+        "vidro", "canetao", "postits", "faxina", "lampada", "tomada", "mosca"].map { "historia-" + $0 }
     nonisolated static let gestos = ["gesto-sentada", "gesto-foco", "gesto-alongar", "gesto-vigia", "gesto-passeio"]
     /// O elenco do momento: vagalumes, estrela cadente e fantasma só à noite, sol só de dia; trabalhando, ela não cochila.
     nonisolated static func elenco(trabalhando: Bool, hora: Int) -> [String] {
         let fora: Set<String> = (6..<18).contains(hora) ? ["historia-vagalumes", "historia-estrela", "historia-fantasma"] : ["historia-sol"]
-        return (historias + gestos).filter { !fora.contains($0) && !($0 == "historia-soneca" && trabalhando) }
+        // O vidro fala da sua agenda e das suas conquistas: por isso volta com mais frequência que as outras cenas.
+        return (historias + gestos + ["historia-vidro", "historia-canetao", "historia-vidro", "historia-postits"]).filter { !fora.contains($0) && !($0 == "historia-soneca" && trabalhando) }
     }
     private func agendarGesto(em espera: Double? = nil) {
         proximoGesto?.cancel(); proximoGesto = nil

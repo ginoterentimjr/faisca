@@ -94,6 +94,18 @@ Se ele aparece no app do ntfy do celular e não na Faísca, o problema está do 
 - **Queda do canal.** A Faísca anota o último sinal do canal (abertura, presença a cada 45 segundos ou recado) e, ao reconectar, pede ao ntfy tudo o que chegou desde esse momento. Nada se perde quando o Mac dorme ou troca de rede.
 - **Diagnóstico.** No botão direito da Faísca, **Diagnóstico das IAs** mostra se o canal está informado e ligado, a hora do último sinal e os últimos recados, com o que a Faísca fez com cada um (mostrado e falado, mostrado em silêncio ou guardado, e por qual regra).
 
+### O mural: conquistas, elogios e afazeres
+
+A Faísca escreve no vidro e em post-its o que motiva e o que está por vir. Para alimentar esse mural, o Dante publica no mesmo canal um aviso com `priority` 1 e a etiqueta `mural`, mais uma das três:
+
+| Etiqueta | Conteúdo | Exemplo de título |
+|---|---|---|
+| `trophy` | Conquista ou entrega concluída | "Proposta enviada" |
+| `heart` | Elogio recebido, com as palavras da pessoa | "Que aula incrível!" |
+| `dart` | Entrega ou tarefa que se aproxima | "Relatório até sexta" |
+
+Só o título é usado, com até 40 caracteres e sem nome de cliente. O aviso não chama, não fala e não aparece em "Recados do Dante"; fica no mural por sete dias. Sugestão: no máximo três por dia. As respostas a pedidos (prioridade 3 com `white_check_mark`) já entram como conquista.
+
 ## 7. Como manter este combinado
 
 Qualquer mudança de um dos lados (prioridade, etiqueta nova, botão novo, caminho novo da API) entra neste arquivo, no ramo `main` do repositório `faisca`, no mesmo dia da mudança. Quem mudar avisa o Gino, e o outro lado confere aqui antes de publicar.
