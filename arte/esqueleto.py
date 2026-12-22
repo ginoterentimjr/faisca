@@ -258,6 +258,8 @@ def historia(nome, dur, mostra, expressoes, roteiro, soltas=()):
         if pts[0][0] > 0: pts.insert(0, (0, pts[0][1] if no_ in mostra else base))
         if pts[-1][0] < dur: pts.append((dur, pts[-1][1]))
         assert all(x[0] < y[0] for x, y in zip(pts, pts[1:])), (nome, no_, prop)
+        # Escala zero exata não tem giro definido e pode soltar um quadro torto: o quase zero some do mesmo jeito.
+        if prop.startswith("escala"): pts = [(x, v or .001) for x, v in pts]
         trilhas.append(t(no_, prop, dur, [v for _, v in pts], [round(x / dur, 5) for x, _ in pts]))
     e = gesto(expressoes[0][1], dur, trilhas + list(soltas)); e["mostra"] = mostra; e["expressoes"] = expressoes; e["quadros"] = 60
     ESTADOS["historia-" + nome] = e
@@ -271,6 +273,7 @@ VIDA = [RESPIRA_TRONCO, ANTENA, LUZ_CALMA]
 # 1. O bote: some atrás do mato, só os olhos e o rabo à vista, e salta na direção de quem olha.
 historia("bote", 14, ["mato", "folhas"], [(0, "olhos_aberto"), (.8, "olhos_alerta"), (2.1, "olhos_aberto"), (5.2, "olhos_trabalha"), (8, "olhos_alerta"), (9.5, "olhos_feliz"), (12.6, "olhos_aberto")], {
     ("mato", "escalaY"): [(0, 0), (.3, 0), (.9, 1.1), (1.15, .95), (1.4, 1), (7.95, 1), (8.2, .3), (8.6, 0)],
+    ("mato", "opacidade"): [(0, 0), (.3, 0), (.35, 1), (8.4, 1), (8.6, 0)],
     ("mato", "rotacao"): [(0, 0), (2.2, 0)] + vaivem(2.6, 4, .35, -.8, .8) + vaivem(6.2, 7.5, .13, -1.3, 1.3),
     ("tudo", "y"): [(0, 0), (1.3, 0), (1.5, -8), (2.2, 152), (3.7, 152), (4, 218), (4.7, 218), (5, 148), (7.5, 154), (7.85, 178), (8.15, 46), (9, 48), (9.35, 0), (9.5, 6), (9.7, 0)],
     ("tudo", "x"): [(0, 0), (6.2, 0)] + vaivem(6.3, 7.5, .13, -4, 4),
@@ -451,13 +454,18 @@ historia("pipa", 14, ["pipa"], [(0, "olhos_aberto"), (1.6, "olhos_feliz"), (5, "
     ("braco_d", "rotacao"): [(0, 0), (.6, 0), (1.2, -98), (8.7, -108), (9.4, -60), (10.4, -60), (10.8, -128), (11.1, -106), (11.4, -128), (11.7, -106), (12.2, 0)], ("braco_e", "rotacao"): [(0, 0), (5, 0), (5.6, 40), (8.6, 60), (9.3, 0)],
     ("olhar", "x"): [(0, 0), (1.4, 9), (11.8, 9), (12.4, 0)], ("olhar", "y"): [(0, 0), (1.4, -8), (11.8, -8), (12.4, 0)], ("cauda", "rotacao"): RABO(14, .4), **orelhas([(0, 0), (5, 0), (5.4, -12), (8.8, -12), (9.2, 0)])}, VIDA)
 
+def notas(n, at, dur=15, ciclo=2.8):
+    """Cada nota sobe em ciclos inteiros e some antes do fim da música."""
+    p = [(0, 0)]
+    while at + ciclo <= dur - .4: p += [(at + ciclo * x + (.001 if x == 0 else 0), v) for x, v in ((0, 0), (.2, 1), (.6, 1), (1, 0))]; at += ciclo
+    p.append((dur, 0)); return t(n, "opacidade", dur, [v for _, v in p], [round(x / dur, 5) for x, _ in p])
 # 16. A pista de dança: fones, notas no ar e gingado.
 historia("musica", 15, ["fones", "nota1", "nota2", "nota3"], [(0, "olhos_aberto"), (1.6, "olhos_feliz"), (7, "olhos_dorme"), (9.4, "olhos_feliz"), (14.2, "olhos_aberto")], {
     ("fones", "y"): [(0, -260), (.6, -260), (1.3, 8), (1.6, 0), (13, 0), (13.7, -260)],
     ("tudo", "rotacao"): [(0, 0), (1.8, 0)] + vaivem(2, 12.6, .5, -6, 6), ("tudo", "y"): [(0, 0), (1.8, 0)] + vaivem(2, 12.6, .25, -7, 0), ("cabeca", "rotacao"): [(0, 0), (1.8, 0)] + vaivem(2, 12.6, .5, 7, -7),
     ("braco_e", "rotacao"): [(0, 0), (2, 0)] + vaivem(2.4, 7, .5, 60, 10, 20) + vaivem(7.4, 12.6, .5, 132, 104), ("braco_d", "rotacao"): [(0, 0), (2, 0)] + vaivem(2.4, 7, .5, -10, -60, -20) + vaivem(7.4, 12.6, .5, -104, -132),
     ("cauda", "rotacao"): [(0, 0)] + vaivem(2, 12.6, .25, -10, 14)},
-    [x for n_, px, at in (("nota1", -168, 1.8), ("nota2", 160, 2.6), ("nota3", 176, 3.6)) for x in (t(n_, "y", 2.8, [60, -190], None, at, "linear"), t(n_, "x", 2.8, [px, px - 14, px + 10, px], None, at), t(n_, "opacidade", 2.8, [0, 1, 1, 0], [0, .2, .6, 1], at))] + [t("luz", "opacidade", .5, [.3, 1, .3])])
+    [x for n_, px, at in (("nota1", -168, 1.8), ("nota2", 160, 2.6), ("nota3", 176, 3.6)) for x in (t(n_, "y", 2.8, [60, -190], None, at, "linear"), t(n_, "x", 2.8, [px, px - 14, px + 10, px], None, at), notas(n_, at))] + [t("luz", "opacidade", .5, [.3, 1, .3])])
 
 # 17. O jardim: rega a terra, nasce uma flor, e ela se apaixona.
 historia("flor", 15, ["flor", "rega", "pingos"], [(0, "olhos_aberto"), (4.6, "olhos_alerta"), (7, "olhos_coracao"), (9.4, "olhos_dorme"), (11, "olhos_coracao"), (13, "olhos_feliz"), (14.3, "olhos_aberto")], {
