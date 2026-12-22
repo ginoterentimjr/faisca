@@ -369,9 +369,24 @@ enum Testes {
             Trabalho(id: "claude:abc", ia: Catalogo.claude, titulo: "Pasta gino", app: "Claude", endereco: nil, desde: agoraT.addingTimeInterval(-30)),
             Trabalho(id: "local:claude:abc", ia: Catalogo.claude, titulo: "ONS EE", app: "Claude", endereco: URL(string: "claude://claude.ai/epitaxy/local_abc"), desde: agoraT.addingTimeInterval(-20)),
             Trabalho(id: "tela:claude:Claude", ia: Catalogo.claude, titulo: "Claude", app: "Claude", endereco: nil, desde: agoraT.addingTimeInterval(-10)),
+            Trabalho(id: "tela:claude:Recursos", ia: Catalogo.claude, titulo: "Recursos", app: "Claude", endereco: nil, desde: agoraT.addingTimeInterval(-5)),
         ])
         prova("Consolidação de trabalhos: elimina títulos genéricos e prioriza o nome real ONS EE sem duplicar a sessão",
               consolidados.count == 1 && consolidados[0].titulo == "ONS EE" && consolidados[0].id == "local:claude:abc")
+        let nosComRecursos = [
+            NoAX(el: nil, papel: "AXGroup", texto: "", pai: -1, sub: "AXLandmarkMain"),
+            NoAX(el: nil, papel: "AXHeading", texto: "Recursos", pai: 0),
+            NoAX(el: nil, papel: "AXHeading", texto: "Analisando arquivos da planilha", pai: 0),
+            NoAX(el: nil, papel: "AXGroup", texto: "", pai: -1, sub: "AXLandmarkNavigation"),
+            NoAX(el: nil, papel: "AXLink", texto: "Recursos", pai: 3, url: "https://claude.ai/resources"),
+            NoAX(el: nil, papel: "AXImage", texto: "", pai: 4, classes: "bg-amber-400 rounded-full"),
+            NoAX(el: nil, papel: "AXLink", texto: "ONS EE", pai: 3, url: "https://claude.ai/chat/11111111-2222-3333-4444-555555555555"),
+        ]
+        prova("Título da conversa: ignora item de menu Recursos e cabeçalhos de ação, casando ONS EE pela URL",
+              Detector.tituloConversaAberta(nos: nosComRecursos, lateral: [], tituloBase: "Claude", ia: Catalogo.claude, paginaURL: "https://claude.ai/chat/11111111-2222-3333-4444-555555555555") == "ONS EE"
+              && !Detector.girando(nosComRecursos).contains("Recursos")
+              && !Detector.titulos(nosComRecursos).contains("Recursos")
+              && !AprendizLista.linhas(nosComRecursos).map(\.nome).contains("Recursos"))
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
         let noite = cal.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 23))!
         prova("Autonomia da noite termina na manhã seguinte", cal.dateComponents([.day, .hour], from: Autonomias.proximaHora(9, depoisDe: noite, calendario: cal)) == DateComponents(day: 21, hour: 9))

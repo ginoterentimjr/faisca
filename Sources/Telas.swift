@@ -6,6 +6,8 @@ struct NoAX {
     var el: AXUIElement?; var papel: String; var texto: String; var pai: Int
     /// Papel complementar (AXLandmarkNavigation, AXLandmarkMain…) e classes da página, quando o aplicativo é feito para a web.
     var sub = "", classes = ""
+    /// Endereço associado a links da barra lateral e à AXWebArea (usado para casar a conversa aberta pelo UUID).
+    var url = ""
 }
 
 enum Detector {
@@ -90,7 +92,7 @@ enum Detector {
         for i in nos.indices where indicador(nos[i]) || (botao(nos[i]) && ehParar(nos[i].texto)) {
             guard let l = linha(nos, i) else { continue }
             let t = nomeDaLinha(nos[l].texto.replacingOccurrences(of: nos[i].texto, with: "").trimmingCharacters(in: CharacterSet(charactersIn: ",·: ")))
-            if t.count > 2, !ehAndamento(t), !r.contains(t) { r.append(t) }
+            if t.count > 2, !ehAndamento(t), !ehItemDeMenu(t, url: nos[l].url), !r.contains(t) { r.append(t) }
         }
         // Um indicador que aparece em quase todas as linhas é enfeite, e não sinal de trabalho.
         let linhas = nos.filter { $0.papel == "AXLink" }.count
@@ -117,7 +119,7 @@ enum Detector {
         for i in nos.indices where atencao(nos[i]) {
             guard let l = linha(nos, i) else { continue }
             let t = nomeDaLinha(nos[l].texto.replacingOccurrences(of: nos[i].texto, with: "").trimmingCharacters(in: CharacterSet(charactersIn: ",·: ")))
-            if t.count > 2, !ehEspera(t) {
+            if t.count > 2, !ehEspera(t), !ehItemDeMenu(t, url: nos[l].url) {
                 let sig = nos[i].texto.isEmpty ? "cls:" + nos[i].classes : "txt:" + limpo(nos[i].texto)
                 achados.append((t, sig))
             }
@@ -136,15 +138,52 @@ enum Detector {
     /// Conversas em andamento na lista: pelo texto e pelos indicadores.
     static func emAndamento(_ nos: [NoAX], desde: Int = 140) -> [String] { var r = naLista(nos, desde: desde); for t in girando(nos) where !r.contains(t) { r.append(t) }; return r }
     /// Todas as conversas listadas: quem sai da lista dos que trabalham e continua aqui terminou.
-    static func titulos(_ nos: [NoAX]) -> Set<String> { Set(nos.filter { $0.papel == "AXLink" && $0.texto.count > 2 }.prefix(300).map { nomeDaLinha($0.texto) }) }
+    static func titulos(_ nos: [NoAX]) -> Set<String> {
+        Set(nos.filter { $0.papel == "AXLink" && $0.texto.count > 2 }.prefix(300).compactMap { n in
+            let nome = nomeDaLinha(n.texto)
+            return ehItemDeMenu(nome, url: n.url) ? nil : nome
+        })
+    }
 
     private static let rotulosGenericosTela: Set<String> = [
         "claude", "claude desktop", "claude code", "claude web",
         "chatgpt", "codex", "manus",
-        "new chat", "nova conversa", "novo chat", "untitled", "sem título", "sem titulo",
+        "new chat", "nova conversa", "novo chat", "novo bate-papo", "new conversation",
+        "untitled", "sem título", "sem titulo",
+        "recursos", "resources", "funcionalidades", "features",
         "projects", "projetos", "artifacts", "artefatos", "recents", "recentes",
-        "chats", "conversas", "code", "cowork", "share", "compartilhar", "settings", "ajustes"
+        "chats", "conversas", "bate-papos", "code", "código", "codigo", "cowork", "chat",
+        "com estrela", "starred", "favoritos", "favorites",
+        "personalizar", "customize", "habilidades", "skills",
+        "conectores", "connectors", "integrações", "integracoes", "integrations",
+        "ferramentas", "tools", "extensões", "extensoes", "extensions", "plugins", "mcp",
+        "progresso", "progress", "contexto", "context", "arquivos", "files", "tarefas", "tasks",
+        "biblioteca", "library", "explorar", "explore", "descobrir", "discover",
+        "share", "compartilhar", "settings", "ajustes", "configurações", "configuracoes",
+        "modelos", "models", "plano", "plan", "faturamento", "billing",
+        "ajuda", "help", "feedback", "conta", "account", "perfil", "profile",
+        "novidades", "updates", "documentação", "documentacao", "docs",
+        "apps", "aplicativos", "espaços", "espacos", "spaces", "pastas", "folders",
+        "buscar", "pesquisar", "search", "início", "inicio", "home"
     ]
+    private static let rotasDeMenu: Set<String> = [
+        "resources", "recursos", "projects", "project", "artifacts", "artifact",
+        "settings", "new", "recents", "customize", "skills", "connectors",
+        "integrations", "features", "library", "chats", "billing", "account",
+        "profile", "help", "discover", "explore", "mcp", "plugins", "upgrade"
+    ]
+    /// Identifica itens de menu lateral ou títulos de painéis da interface (ex.: "Recursos", "Projetos", "Artefatos")
+    /// que nunca devem ser tratados como nomes de conversas em execução.
+    static func ehItemDeMenu(_ t: String, url: String = "") -> Bool {
+        let l = limpo(t)
+        if l.count < 2 || rotulosGenericosTela.contains(l) { return true }
+        if !url.isEmpty, let u = URL(string: url), !ConversaIA.ehConversa(u) {
+            let comps = u.pathComponents.filter { $0 != "/" }.map { $0.lowercased() }
+            if let primeiro = comps.first, rotasDeMenu.contains(primeiro) { return true }
+            if comps.isEmpty { return true }
+        }
+        return false
+    }
     private static func limparSufixoIA(_ t: String, ia: IA) -> String {
         var s = t.trimmingCharacters(in: .whitespacesAndNewlines)
         for sep in [" - ", " | ", " – ", " — ", " \\ ", " · "] {
@@ -155,7 +194,15 @@ enum Detector {
     }
     private static func ehTituloGenericoTela(_ t: String, ia: IA) -> Bool {
         let l = limpo(t)
-        return l.count < 2 || l == limpo(ia.nome) || rotulosGenericosTela.contains(l)
+        return l.count < 2 || l == limpo(ia.nome) || ehItemDeMenu(l)
+    }
+    /// Extrai o código único da conversa a partir da URL (ex.: UUID de /chat/<uuid>, /code/<id>, /epitaxy/<id>, /c/<uuid>).
+    private static func codigoDaURL(_ urlStr: String?) -> String? {
+        guard let s = urlStr, !s.isEmpty, let u = URL(string: s) else { return nil }
+        let comps = u.pathComponents.filter { $0 != "/" }
+        guard comps.count >= 2, let ultimo = comps.last, ultimo.count >= 8 else { return nil }
+        if rotasDeMenu.contains(comps[0].lowercased()) { return nil }
+        return ultimo.lowercased()
     }
     private static func temClasseAtiva(_ classes: String) -> Bool {
         for tok in classes.split(separator: " ") {
@@ -169,19 +216,34 @@ enum Detector {
     }
     /// Resolve o nome real da conversa aberta na janela (especialmente em aplicativos Electron como o Claude Desktop,
     /// onde `AXWebArea` / `AXWindow` pode manter o nome da conversa anterior ou ficar em "Claude").
-    static func tituloConversaAberta(nos: [NoAX], lateral: [NoAX], tituloBase: String, ia: IA) -> String {
+    static func tituloConversaAberta(nos: [NoAX], lateral: [NoAX], tituloBase: String, ia: IA, paginaURL: String? = nil) -> String {
         let base = limparSufixoIA(tituloBase, ia: ia)
         let barra = lateral.isEmpty ? nos : lateral
+
+        // 0) Correspondência exata pela URL/UUID da conversa aberta com o link real na barra lateral:
+        // 100% imune a títulos presos no Electron, itens de menu ("Recursos") ou cabeçalhos do que a IA está fazendo.
+        if let cod = codigoDaURL(paginaURL) {
+            for fonte in [lateral, nos] {
+                for n in fonte where n.papel == "AXLink" && !n.url.isEmpty {
+                    guard let codLink = codigoDaURL(n.url), codLink == cod else { continue }
+                    let nome = nomeDaLinha(n.texto)
+                    if !ehTituloGenericoTela(nome, ia: ia) {
+                        return nome.aparado(70)
+                    }
+                }
+            }
+        }
+
         var mapaListados: [String: String] = [:]
         for t in titulos(barra) where !ehTituloGenericoTela(t, ia: ia) {
             mapaListados[limpo(t)] = t
         }
 
-        // 1) Cabeçalho da área principal (botão de título da conversa ou AXHeading) que coincide exatamente com uma conversa da lista lateral.
-        // Mesmo se o Electron deixar AXWebArea preso na conversa antiga, o botão do topo mostra a conversa aberta agora.
+        // 1) Botão de título no topo da área principal que coincide exatamente com uma conversa real da lista lateral.
+        // Percorre de trás para frente porque `colher` lê o fim da página primeiro e o topo por último.
         if !mapaListados.isEmpty {
-            let papeisCabecalho: Set<String> = ["AXButton", "AXMenuButton", "AXPopUpButton", "AXHeading"]
-            for i in nos.indices where papeisCabecalho.contains(nos[i].papel) {
+            let papeisCabecalho: Set<String> = ["AXButton", "AXMenuButton", "AXPopUpButton"]
+            for i in nos.indices.reversed() where papeisCabecalho.contains(nos[i].papel) {
                 let txt = nomeDaLinha(nos[i].texto)
                 guard txt.count >= 2, txt.count <= 90, !ehTituloGenericoTela(txt, ia: ia) else { continue }
                 let acima = cadeia(nos, i)
@@ -197,7 +259,7 @@ enum Detector {
         var ativas: [String] = []
         for i in barra.indices where barra[i].papel == "AXLink" || barra[i].papel == "AXRow" {
             let nome = nomeDaLinha(barra[i].texto)
-            guard nome.count >= 2, !ehTituloGenericoTela(nome, ia: ia) else { continue }
+            guard nome.count >= 2, !ehItemDeMenu(nome, url: barra[i].url), !ehTituloGenericoTela(nome, ia: ia) else { continue }
             let paiAtivo = barra[i].pai >= 0 && temClasseAtiva(barra[barra[i].pai].classes)
             if temClasseAtiva(barra[i].classes) || paiAtivo {
                 if !ativas.contains(nome) { ativas.append(nome) }
@@ -207,28 +269,19 @@ enum Detector {
             return ativas[0].aparado(70)
         }
 
-        // 3) Se o título base ainda é genérico ("Claude", "New chat", vazio), usa o primeiro título (AXHeading) da área principal.
-        if ehTituloGenericoTela(base, ia: ia) {
-            for i in nos.indices where nos[i].papel == "AXHeading" {
-                let txt = nos[i].texto.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard txt.count >= 2, txt.count <= 80, !ehTituloGenericoTela(txt, ia: ia) else { continue }
-                let acima = cadeia(nos, i)
-                if acima.contains(where: { nos[$0].sub == "AXLandmarkNavigation" || nos[$0].papel == "AXOutline" }) { continue }
-                return txt.aparado(70)
-            }
-        }
-
-        return (base.isEmpty ? ia.nome : base).aparado(70)
+        // Nunca usa AXHeading genérico da área principal (que costuma ser painel lateral como "Recursos" ou etapas do que a IA está fazendo).
+        if ehTituloGenericoTela(base, ia: ia) { return ia.nome }
+        return base.aparado(70)
     }
     /// Conversas marcadas na lista lateral (em execução ou à espera de você), mesmo sem estarem abertas.
     static func naLista(_ nos: [NoAX], _ marca: (String) -> Bool = ehAndamento, desde: Int = 140) -> [String] {
         let itens: Set<String> = ["AXLink", "AXRow", "AXButton", "AXCell"]; var r: [String] = []
-        func juntar(_ t: String) { let s = t.aparado(70); if s.count > 2, !marca(s), !r.contains(s) { r.append(s) } }
+        func juntar(_ t: String, url: String = "") { let s = t.aparado(70); if s.count > 2, !marca(s), !ehItemDeMenu(s, url: url), !r.contains(s) { r.append(s) } }
         for (i, n) in nos.enumerated() {
-            if itens.contains(n.papel), let v = n.texto.range(of: #"[,·:(]\s*[^,·:()]{4,40}\)?$"#, options: .regularExpression), marca(String(n.texto[v]).trimmingCharacters(in: CharacterSet(charactersIn: ",·:() "))) { juntar(String(n.texto[..<v.lowerBound])); continue }
+            if itens.contains(n.papel), let v = n.texto.range(of: #"[,·:(]\s*[^,·:()]{4,40}\)?$"#, options: .regularExpression), marca(String(n.texto[v]).trimmingCharacters(in: CharacterSet(charactersIn: ",·:() "))) { juntar(String(n.texto[..<v.lowerBound]), url: n.url); continue }
             guard i >= desde || n.papel != "AXStaticText", !n.texto.isEmpty, n.texto.count <= 52, marca(n.texto) else { continue }
             var p = n.pai, passos = 0
-            while p >= 0, passos < 5 { if itens.contains(nos[p].papel), !nos[p].texto.isEmpty { juntar(nos[p].texto.replacingOccurrences(of: n.texto, with: "").trimmingCharacters(in: CharacterSet(charactersIn: ",·: "))); break }; p = nos[p].pai; passos += 1 }
+            while p >= 0, passos < 5 { if itens.contains(nos[p].papel), !nos[p].texto.isEmpty { juntar(nos[p].texto.replacingOccurrences(of: n.texto, with: "").trimmingCharacters(in: CharacterSet(charactersIn: ",·: ")), url: nos[p].url); break }; p = nos[p].pai; passos += 1 }
         }
         return r
     }
@@ -355,6 +408,7 @@ final class FonteTelas {
                     let lat = lerLateral(laterais[cj] ?? [])
                     if lat.isEmpty, laterais[cj]?.isEmpty == false { laterais[cj] = nil }
                     let web = nos.first { $0.papel == "AXWebArea" && !$0.texto.isEmpty }?.texto
+                    let paginaStr = nos.first { $0.papel == "AXWebArea" && !$0.url.isEmpty }?.url
                     let win = Self.texto(j, kAXTitleAttribute)
                     let baseBruta: String
                     if let w = web, let jw = win, !jw.isEmpty,
@@ -364,7 +418,7 @@ final class FonteTelas {
                     } else {
                         baseBruta = web ?? (win ?? nome)
                     }
-                    let t = Detector.tituloConversaAberta(nos: nos, lateral: lat, tituloBase: baseBruta, ia: ia)
+                    let t = Detector.tituloConversaAberta(nos: nos, lateral: lat, tituloBase: baseBruta, ia: ia, paginaURL: paginaStr)
                     visoes.append(visao(nos, lateral: lat, titulo: t, ia: ia, app: nome, pid: pid, url: nil, funda: funda, janela: cj))
                     if funda && vez % 18 == 1 { colherConversas(nos, ia) }
                 }
@@ -374,7 +428,7 @@ final class FonteTelas {
                     guard let (area, url) = areaWeb(j), let host = url.host, let ia = Catalogo.porSite(host), ajustes.ligada(ia) else { continue }
                     let baseWeb = (Self.texto(area, kAXTitleAttribute) ?? Self.texto(area, kAXDescriptionAttribute) ?? ia.nome)
                     let nos = colher(area)
-                    let t = Detector.tituloConversaAberta(nos: nos, lateral: [], tituloBase: baseWeb, ia: ia)
+                    let t = Detector.tituloConversaAberta(nos: nos, lateral: [], tituloBase: baseWeb, ia: ia, paginaURL: url.absoluteString)
                     visoes.append(visao(nos, lateral: [], titulo: t, ia: ia, app: nome, pid: pid, url: url, funda: true, janela: "\(pid)@\(host)")); if vez % 18 == 1 { colherConversas(nos, ia) }
                 }
             }
@@ -443,6 +497,8 @@ final class FonteTelas {
         for t in pelaLista.esperando where !esperas.contains(t) { esperas.append(t) }
         lista = lista.filter { !esperas.contains($0) }
         for t in pelaLista.trabalhando where !lista.contains(t) && !esperas.contains(t) { lista.append(t) }
+        lista = lista.filter { !Detector.ehItemDeMenu($0) }
+        esperas = esperas.filter { !Detector.ehItemDeMenu($0) }
         let pagina = url ?? nos.first { $0.papel == "AXWebArea" && $0.el != nil }.flatMap { Self.endereco($0.el!) }.flatMap { $0.host.flatMap(Catalogo.porSite) == ia ? $0 : nil }
         if querRelatorio != nil {
             let botoes = nos.prefix(260).filter { Detector.botao($0) && !$0.texto.isEmpty }.map { $0.texto.aparado(34) }
@@ -559,7 +615,8 @@ final class FonteTelas {
             let filhos = a[4] as? [AXUIElement] ?? []
             // Botões da web costumam guardar o rótulo num texto interno.
             if t.isEmpty, papel == "AXButton" || papel == "AXMenuButton" { t = filhos.prefix(4).compactMap { Self.texto($0, kAXValueAttribute) ?? Self.texto($0, kAXTitleAttribute) }.joined(separator: " ") }
-            nos.append(NoAX(el: e, papel: papel, texto: String(t.prefix(1200)), pai: pai, sub: a[5] as? String ?? "", classes: ((a[6] as? [String]) ?? []).joined(separator: " ").lowercased().aparado(240)))
+            let urlStr = (papel == "AXLink" || papel == "AXWebArea") ? (Self.endereco(e)?.absoluteString ?? "") : ""
+            nos.append(NoAX(el: e, papel: papel, texto: String(t.prefix(1200)), pai: pai, sub: a[5] as? String ?? "", classes: ((a[6] as? [String]) ?? []).joined(separator: " ").lowercased().aparado(240), url: urlStr))
             let eu = nos.count - 1
             if papel == "AXTextArea" || papel == "AXTextField" || papel == "AXMenuBar" { continue }
             // O fim da conversa é onde os pedidos aparecem: ele é lido primeiro.

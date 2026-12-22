@@ -295,9 +295,14 @@ final class MonitorSessoesLocais {
         let comuns: Set<String> = [
             "claude", "claude desktop", "claude code", "claude web",
             "chatgpt", "codex", "manus",
-            "new chat", "nova conversa", "untitled", "sem título", "sem titulo",
+            "new chat", "nova conversa", "novo chat", "novo bate-papo", "untitled", "sem título", "sem titulo",
             "new conversation", "new session", "nova sessão", "nova sessao",
-            "chat", "code", "cowork"
+            "chat", "code", "código", "codigo", "cowork",
+            "recursos", "resources", "projetos", "projects", "artefatos", "artifacts",
+            "progresso", "progress", "contexto", "context", "arquivos", "files", "tarefas", "tasks",
+            "recentes", "recents", "conversas", "bate-papos", "chats",
+            "personalizar", "customize", "habilidades", "skills", "conectores", "connectors",
+            "configurações", "configuracoes", "settings", "ajustes"
         ]
         if comuns.contains(l) { return true }
         return l.hasPrefix("pasta ") || l.hasPrefix("sessão ") || l.hasPrefix("sessao ") || l.hasPrefix("conversa ")
@@ -306,7 +311,12 @@ final class MonitorSessoesLocais {
     /// Escolhe o melhor título entre campos de metadados, priorizando títulos reais (não genéricos).
     private static func melhorTituloDeMetadado(_ o: [String: Any]) -> String {
         let chaves = ["customTitle", "custom_title", "sessionTitle", "session_title", "chatTitle", "displayName", "title", "name", "summary"]
-        let candidatos = chaves.compactMap { (o[$0] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        var candidatos = chaves.compactMap { (o[$0] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        for subChave in ["session", "metadata", "chat"] {
+            if let sub = o[subChave] as? [String: Any] {
+                candidatos += chaves.compactMap { (sub[$0] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            }
+        }
         if let real = candidatos.first(where: { !ehTituloGenerico($0) }) { return real }
         return candidatos.first ?? ""
     }
@@ -346,7 +356,7 @@ final class MonitorSessoesLocais {
 
     /// Lê os metadados da aba Code do Claude Desktop (`claude-code-sessions/**/*.json`).
     static func lerMetadadosClaudeDesktop(em raiz: URL, agora: Date = Date()) -> [MetadadoClaudeDesktop] {
-        let arquivos = recentes(em: raiz, extensao: "json", profundidadeMax: 5, janela: 86400 * 3, limite: 80, agora: agora)
+        let arquivos = recentes(em: raiz, extensao: "json", profundidadeMax: 5, janela: 86400 * 30, limite: 250, agora: agora)
         return arquivos.compactMap { (u, mtime, size) in
             guard size > 0, size <= 1_048_576,
                   let d = try? Data(contentsOf: u),
@@ -555,9 +565,12 @@ final class MonitorSessoesLocais {
         let idade = max(0, agora.timeIntervalSince(ultimaData))
 
         // Se ainda não há título real (conversa longa cuja cauda perdeu o início), tenta extrair da cabeça do arquivo.
+        // Quando textoCabeca foi passado (arquivo > 140 KB), o prompt da cabeça representa o assunto inicial real,
+        // e não o último comando intermediário da cauda ("o que está fazendo agora").
         let metaTitulo = meta?.titulo ?? ""
         let indiceTitulo = tituloIndice ?? ""
-        if ehTituloGenerico(tituloExplicito) && ehTituloGenerico(metaTitulo) && ehTituloGenerico(tituloResumo) && ehTituloGenerico(indiceTitulo) && ehTituloGenerico(tituloPrompt),
+        var tituloCabeca = ""
+        if ehTituloGenerico(tituloExplicito) && ehTituloGenerico(metaTitulo) && ehTituloGenerico(indiceTitulo),
            let textoCabeca, !textoCabeca.isEmpty {
             for linha in textoCabeca.split(separator: "\n") {
                 guard linha.first == "{",
@@ -566,15 +579,15 @@ final class MonitorSessoesLocais {
                 extrairTituloExplicitoDeLinha(obj, tipo: tipo)
                 let msg = (obj["message"] as? [String: Any]) ?? obj
                 let role = (msg["role"] as? String) ?? tipo
-                if role == "user", tituloPrompt.isEmpty {
+                if role == "user", tituloCabeca.isEmpty {
                     if let content = msg["content"] as? String {
                         let limpo = content.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !limpo.isEmpty && !limpo.hasPrefix("<") && !ehTituloGenerico(limpo) { tituloPrompt = limpo.aparado(70) }
+                        if !limpo.isEmpty && !limpo.hasPrefix("<") && !ehTituloGenerico(limpo) { tituloCabeca = limpo.aparado(70) }
                     } else if let blocos = msg["content"] as? [[String: Any]] {
                         for b in blocos where (b["type"] as? String) == "text" {
                             if let t = b["text"] as? String {
                                 let limpo = t.trimmingCharacters(in: .whitespacesAndNewlines)
-                                if !limpo.isEmpty && !limpo.hasPrefix("<") && !ehTituloGenerico(limpo) { tituloPrompt = limpo.aparado(70); break }
+                                if !limpo.isEmpty && !limpo.hasPrefix("<") && !ehTituloGenerico(limpo) { tituloCabeca = limpo.aparado(70); break }
                             }
                         }
                     }
@@ -582,9 +595,9 @@ final class MonitorSessoesLocais {
             }
         }
 
-        // Prioridade: último título explícito/renomeação no JSONL > metadado do Claude Desktop > sessions-index.json > primeiro prompt > pasta.
+        // Prioridade: renomeação explícita no JSONL > metadado do Claude Desktop > sessions-index.json > summary > prompt inicial (cabeça) > prompt da cauda > pasta.
         var titulo = ""
-        for candidato in [tituloExplicito, metaTitulo, tituloResumo, indiceTitulo, tituloPrompt] {
+        for candidato in [tituloExplicito, metaTitulo, indiceTitulo, tituloResumo, tituloCabeca, tituloPrompt] {
             if !ehTituloGenerico(candidato) { titulo = candidato.aparado(70); break }
         }
         if titulo.isEmpty {
@@ -640,11 +653,12 @@ final class MonitorSessoesLocais {
     private func varrerCowork(em raiz: URL, agora: Date) -> [Sessao] {
         let fm = FileManager.default
         guard fm.fileExists(atPath: raiz.path) else { return [] }
-        let jsons = Self.recentes(em: raiz, extensao: "json", profundidadeMax: 5, janela: 7200, limite: 24, agora: agora)
+        // Mantém janela de 30 dias para os metadados `local_*.json` (conversas criadas antes, mas ainda ativas em `audit.jsonl`).
+        let todosJsons = Self.recentes(em: raiz, extensao: "json", profundidadeMax: 5, janela: 86400 * 30, limite: 250, agora: agora)
             .filter { $0.0.lastPathComponent.hasPrefix("local_") }
         var saida: [Sessao] = []
         var auditsVistos = Set<String>()
-        for (u, mtime, size) in jsons {
+        for (u, mtime, size) in todosJsons {
             let base = u.deletingPathExtension().lastPathComponent // local_<uuid>
             let uuid = String(base.dropFirst("local_".count))
             let dirPai = u.deletingLastPathComponent()
@@ -657,8 +671,10 @@ final class MonitorSessoesLocais {
             let auditAttrs = audit.flatMap { try? fm.attributesOfItem(atPath: $0.path) }
             let auditMtime = (auditAttrs?[.modificationDate] as? Date) ?? mtime
             let auditSize = (auditAttrs?[.size] as? UInt64) ?? 0
-            if let a = audit { auditsVistos.insert(a.path) }
             let mFinal = max(mtime, auditMtime)
+            // Só processa se o metadado OU o audit.jsonl teve atividade nas últimas 2 horas.
+            guard agora.timeIntervalSince(mFinal) <= 7200 else { continue }
+            if let a = audit { auditsVistos.insert(a.path) }
             let metaData = lerDadosComCache(u, mtime: mtime, size: size)
             let auditTexto = audit.flatMap { lerCaudaComCache($0, mtime: auditMtime, size: auditSize) }
             if let s = Self.analisarCowork(metaData: metaData, auditTexto: auditTexto, desktopID: base, mtime: mFinal, agora: agora) {
@@ -669,13 +685,9 @@ final class MonitorSessoesLocais {
         let avulsos = Self.recentes(em: raiz, extensao: "jsonl", profundidadeMax: 5, janela: 7200, limite: 20, agora: agora)
         for (u, mtime, size) in avulsos where !auditsVistos.contains(u.path) {
             let idDir = u.deletingLastPathComponent().lastPathComponent
-            let desktopID = idDir.hasPrefix("local_") ? idDir : "local_" + idDir
             let dirAvo = u.deletingLastPathComponent().deletingLastPathComponent()
-            let candidatosMeta = [
-                dirAvo.appendingPathComponent("\(desktopID).json"),
-                u.deletingLastPathComponent().appendingPathComponent("\(desktopID).json"),
-            ]
-            let metaArq = candidatosMeta.first { fm.fileExists(atPath: $0.path) }
+            let metaArq = Self.acharMetadadoCowork(paraPasta: idDir, em: [dirAvo, u.deletingLastPathComponent()], candidatos: todosJsons.map(\.0))
+            let desktopID = metaArq?.deletingPathExtension().lastPathComponent ?? (idDir.hasPrefix("local_") ? idDir : "local_" + idDir)
             let metaDados = metaArq.flatMap { arq -> Data? in
                 let attrs = try? fm.attributesOfItem(atPath: arq.path)
                 let mm = (attrs?[.modificationDate] as? Date) ?? mtime
@@ -694,6 +706,18 @@ final class MonitorSessoesLocais {
             if !saida.contains(where: { $0.id == s.id }) { saida.append(s) }
         }
         return saida
+    }
+
+    /// Associa uma pasta de `audit.jsonl` (muitas vezes só o prefixo de 8 caracteres do UUID) ao arquivo `local_<uuid>.json` correspondente.
+    static func acharMetadadoCowork(paraPasta idDir: String, em diretorios: [URL], candidatos: [URL]) -> URL? {
+        let limpo = idDir.hasPrefix("local_") ? String(idDir.dropFirst("local_".count)) : idDir
+        guard limpo.count >= 6 else { return nil }
+        let prefixo = "local_" + limpo.lowercased()
+        let dirs = Set(diretorios.map(\.path))
+        if let direto = candidatos.first(where: { dirs.contains($0.deletingLastPathComponent().path) && $0.deletingPathExtension().lastPathComponent.lowercased().hasPrefix(prefixo) }) {
+            return direto
+        }
+        return candidatos.first(where: { $0.deletingPathExtension().lastPathComponent.lowercased().hasPrefix(prefixo) })
     }
 
     /// Parser puro para uma sessão Chat / Cowork do Claude Desktop (`local_<uuid>.json` + `audit.jsonl`).
@@ -909,5 +933,23 @@ final class MonitorSessoesLocais {
         let s9 = analisarCowork(metaData: coworkPlaceholder, auditTexto: nil, desktopID: "local_onsee123", mtime: agora, agora: agora)
         prova("Monitor local: ignora placeholder New chat e usa customTitle ONS EE no Cowork",
               s9?.titulo == "ONS EE" && s9?.estado == .trabalhando)
+
+        let cabecaReal = #"{"type":"user","timestamp":"\#(t15)","message":{"role":"user","content":"ONS EE"}}"#
+        let caudaAcao = """
+        {"type":"user","timestamp":"\(t8)","message":{"role":"user","content":"Ajusta os recursos agora"}}
+        {"type":"assistant","timestamp":"\(t5)","message":{"role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","id":"tu12","name":"Bash","input":{"command":"ls"}}]}}
+        """
+        let s10 = analisarClaudeJSONL(caudaAcao, idSessao: "sessao-cabeca", arquivo: u, mtime: agora.addingTimeInterval(-5), meta: nil, textoCabeca: cabecaReal, agora: agora)
+        prova("Monitor local: conversa longa usa assunto da cabeça em vez do comando intermediário da cauda",
+              s10?.titulo == "ONS EE")
+
+        let dirSim = URL(fileURLWithPath: "/tmp/cowork/org/user")
+        let metaMatch = acharMetadadoCowork(
+            paraPasta: "a1b2c3d4",
+            em: [dirSim],
+            candidatos: [dirSim.appendingPathComponent("local_a1b2c3d4-9999-4444-8888-111111111111.json")]
+        )
+        prova("Monitor local: associa pasta de 8 caracteres do audit.jsonl ao local_<uuid>.json completo",
+              metaMatch?.lastPathComponent == "local_a1b2c3d4-9999-4444-8888-111111111111.json")
     }
 }
