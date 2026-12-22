@@ -131,11 +131,13 @@ final class JanelaChita {
 
     /// Micro-histórias e gestos: a vida de chita que acontece por conta própria, com pausas entre uma cena e outra.
     private var proximoGesto: DispatchWorkItem?, passeio: (origem: NSPoint, volta: DispatchWorkItem)?, baralho: [String] = []
-    nonisolated static let historias = ["historia-bote", "historia-borboleta", "historia-novelo", "historia-chuva", "historia-vagalumes", "historia-bolha", "historia-soneca"]
+    nonisolated static let historias = ["bote", "borboleta", "novelo", "chuva", "vagalumes", "bolha", "soneca", "pesca", "disco", "presente", "cafe", "balao", "sol", "neve", "pipa", "musica",
+        "flor", "peixe", "cartola", "estrela", "corrida", "biscoito", "fantasma"].map { "historia-" + $0 }
     nonisolated static let gestos = ["gesto-sentada", "gesto-foco", "gesto-alongar", "gesto-vigia", "gesto-passeio"]
-    /// O elenco do momento: vagalumes só à noite; trabalhando, ela não cochila.
+    /// O elenco do momento: vagalumes, estrela cadente e fantasma só à noite, sol só de dia; trabalhando, ela não cochila.
     nonisolated static func elenco(trabalhando: Bool, hora: Int) -> [String] {
-        (historias + gestos).filter { !($0 == "historia-vagalumes" && (6..<18).contains(hora)) && !($0 == "historia-soneca" && trabalhando) }
+        let fora: Set<String> = (6..<18).contains(hora) ? ["historia-vagalumes", "historia-estrela", "historia-fantasma"] : ["historia-sol"]
+        return (historias + gestos).filter { !fora.contains($0) && !($0 == "historia-soneca" && trabalhando) }
     }
     private func agendarGesto(em espera: Double? = nil) {
         proximoGesto?.cancel(); proximoGesto = nil

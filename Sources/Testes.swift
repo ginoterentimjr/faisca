@@ -398,7 +398,7 @@ enum Testes {
             return s.trilhas.filter { abs($0.dur - d) < 0.001 && doCorpo.contains($0.no) }.allSatisfy { t in
                 let neutro = t.prop.hasPrefix("escala") ? 1.0 : 0; return abs((t.valores.first ?? 9) - neutro) < 0.001 && abs((t.valores.last ?? 9) - neutro) < 0.001 } } } ?? false)
         prova("Cenas: nenhuma trilha repetida no mesmo movimento", Esqueleto.carregar().map { e in cenas.allSatisfy { g in let c = (e.estados[g]?.trilhas ?? []).map { $0.no + "." + $0.prop }; return Set(c).count == c.count } } ?? false)
-        prova("Cenas: vagalumes só à noite, e nada de cochilo no trabalho", !JanelaChita.elenco(trabalhando: false, hora: 14).contains("historia-vagalumes") && JanelaChita.elenco(trabalhando: false, hora: 21).contains("historia-vagalumes") && !JanelaChita.elenco(trabalhando: true, hora: 21).contains("historia-soneca"))
+        prova("Cenas: vagalumes só à noite, e nada de cochilo no trabalho", !JanelaChita.elenco(trabalhando: false, hora: 14).contains("historia-vagalumes") && JanelaChita.elenco(trabalhando: false, hora: 21).contains("historia-vagalumes") && !JanelaChita.elenco(trabalhando: true, hora: 21).contains("historia-soneca") && !JanelaChita.elenco(trabalhando: false, hora: 21).contains("historia-sol"))
         let telaP = NSRect(x: 0, y: 0, width: 1440, height: 900)
         prova("Passeio: no canto direito, ela anda para a esquerda", JanelaChita.rumoDoPasseio(NSRect(x: 1220, y: 8, width: 200, height: 220), tela: telaP, distancia: 80, sorteio: true) == -80)
         prova("Passeio: no canto esquerdo, ela anda para a direita", JanelaChita.rumoDoPasseio(NSRect(x: 10, y: 8, width: 200, height: 220), tela: telaP, distancia: 80, sorteio: false) == 80)

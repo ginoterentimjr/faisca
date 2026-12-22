@@ -61,8 +61,10 @@ final class PalcoChita: NSView {
         guard let u = Bundle.main.url(forResource: n, withExtension: "png", subdirectory: "pecas"), let s = CGImageSourceCreateWithURL(u as CFURL, nil), let i = CGImageSourceCreateImageAtIndex(s, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else { return nil }
         imagens[n] = i; return i
     }
-    private func camadaImagem(_ n: String, _ c: [CGFloat]) -> CALayer {
-        let l = CALayer(); l.frame = CGRect(x: c[0], y: c[1], width: c[2], height: c[3]); l.contents = imagem(n); l.minificationFilter = .trilinear; l.magnificationFilter = .linear; l.actions = ["contents": NSNull()]
+    /// Imagens que só aparecem em alguns estados, pelo nó que as mostra e esconde.
+    private var emCena: [String: [(camada: CALayer, imagem: String)]] = [:]
+    private func camadaImagem(_ n: String, _ c: [CGFloat], vazia: Bool = false) -> CALayer {
+        let l = CALayer(); l.frame = CGRect(x: c[0], y: c[1], width: c[2], height: c[3]); l.contents = vazia ? nil : imagem(n); l.minificationFilter = .trilinear; l.magnificationFilter = .linear; l.actions = ["contents": NSNull()]
         return l
     }
     private func montar() {
@@ -72,7 +74,10 @@ final class PalcoChita: NSView {
             l.anchorPoint = CGPoint(x: n.pivo[0] / t.width, y: n.pivo[1] / t.height)
             l.position = n.pai == nil ? CGPoint(x: n.pivo[0] + Self.folga.lado, y: n.pivo[1] + Self.folga.topo) : CGPoint(x: n.pivo[0], y: n.pivo[1])
             l.isHidden = !n.visivel; l.actions = ["hidden": NSNull()]
-            if let i = n.imagem, let c = n.caixa { let f = camadaImagem(i, c); l.addSublayer(f); if n.id == "olhos" { olhos = f } }
+            // Objetos e cenários só ocupam memória enquanto aparecem: a imagem entra e sai junto com a cena.
+            var dona: Esqueleto.No? = n
+            while let x = dona, x.visivel { dona = x.pai.flatMap { p in esq.nos.first { $0.id == p } } }
+            if let i = n.imagem, let c = n.caixa { let f = camadaImagem(i, c, vazia: dona != nil); l.addSublayer(f); if n.id == "olhos" { olhos = f }; if let x = dona { emCena[x.id, default: []].append((f, i)) } }
             (n.pai.flatMap { nos[$0] } ?? desloca).addSublayer(l); nos[n.id] = l
         }
         let c = esq.lcdCaixa; visor.frame = CGRect(x: c[0], y: c[1], width: c[2], height: c[3]); visor.magnificationFilter = .nearest; visor.minificationFilter = .trilinear; visor.actions = ["contents": NSNull()]
@@ -131,7 +136,10 @@ final class PalcoChita: NSView {
     private func refazer() {
         guard let e = esq.estados[gesto ?? estado] else { return }
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        for n in esq.nos { nos[n.id]?.removeAllAnimations(); if !n.visivel { nos[n.id]?.isHidden = !(e.mostra.contains(n.id) || (n.id == "lenco" && lenco)) } }
+        for n in esq.nos { nos[n.id]?.removeAllAnimations(); if !n.visivel {
+            let mostra = e.mostra.contains(n.id) || (n.id == "lenco" && lenco); nos[n.id]?.isHidden = !mostra
+            for x in emCena[n.id] ?? [] { if mostra { x.camada.contents = imagem(x.imagem) } else if x.camada.contents != nil { x.camada.contents = nil; imagens[x.imagem] = nil } }
+        } }
         nos["gola"]?.isHidden = lenco
         olhos.contents = imagem(e.olhos); olhos.removeAnimation(forKey: "expressoes")
         if let x = e.expressoes, let d = e.duracao, limiteQuadros > 0 {
