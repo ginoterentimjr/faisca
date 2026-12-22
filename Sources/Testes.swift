@@ -409,8 +409,8 @@ enum Testes {
         mu.podeCitar = false
         prova("Vidro: visível na transmissão, nenhum título aparece", !(mu.frases().values.flatMap { $0 } + mu.bilhetes()).contains { $0.contains("Alinhamento") || $0.contains("Adorei") })
         prova("Vidro: a frase se divide em duas linhas equilibradas", Mural.linhas("Alinhamento do projeto em 40 min") == ["Alinhamento do", "projeto em 40 min"] && Mural.linhas("miau corporativo") == ["miau corporativo"])
-        let rm = RecadoDante(id: "m", titulo: "Que aula incrível!", texto: "", prioridade: 1, etiquetas: ["mural", "heart"], acoes: [], pagina: nil, quando: tarde)
-        prova("Vidro: o elogio que chega pelo Dante vai para o mural", Mural.nota(rm)?.tipo == .elogio && Mural.nota(RecadoDante.exemplo(.lembrete)) == nil)
+        let doMural = RecadoDante(id: "m", titulo: "Que aula incrível!", texto: "", prioridade: 1, etiquetas: ["mural", "heart"], acoes: [], pagina: nil, quando: tarde)
+        prova("Vidro: o elogio que chega pelo Dante vai para o mural", Mural.nota(doMural)?.tipo == .elogio && Mural.nota(RecadoDante.exemplo(.lembrete)) == nil)
         let telaP = NSRect(x: 0, y: 0, width: 1440, height: 900)
         prova("Passeio: no canto direito, ela anda para a esquerda", JanelaChita.rumoDoPasseio(NSRect(x: 1220, y: 8, width: 200, height: 220), tela: telaP, distancia: 80, sorteio: true) == -80)
         prova("Passeio: no canto esquerdo, ela anda para a direita", JanelaChita.rumoDoPasseio(NSRect(x: 10, y: 8, width: 200, height: 220), tela: telaP, distancia: 80, sorteio: false) == 80)
