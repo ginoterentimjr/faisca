@@ -1,3 +1,5 @@
+- Cinquenta cenas novas, quase cem no total: ela caça o próprio rabo, entra na caixa, empurra o copo, abre a barriga e sobra um parafuso, trava em 99%, fala no mudo, faz malabarismo com prazos, pinta o seu retrato, mergulha, acampa, sobe na árvore e não sabe descer. Nenhuma se repete antes de todas passarem.
+- Festa com bolo no seu aniversário (informe o dia em Ajustes), no Natal e na virada do ano.
 - De quatro, como chita de verdade: antes de dormir, ela anda em círculos em volta do mesmo lugar, e nas disparadas galopa, com a cauda esticada.
 - Escrita refeita: o braço que escreve agora é o dela. Nasce no ombro, estica até a letra e volta ao lado do corpo, com ela inteira em cena acompanhando a frase. Também escreve com mais frequência, a cada dez minutos, mais ou menos, sempre em outra forma: unha, canetão, lista, bilhete ou post-its.
 - As marcas da casa entram em cena: a moeda e a placa Rethinking Learning, e o estandarte do MBA, com direito a capelo.

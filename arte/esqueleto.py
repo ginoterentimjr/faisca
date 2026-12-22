@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 from pecas import P
+import nos50
 RAIZ = Path(__file__).resolve().parent.parent
 
 def no(id, pai, pivo, imagem=None, visivel=True):
@@ -12,6 +13,7 @@ def no(id, pai, pivo, imagem=None, visivel=True):
 NOS = [
     no("sombra", None, [200, 420], "sombra"),
     no("feixe", None, [200, 26], "feixe", False), no("fantasma", None, [300, 160], "fantasma", False),
+    *[no(*n, False) for n in nos50.ATRAS],
     # O giro espelha a chita inteira: é a volta no mesmo lugar e a virada de lado durante o sono.
     no("giro", None, [200, 420]), no("travesseiro", "giro", [120, 440], "travesseiro", False),
     no("riscos", "giro", [180, 240], "riscos", False), no("poeirada", "giro", [170, 432], "poeirada", False),
@@ -27,9 +29,10 @@ NOS = [
     no("fum3", "tudo", [200, 70], "fum3", False), no("fum1", "tudo", [91, 60], "fum1", False), no("fum2", "tudo", [309, 60], "fum2", False), no("fum4", "tudo", [89, 60], "fum4", False), no("fum5", "tudo", [311, 60], "fum5", False),
     no("corpo", "tudo", [200, 402]),
     no("tronco", "corpo", [200, 402], "tronco"),
-    no("lcd", "corpo", [200, 323]),
+    no("tronco_liso", "corpo", [200, 402], "tronco_liso", False),
+    no("lcd", "corpo", [200, 323]), *[no(*n, False) for n in nos50.CORPO],
     no("braco_e", "corpo", [140, 270], "braco_e"),
-    no("braco_d", "corpo", [260, 270], "braco_d"),
+    no("braco_d", "corpo", [260, 270], "braco_d"), *[no(*n, False) for n in nos50.MAO],
     no("gola", "corpo", [200, 250], "gola"),
     no("lenco", "corpo", [226, 256], "lenco", False),
     no("cabeca", "corpo", [200, 236]),
@@ -37,13 +40,14 @@ NOS = [
     no("luz", "antena", [200, 26], "luz"),
     no("orelha_e", "cabeca", [118, 84], "orelha_e"),
     no("orelha_d", "cabeca", [282, 84], "orelha_d"),
-    no("cranio", "cabeca", [200, 236], "cranio"),
+    no("cranio", "cabeca", [200, 236], "cranio"), no("cranio_liso", "cabeca", [200, 236], "cranio_liso", False),
     no("calor", "cabeca", [200, 90], "calor", False),
     no("bochechas", "cabeca", [200, 203], "bochechas"),
     no("olhar", "cabeca", [200, 144]),
     no("olhos", "olhar", [200, 144], "olhos_aberto"),
     no("focinho", "cabeca", [200, 204], "focinho"),
     no("boca_brava", "cabeca", [200, 204], "boca_brava", False),
+    *[no(*n, False) for n in nos50.CABECA],
     # Os objetos dos recados giram no mesmo eixo do braço: a chita os segura de verdade.
     no("obj_zap", "corpo", [260, 270], None, False), no("fone", "obj_zap", [337, 205], "fone"), no("bolha", "obj_zap", [350, 124], "bolha"),
     no("obj_email", "corpo", [260, 270], None, False), no("env_tras", "obj_email", [349, 198], "env_tras"), no("env_carta", "obj_email", [349, 190], "env_carta"), no("env_frente", "obj_email", [349, 198], "env_frente"),
@@ -86,6 +90,7 @@ NOS = [
     no("bandeira", None, [348, 434], "bandeira", False), no("caracol", None, [200, 434], "caracol", False),
     no("biscoito", None, [322, 258], None, False), no("bisc3", "biscoito", [322, 258], "bisc3", False), no("bisc2", "biscoito", [322, 258], "bisc2", False), no("bisc1", "biscoito", [322, 258], "bisc1", False),
     no("mato", None, [200, 444], "mato", False), no("folhas", None, [200, 300], "folhas", False),
+    *[no(*n, False) for n in nos50.FRENTE],
     # O vidro: a letra é desenhada pelo aplicativo, e a pata a acompanha.
     no("escrita", None, [200, 40], None, False), no("pata", None, [200, 200], None, False), no("canetao", "pata", [200, 200], "canetao", False), no("pata_perto", "pata", [200, 200], "pata"),
 ]
@@ -795,6 +800,7 @@ sono("acorda", 11, ["desperta"], [(0, "olhos_dorme"), (.9, "olhos_alerta"), (2.6
     ("cabeca", "y"): [(0, 0), (2.8, 0), (3.8, 8), (4.6, 10), (4.8, 0), (5.4, 0)], ("cabeca", "rotacao"): [(0, 0), (2.8, 0), (3.6, 7), (4.6, 10), (4.8, 0), (5.6, 0)] + vaivem(5.7, 6.4, .1, -9, 9),
     **orelhas([(0, -10), (.75, -10), (1, 10), (2.2, 8), (3.4, -14), (5.6, -14), (6.4, 0)]), ("braco_d", "rotacao"): [(0, 0), (.8, 0), (1.05, -95), (1.8, -50), (2.6, 0), (4.9, 0), (5.2, -148)] + vaivem(5.25, 5.7, .1, -156, -140, -150) + [(6.1, 0), (7, 0), (7.3, -140), (8.7, -140), (9.2, 0)], ("braco_e", "rotacao"): [(0, 0), (.8, 0), (1.05, 95), (1.8, 50), (2.6, 0), (7, 0), (7.3, 140), (8.7, 140), (9.2, 0)],
     ("cauda", "rotacao"): [(0, 64), (.8, 64), (1.05, -36), (2.4, -20), (3, 0)] + vaivem(7, 10.2, .3, 12, -6), ("luz", "opacidade"): [(0, .1), (.8, .1), (.95, 1)]})
+exec(compile((Path(__file__).parent / "cenas50.py").read_text(), "cenas50.py", "exec"))
 ESTADOS["sono-acorda"]["sons"] = [[.15, "despertar"]]; del ESTADOS["sono-acorda"]["visor"]
 
 # Visor da barriga: 18 x 12 pontos, como um bichinho virtual.

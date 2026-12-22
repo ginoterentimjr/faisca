@@ -110,7 +110,7 @@ final class JanelaChita {
         painel.contentView = conteudo
         arrumarControles(); posicionarInicial(); aplicar(central.ajustes)
         palco.mudar(central.estado, lenco: central.temAutonomia, contagem: central.pedidos.count)
-        palco.frase = { [weak central] in Mural.linhas(central?.fraseDoVidro() ?? "oi, Gino. só oi.") }; palco.lista = { [weak central] in central?.mural.lista() ?? [] }; palco.recado = { [weak central] in Mural.linhas(central?.recadoDoBilhete() ?? "beba água, humano") }; palco.bilhetes = { [weak central] in central?.mural.bilhetes() ?? [] }; palco.tocar = { [weak central] in central?.tocar($0, volume: 0.45) }
+        palco.frase = { [weak central] in Mural.linhas(central?.fraseDoVidro() ?? "oi, Gino. só oi.") }; palco.festa = { [weak central] in Mural.festa(Date(), aniversario: central?.ajustes.aniversario ?? "") ?? ["Parabéns,", "Gino! rawr!"] }; palco.lista = { [weak central] in central?.mural.lista() ?? [] }; palco.recado = { [weak central] in Mural.linhas(central?.recadoDoBilhete() ?? "beba água, humano") }; palco.bilhetes = { [weak central] in central?.mural.bilhetes() ?? [] }; palco.tocar = { [weak central] in central?.tocar($0, volume: 0.45) }
         agendarGesto()
 
         central.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in self?.atualizar() }.store(in: &assinaturas)
@@ -135,7 +135,9 @@ final class JanelaChita {
     nonisolated static let historias = ["bote", "borboleta", "novelo", "chuva", "vagalumes", "bolha", "soneca", "pesca", "disco", "presente", "cafe", "balao", "sol", "neve", "pipa", "musica",
         "flor", "peixe", "cartola", "estrela", "corrida", "biscoito", "fantasma",
         "vidro", "canetao", "postits", "faxina", "lampada", "tomada", "mosca",
-        "lambe", "tedio", "lista", "bilhete", "moeda", "placa", "mba"].map { "historia-" + $0 } + travessuras
+        "lambe", "tedio", "lista", "bilhete", "moeda", "placa", "mba"].map { "historia-" + $0 } + cinquenta + travessuras
+    /// O segundo repertório: instinto de chita, vida de robô, o escritório, aventuras, humor e afeto.
+    nonisolated static let cinquenta = ["rabo", "unhas", "caixa", "laser", "copo", "espirro", "almofada", "rugido", "reflexo", "arvore", "engrenagens", "carga", "sinal", "recibo", "curto", "oleo", "aspirador", "saudade", "mini", "carimbo", "notebook", "grafico", "mudo", "papelada", "feito", "torre", "sineta", "malabarismo", "gravata", "horta", "astronauta", "paraquedas", "surfe", "detetive", "toca", "portal", "ninja", "escalada", "acampamento", "mergulho", "pipoca", "retrato", "beijo", "trofeu", "samba", "oferta", "ninho", "ioga", "campeao", "festa"].map { "historia-" + $0 }
     /// As cenas em que a janela corre com ela: atravessa a tela, ou some por um lado e espia por uma borda.
     nonisolated static let travessuras = ["disparada-dir", "disparada-esq", "susto-esq", "susto-dir", "susto-topo"].map { "historia-" + $0 }
     nonisolated static let gestos = ["gesto-sentada", "gesto-foco", "gesto-alongar", "gesto-vigia", "gesto-passeio"]
@@ -143,11 +145,11 @@ final class JanelaChita {
     nonisolated static func elenco(trabalhando: Bool, hora: Int) -> [String] {
         let fora: Set<String> = (6..<18).contains(hora) ? ["historia-vagalumes", "historia-estrela", "historia-fantasma"] : ["historia-sol"]
         // As escritas ficam fora do sorteio: elas têm a própria hora de voltar.
-        return (historias + gestos).filter { !escritas.contains($0) && !fora.contains($0) && !($0 == "historia-soneca" && trabalhando) }
+        return (historias + gestos).filter { !escritas.contains($0) && $0 != "historia-festa" && !fora.contains($0) && !($0 == "historia-soneca" && trabalhando) }
     }
     /// O vidro, os bilhetes e os post-its falam da sua agenda e das suas conquistas: voltam a cada dez minutos, mais ou menos, sempre em outra forma.
     nonisolated static let escritas = ["vidro", "postits", "lista", "canetao", "bilhete"].map { "historia-" + $0 }
-    private var vezDaEscrita = Int.random(in: 0..<5), escreveu = Date().addingTimeInterval(-7 * 60)
+    private var vezDaEscrita = Int.random(in: 0..<5), escreveu = Date().addingTimeInterval(-7 * 60), festejou = Date.distantPast
     nonisolated static func horaDeEscrever(_ agora: Date, ultima: Date) -> Bool { agora.timeIntervalSince(ultima) >= 9 * 60 }
     /// Durante o sono: vira de lado e se cobre, abre um olho, ou levanta para se coçar e deita de novo.
     nonisolated static let sonhos = ["sono-vira", "sono-espia", "sono-coca"]
@@ -180,6 +182,8 @@ final class JanelaChita {
         let agora = Date(), escreve = Self.horaDeEscrever(agora, ultima: escreveu)
         if escreve { escreveu = agora; vezDaEscrita += 1 }
         var nome = escreve ? Self.escritas[vezDaEscrita % Self.escritas.count] : baralho.remove(at: k), dx: CGFloat = 0
+        // Dia de festa: ela comemora assim que pode, e de novo a cada duas horas.
+        if Mural.festa(agora, aniversario: central.ajustes.aniversario) != nil, agora.timeIntervalSince(festejou) > 7200 { if !escreve { baralho.append(nome) }; festejou = agora; nome = "historia-festa" }
         if nome == "gesto-passeio" {
             let passo = min(max(painel.frame.width * 0.4, 50), 110)
             if let d = Self.rumoDoPasseio(painel.frame, tela: (painel.screen ?? NSScreen.main)?.visibleFrame, distancia: passo) { dx = d; nome = d > 0 ? "gesto-passeio-dir" : "gesto-passeio-esq" }

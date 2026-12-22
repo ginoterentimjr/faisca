@@ -230,13 +230,13 @@ final class Fotos {
         func clicar(_ p: NSPoint) async { evento(.mouseMoved, p); await esperar(0.35); evento(.mouseMoved, NSPoint(x: p.x + 1, y: p.y)); await esperar(0.25); evento(.leftMouseDown, p); await esperar(0.08); evento(.leftMouseUp, p); await esperar(0.7) }
         // Vida própria: as cenas, fotografadas nos melhores momentos.
         central.demonstrar("tranquila"); await esperar(0.6)
-        for (g, ts) in [("historia-bote", [3.0, 6.4, 7.7, 8.8]), ("historia-vagalumes", [8.0]), ("historia-soneca", [6.0]), ("historia-vidro", [1.7, 2.6, 3.8, 5.6, 7.6, 9.0]), ("historia-moeda", [3.3, 7.6]), ("historia-placa", [4.0, 9.9]), ("historia-mba", [7.0, 12.4]), ("historia-canetao", [3.0, 6.6]), ("historia-postits", [7.6]), ("historia-mosca", [4.0, 11.8]), ("historia-lambe", [5.0]), ("historia-tedio", [9.0]), ("historia-lista", [9.6]), ("historia-bilhete", [3.6, 9.0]), ("gesto-sentada", [2.6]), ("gesto-foco", [2.4])] as [(String, [Double])] {
+        for (g, ts) in [("historia-bote", [3.0, 6.4, 7.7, 8.8]), ("historia-vagalumes", [8.0]), ("historia-soneca", [6.0]), ("historia-vidro", [1.7, 2.6, 3.8, 5.6, 7.6, 9.0]), ("historia-moeda", [3.3, 7.6]), ("historia-placa", [4.0, 9.9]), ("historia-festa", [6.0, 10.0]), ("historia-rabo", [4.6, 10.0]), ("historia-reflexo", [8.4]), ("historia-arvore", [8.0]), ("historia-carga", [8.0]), ("historia-mudo", [7.4]), ("historia-detetive", [7.6]), ("historia-paraquedas", [6.0]), ("historia-portal", [7.6]), ("historia-mergulho", [9.4]), ("historia-trofeu", [4.4]), ("historia-feito", [8.6]), ("historia-mba", [7.0, 12.4]), ("historia-canetao", [3.0, 6.6]), ("historia-postits", [7.6]), ("historia-mosca", [4.0, 11.8]), ("historia-lambe", [5.0]), ("historia-tedio", [9.0]), ("historia-lista", [9.6]), ("historia-bilhete", [3.6, 9.0]), ("gesto-sentada", [2.6]), ("gesto-foco", [2.4])] as [(String, [Double])] {
             prova("Cena: \(g) começa na hora", chita.demonstrarGesto(g) != nil)
             var ja = 0.0
             for (k, t) in ts.enumerated() { await esperar(t - ja); ja = t; foto("vida-\(g)-\(k + 1)") }
         }
         var todas = true; for g in JanelaChita.historias { if chita.demonstrarGesto(g) == nil { todas = false }; await esperar(0.25) }
-        prova("Cenas: as \(JanelaChita.historias.count) micro-histórias tocam no aplicativo", todas && JanelaChita.historias.count >= 42)
+        prova("Cenas: as \(JanelaChita.historias.count) micro-histórias tocam no aplicativo", todas && JanelaChita.historias.count >= 92)
         let casa = chita.painel.frame.origin, telaDela = NSScreen.screens[0].frame
         func emCasa() -> Bool { hypot(chita.painel.frame.minX - casa.x, chita.painel.frame.minY - casa.y) < 2 }
         chita.demonstrarGesto("historia-disparada-esq"); await esperar(1.6); foto("vida-corre-1"); await esperar(0.8); foto("vida-corre-0"); await esperar(0.8); prova("Disparada: ela some da tela", !telaDela.intersects(chita.painel.frame))

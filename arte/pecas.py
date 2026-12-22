@@ -350,3 +350,6 @@ P["mosca"] = ([176, 180, 48, 40], '<ellipse cx="191" cy="193" rx="12" ry="7" tra
 def svg(nome, escala=1):
     (x, y, w, h), corpo = P[nome]
     return f'<svg xmlns="http://www.w3.org/2000/svg" width="{w*escala}" height="{h*escala}" viewBox="{x} {y} {w} {h}">{DEFS}{corpo}</svg>'
+
+import sys as _s; _s.modules.setdefault("pecas", _s.modules[__name__])
+import pecas50  # as cinquenta cenas novas

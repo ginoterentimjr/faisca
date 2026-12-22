@@ -45,7 +45,7 @@ final class PalcoChita: NSView {
     private(set) var gesto: String?
     private var fimDoGesto: DispatchWorkItem?, sonsDaCena: [DispatchWorkItem] = [], letras: [CALayer] = []
     /// O que escrever no vidro (uma frase) ou nos post-its (um texto por bilhete), e como tocar os sons da cena.
-    var frase: () -> [String] = { ["oi, Gino.", "só oi."] }, lista: () -> [String] = { ["✓ correr", "• beber água", "• ronronar"] }, recado: () -> [String] = { ["beba água,", "humano"] }, bilhetes: () -> [String] = { ["beber água", "respirar fundo", "sorrir hoje"] }, tocar: (String) -> Void = { _ in }
+    var frase: () -> [String] = { ["oi, Gino.", "só oi."] }, festa: () -> [String] = { ["Parabéns,", "Gino! rawr!"] }, lista: () -> [String] = { ["✓ correr", "• beber água", "• ronronar"] }, recado: () -> [String] = { ["beba água,", "humano"] }, bilhetes: () -> [String] = { ["beber água", "respirar fundo", "sorrir hoje"] }, tocar: (String) -> Void = { _ in }
     private var lenco = false, contagem = 0, quadros: Float = 60, parada = false
     var limiteQuadros: Float = 60 { didSet { if limiteQuadros != oldValue { refazer() } } }
 
@@ -247,7 +247,7 @@ final class PalcoChita: NSView {
 
     /// Uma linha manuscrita como imagem, no maior corpo que cabe na largura.
     private static func letra(_ t: String, estilo: String, largura: CGFloat, corpo: CGFloat) -> (CGImage, CGSize)? {
-        let nomes = ["canetao", "bilhete"].contains(estilo) ? ["MarkerFelt-Wide", "Noteworthy-Bold"] : estilo == "postit" ? ["Noteworthy-Bold", "MarkerFelt-Thin"] : ["Noteworthy-Light", "BradleyHandITCTT-Bold"]
+        let nomes = ["canetao", "bilhete", "festa"].contains(estilo) ? ["MarkerFelt-Wide", "Noteworthy-Bold"] : estilo == "postit" ? ["Noteworthy-Bold", "MarkerFelt-Thin"] : ["Noteworthy-Light", "BradleyHandITCTT-Bold"]
         var k = corpo, a = NSAttributedString()
         let par = NSMutableParagraphStyle(); par.alignment = .center; par.lineHeightMultiple = estilo == "postit" ? 0.78 : 1
         func texto(_ extra: [NSAttributedString.Key: Any]) -> NSAttributedString {
@@ -263,7 +263,7 @@ final class PalcoChita: NSView {
         let laranja = NSColor(red: 0.898, green: 0.4, blue: 0.173, alpha: 1), tinta = NSColor(red: 0.165, green: 0.129, blue: 0.11, alpha: 1)
         // O contorno garante a leitura sobre qualquer janela, clara ou escura.
         switch estilo {
-        case "canetao": texto([.strokeColor: NSColor.white, .foregroundColor: NSColor.white, .strokeWidth: -20]).draw(in: q); texto([.foregroundColor: laranja]).draw(in: q)
+        case "canetao", "festa": texto([.strokeColor: NSColor.white, .foregroundColor: NSColor.white, .strokeWidth: -20]).draw(in: q); texto([.foregroundColor: laranja]).draw(in: q)
         case "postit", "bilhete": texto([.foregroundColor: tinta]).draw(in: q)
         default: texto([.strokeColor: tinta.withAlphaComponent(0.72), .foregroundColor: tinta, .strokeWidth: -16]).draw(in: q); texto([.strokeColor: NSColor.white, .foregroundColor: NSColor.white, .strokeWidth: -3]).draw(in: q)
         }
@@ -315,7 +315,7 @@ final class PalcoChita: NSView {
             return
         }
         guard let folha = nos["escrita"] else { return }
-        let l = Array((e.estilo == "lista" ? lista() : e.estilo == "bilhete" ? recado() : frase()).prefix(e.linhas.count)), naLista = e.estilo == "lista", noBilhete = e.estilo == "bilhete"; var px: [Double] = [0, 0], py: [Double] = [0, 0], tt: [Double] = [0, 0]
+        let l = Array((e.estilo == "festa" ? festa() : e.estilo == "lista" ? lista() : e.estilo == "bilhete" ? recado() : frase()).prefix(e.linhas.count)), naLista = e.estilo == "lista", noBilhete = e.estilo == "bilhete"; var px: [Double] = [0, 0], py: [Double] = [0, 0], tt: [Double] = [0, 0]
         for (i, t) in l.enumerated() {
             guard let (im, s) = Self.letra(t, estilo: e.estilo, largura: naLista ? 340 : noBilhete ? 320 : 372, corpo: naLista ? 40 : noBilhete ? 46 : l.count == 1 ? 58 : 50) else { continue }
             let cx = naLista ? 24 + s.width / 2 : 200, y: CGFloat = naLista ? -18 + 47 * CGFloat(i) : noBilhete ? (l.count == 1 ? 40 : i == 0 ? 14 : 68) : l.count == 1 ? 26 : i == 0 ? -4 : 60, a = e.linhas[i][0], b = e.linhas[i][1]
@@ -330,6 +330,7 @@ final class PalcoChita: NSView {
                 px.append(Double(cx - s.width / 2 + 8) + Double(s.width - 16) * f - 196); py.append(Double(y) + (k % 2 == 0 ? 11 : -9) - 196)
             }
         }
+        guard e.estilo != "festa" else { return }     // na festa, a frase aparece sozinha: as patas estão ocupadas com o bolo
         bracoElastico(ate: zip(px, py).map { CGPoint(x: $0 + 196, y: $1 + 196) }.suffix(from: min(2, px.count)).map { $0 }, tempos: Array(tt.dropFirst(2)), dur)
     }
 

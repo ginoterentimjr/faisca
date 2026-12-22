@@ -103,6 +103,19 @@ struct Mural {
         return (1..<p.count).map { [p[..<$0].joined(separator: " "), p[$0...].joined(separator: " ")] }.min { max($0[0].count, $0[1].count) < max($1[0].count, $1[1].count) } ?? [s]
     }
 
+    /// A frase das datas especiais, em duas linhas: aniversário (dia/mês), Natal e virada do ano. Nos outros dias, nada.
+    static func festa(_ d: Date, aniversario: String) -> [String]? {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: d), dia = c.day ?? 0, mes = c.month ?? 0, ano = c.year ?? 0
+        let n = aniversario.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+        if n.count >= 2, n[0] == dia, n[1] == mes { return ["Parabéns,", "Gino! rawr!"] }
+        switch (dia, mes) {
+        case (24, 12), (25, 12): return ["Feliz Natal,", "Gino!"]
+        case (31, 12): return ["Que venha", "\(ano + 1)!"]
+        case (1, 1): return ["Feliz", "\(ano), Gino!"]
+        default: return nil
+        }
+    }
+
     // MARK: Novidades do Dante
 
     /// Os bons momentos para pedir novidades: começo do dia, depois do almoço e fim da tarde nos dias úteis; uma vez no fim de semana.
