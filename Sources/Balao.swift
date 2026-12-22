@@ -9,6 +9,7 @@ final class LugarDoBalao: ObservableObject {
     @Published var desvio: CGFloat = 170
     @Published var aberto = false
     @Published var indice = 0
+    @Published var insistente = false                                      // aberto pelo botão de alerta: vale até no silêncio, e por cima das janelas
     @Published var alturaMaxima: CGFloat = 680
     var alturaListaNovidades: CGFloat { min(240, max(120, alturaMaxima - 220)) }
 }
@@ -38,22 +39,30 @@ final class JanelaBalao {
     }
     var visivelPorClique: Bool { lugar.aberto }
     func alternar() {
-        lugar.aberto.toggle(); fechar?.cancel()
+        // Aberto, mas fora da vista (encoberto por outra janela ou calado pelo silêncio): o clique mostra, em vez de fechar.
+        if lugar.aberto && !central.pedidos.isEmpty && !(painel.isVisible && painel.occlusionState.contains(.visible)) { alertar(); return }
+        lugar.aberto.toggle(); lugar.insistente = false; fechar?.cancel()
         if lugar.aberto && central.pedidos.isEmpty { let w = DispatchWorkItem { [weak self] in guard let s = self, s.central.pedidos.isEmpty else { return }; s.lugar.aberto = false; s.arrumar() }; fechar = w; DispatchQueue.main.asyncAfter(deadline: .now() + 9, execute: w) }
         arrumar()
     }
     func abrirSituacao() { if !lugar.aberto { alternar() } }
-    func recolher() { lugar.aberto = false; arrumar() }
+    func recolher() { lugar.aberto = false; lugar.insistente = false; arrumar() }
+    /// O botão de alerta: mostra sempre o que falta responder e nunca fecha.
+    func alertar() {
+        fechar?.cancel(); lugar.aberto = true; lugar.insistente = true
+        let i = central.pedidoEmFoco; if lugar.indice != i { lugar.indice = i }
+        arrumar(); painel.orderFrontRegardless()
+    }
     func abrir() { if !lugar.aberto { lugar.aberto = true }; arrumar() }
 
     func arrumar() {
         guard let chita else { return }
         // Tudo respondido: o balão se recolhe. Ele volta com um clique na chita ou com o próximo pedido.
-        if central.pedidos.isEmpty { if tinhaPedido { tinhaPedido = false; lugar.aberto = false } } else { tinhaPedido = true }
+        if central.pedidos.isEmpty { if tinhaPedido { tinhaPedido = false; lugar.aberto = false; lugar.insistente = false } } else { tinhaPedido = true }
         let a = central.ajustes
-        painel.level = a.sempreFrente ? .statusBar : .normal; painel.sharingType = a.ocultarNaTransmissao && !central.demonstracao ? .none : .readOnly
+        painel.level = a.sempreFrente || lugar.insistente ? .statusBar : .normal; painel.sharingType = a.ocultarNaTransmissao && !central.demonstracao ? .none : .readOnly
         let falta = central.estado == "confusa", atualizacao = atualizador.noBalao && !central.emSilencio
-        let mostrar = (lugar.aberto && !central.emSilencio) || (lugar.aberto && central.pedidos.isEmpty) || central.recado != nil || falta || atualizacao
+        let mostrar = (lugar.aberto && (!central.emSilencio || lugar.insistente)) || (lugar.aberto && central.pedidos.isEmpty) || central.recado != nil || falta || atualizacao
         if central.pedidos.isEmpty && lugar.indice != 0 { lugar.indice = 0 }
         guard mostrar, !chita.escondida, !(chita.espiando && central.recado == nil && !atualizacao) else { painel.orderOut(nil); return }
         let c = chita.painel.frame, v = (chita.painel.screen ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
@@ -116,7 +125,7 @@ struct BalaoView: View {
         let forma = FormaBalao(ponta: lugar.ponta, desvio: lugar.desvio)
         VStack(alignment: .leading, spacing: 10) {
             if let r = central.recado { faixa(r) }
-            if !central.pedidos.isEmpty && lugar.aberto && !central.emSilencio { atual(central.pedidos[min(lugar.indice, central.pedidos.count - 1)]) }
+            if !central.pedidos.isEmpty && lugar.aberto && (!central.emSilencio || lugar.insistente) { atual(central.pedidos[min(lugar.indice, central.pedidos.count - 1)]) }
             else if atualizador.noBalao { atualizacao }
             else if central.estado == "confusa" { falta }
             else if lugar.aberto { situacao }
@@ -147,6 +156,7 @@ struct BalaoView: View {
                 Text(p.conversa).font(GT.fonte(13, .forte)).foregroundStyle(GT.tinta).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 4)
                 TimelineView(.periodic(from: .now, by: 30)) { _ in Text(Self.ha(p.desde)).font(GT.fonte(12)).foregroundStyle(GT.suave).fixedSize() }
+                if p.podeAutorizar { Button { central.dispensar(p) } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(GT.suave).contentShape(Rectangle()) }.buttonStyle(.plain).help("Dispensar o alerta. O pedido continua na própria IA") }
             }
             // Em português claro, com o texto da IA logo abaixo para conferir.
             if !p.ehEspera, let h = Traducao.frase(p.texto, ia: p.ia) {

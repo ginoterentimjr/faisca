@@ -47,6 +47,31 @@ private final class BotaoRedondo: NSButton {
     @objc private func tocar() { acao() }
 }
 
+/// O alerta que espera você: fica à vista, sem precisar passar o mouse, enquanto houver algo sem resposta.
+private final class BotaoAlerta: NSButton {
+    var acao: (() -> Void)?
+    private let conta = NSTextField(labelWithString: "")
+    init() {
+        super.init(frame: NSRect(x: 0, y: 0, width: 28, height: 28))
+        isBordered = false; wantsLayer = true; title = ""; imagePosition = .imageOnly
+        image = NSImage(systemSymbolName: "bell.fill", accessibilityDescription: "Alerta pendente")?.withSymbolConfiguration(.init(pointSize: 12, weight: .bold)); contentTintColor = .white
+        layer?.backgroundColor = CGColor(srgbRed: 0.898, green: 0.4, blue: 0.173, alpha: 1); layer?.cornerRadius = 14; layer?.masksToBounds = false
+        layer?.borderWidth = 1.5; layer?.borderColor = CGColor(srgbRed: 0.984, green: 0.933, blue: 0.898, alpha: 1)
+        conta.font = .systemFont(ofSize: 10, weight: .bold); conta.textColor = .white; conta.alignment = .center; conta.wantsLayer = true
+        conta.layer?.backgroundColor = CGColor(srgbRed: 0.106, green: 0.082, blue: 0.071, alpha: 1); conta.layer?.cornerRadius = 7; conta.frame = NSRect(x: 16, y: 0, width: 15, height: 14); addSubview(conta)
+        target = self; action = #selector(tocar); isHidden = true
+    }
+    required init?(coder: NSCoder) { nil }
+    override var isFlipped: Bool { true }
+    override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true }
+    @objc private func tocar() { acao?() }
+    func contar(_ n: Int) {
+        conta.stringValue = n > 9 ? "9+" : "\(n)"; conta.isHidden = n < 2
+        let t = n > 1 ? "\(n) alertas esperam você: clique para ver" : "Um alerta espera você: clique para ver"
+        if toolTip != t { toolTip = t; setAccessibilityLabel(t) }
+    }
+}
+
 private final class Alca: NSView {
     var arrastou: ((CGFloat) -> Void)?, soltou: (() -> Void)?
     private var inicio: NSPoint?
@@ -82,11 +107,12 @@ private final class Conteudo: NSView {
 @MainActor
 final class JanelaChita {
     let painel: PainelLivre, palco: PalcoChita
-    private let central: Central, conteudo = Conteudo(), botoes = NSView(frame: NSRect(x: 0, y: 0, width: 24, height: 111)), alca = Alca(frame: NSRect(x: 0, y: 0, width: 24, height: 24))
+    private let central: Central, conteudo = Conteudo(), botoes = NSView(frame: NSRect(x: 0, y: 0, width: 24, height: 111)), alca = Alca(frame: NSRect(x: 0, y: 0, width: 24, height: 24)), alerta = BotaoAlerta()
     private var monitores: [Any] = [], assinaturas = Set<AnyCancellable>(), ultimoMovimento = 0.0, sobre = false, arrastando = false
     private(set) var espiando = false, escondida = false
     private var voltarAEspiar = false, voltarAEsconder = false
     private var origemAntes: NSPoint?
+    var alertar: (() -> Void)?                                                                // reabre o alerta sem resposta
     var conversar: (() -> Void)?, pairando: ((Bool) -> Void)?, vizinho: (() -> NSRect?)?       // conversa, lista de trabalhos e a área dela
     var menu: (() -> NSMenu)?, abrirAjustes: (() -> Void)?, mudouLugar: (() -> Void)?, aoClicar: (() -> Void)?, arrastou: (() -> Void)?, aoMinimizar: (() -> Void)?
     private let d = UserDefaults.standard
@@ -105,10 +131,11 @@ final class JanelaChita {
             BotaoRedondo("gearshape.fill", "Ajustes") { [weak self] in self?.abrirAjustes?() }]
         for b in lista { botoes.addSubview(b) }
         conteudo.addSubview(botoes); alca.alphaValue = 0; alca.isHidden = true; conteudo.addSubview(alca)
+        alerta.acao = { [weak self] in self?.alertar?() }; conteudo.addSubview(alerta)
         alca.arrastou = { [weak self] dx in self?.arrastando = true; self?.redimensionar((self?.painel.frame.width ?? 200) + dx, ancoraTopo: true) }
         alca.soltou = { [weak self] in self?.arrastando = false; self?.soltou() }
         painel.contentView = conteudo
-        arrumarControles(); posicionarInicial(); aplicar(central.ajustes)
+        arrumarControles(); posicionarInicial(); aplicar(central.ajustes); conferirAlerta()
         palco.mudar(central.estado, lenco: central.temAutonomia, contagem: central.pedidos.count)
         palco.frase = { [weak central] in Mural.linhas(central?.fraseDoVidro() ?? "oi, Gino. só oi.") }; palco.festa = { [weak central] in Mural.festa(Date(), aniversario: central?.ajustes.aniversario ?? "") ?? ["Parabéns,", "Gino! rawr!"] }; palco.lista = { [weak central] in central?.mural.lista() ?? [] }; palco.recado = { [weak central] in Mural.linhas(central?.recadoDoBilhete() ?? "beba água, humano") }; palco.bilhetes = { [weak central] in central?.mural.bilhetes() ?? [] }; palco.tocar = { [weak central] in central?.tocar($0, volume: 0.45) }
         agendarGesto()
@@ -294,7 +321,14 @@ final class JanelaChita {
     }
     private func descanso() { palco.descansar(!painel.occlusionState.contains(.visible) && !central.demonstracao && passeio == nil) }
     private var viuPedido = false
+    /// Pedido, pergunta ou aviso ainda sem resposta: o botão aparece, e só some quando tudo estiver resolvido.
+    private func conferirAlerta() {
+        let n = max(central.pedidos.count, central.estado == "confusa" ? 1 : 0)
+        alerta.contar(n); alerta.isHidden = n == 0 || espiando
+    }
+    var alertaAVista: Bool { !alerta.isHidden && painel.isVisible }
     private func atualizar() {
+        conferirAlerta()
         let antes = palco.estado
         palco.mudar(central.estado, lenco: central.temAutonomia, contagem: central.pedidos.count)
         // Deitar e acordar têm cena própria: nada de aparecer dormindo de repente.
@@ -323,7 +357,10 @@ final class JanelaChita {
         let passo = min(29, (b.height - 30) / 3), alto = passo * 3 + 24
         botoes.frame = NSRect(x: 2, y: max(2, b.height * 0.52 - alto / 2), width: 24, height: alto)
         for (i, v) in botoes.subviews.enumerated() { v.frame = NSRect(x: 0, y: alto - 24 - CGFloat(i) * passo, width: 24, height: 24) }
-         alca.setFrameOrigin(NSPoint(x: b.width - 26, y: 2))
+        // O alerta fica acima da fileira de botões; com a chita pequena, passa para o outro lado.
+        let acima = botoes.frame.maxY + 5
+        alerta.setFrameOrigin(acima + 28 <= b.height ? NSPoint(x: 0, y: acima) : NSPoint(x: b.width - 30, y: b.height * 0.5))
+        alca.setFrameOrigin(NSPoint(x: b.width - 26, y: 2))
     }
 
     // MARK: Lugar na tela
@@ -358,7 +395,7 @@ final class JanelaChita {
         mudouLugar?()
     }
     func clicou() {
-        if espiando { restaurar(); return }
+        if espiando { restaurar(); if !central.pedidos.isEmpty { alertar?() }; return }
         if passeio != nil { palco.encerrarGesto(); voltarDoPasseio(); return }     // pega no flagra: ela volta ao lugar
         if palco.estado == "dormindo" { central.silenciar(ate: nil); return }     // o clique acorda
         aoClicar?()
@@ -373,7 +410,7 @@ final class JanelaChita {
         if !central.demonstracao { d.set(true, forKey: "minimizada") }
         mostrarControles(false)
         if central.ajustes.minimizar == .sumir { escondida = true; painel.orderOut(nil); mudouLugar?(); return }
-        espiando = true; origemAntes = painel.frame.origin
+        espiando = true; origemAntes = painel.frame.origin; conferirAlerta()
         let alvo = NSPoint(x: painel.frame.minX, y: tela.visibleFrame.minY)
         if animado { NSAnimationContext.runAnimationGroup { c in c.duration = 0.28; painel.animator().setFrame(NSRect(origin: alvo, size: painel.frame.size), display: true) } } else { painel.setFrameOrigin(alvo) }
         palco.espiar(1, animado: animado); painel.orderFrontRegardless(); mudouLugar?()
@@ -381,7 +418,7 @@ final class JanelaChita {
     func restaurar(definitivo: Bool = true) {
         if definitivo { voltarAEspiar = false; voltarAEsconder = false; if !central.demonstracao { d.set(false, forKey: "minimizada") } }
         if escondida { escondida = false; painel.orderFrontRegardless() }
-        if espiando { espiando = false; palco.espiar(0); if let o = origemAntes { NSAnimationContext.runAnimationGroup { c in c.duration = 0.28; painel.animator().setFrame(NSRect(origin: NSPoint(x: painel.frame.minX, y: o.y), size: painel.frame.size), display: true) } } }
+        if espiando { espiando = false; conferirAlerta(); palco.espiar(0); if let o = origemAntes { NSAnimationContext.runAnimationGroup { c in c.duration = 0.28; painel.animator().setFrame(NSRect(origin: NSPoint(x: painel.frame.minX, y: o.y), size: painel.frame.size), display: true) } } }
         painel.orderFrontRegardless(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) { [weak self] in self?.mudouLugar?() }
     }
     /// Chegou um pedido: a Faísca sobe sozinha e, depois de respondido, volta para onde estava.
@@ -406,7 +443,7 @@ final class JanelaChita {
         let m = NSEvent.mouseLocation, p = painel.convertPoint(fromScreen: m), dentro = painel.frame.contains(m)
         let noCorpo = dentro && palco.sobreChita(p, espiando: espiando)
         let nosControles = sobre && (botoes.frame.insetBy(dx: -8, dy: -8).contains(p) || alca.frame.insetBy(dx: -8, dy: -8).contains(p))
-        let captura = noCorpo || nosControles
+        let captura = noCorpo || nosControles || (!alerta.isHidden && alerta.frame.insetBy(dx: -4, dy: -4).contains(p))
         if NSEvent.pressedMouseButtons == 0 {
             if painel.ignoresMouseEvents == captura { painel.ignoresMouseEvents = !captura }
             // Os botões surgem quando o cursor toca a chita e ficam enquanto ele estiver por perto.
@@ -428,8 +465,9 @@ final class JanelaChita {
         pairando?(sim); sobre = sim; controlesAVista = sim; if sim { botoes.isHidden = false; alca.isHidden = false } else { recolher?.cancel(); recolher = nil }
         NSAnimationContext.runAnimationGroup({ c in c.duration = 0.16; botoes.animator().alphaValue = sim ? 1 : 0; alca.animator().alphaValue = sim ? 1 : 0 }, completionHandler: { [weak self] in MainActor.assumeIsolated { guard let s = self, !s.sobre else { return }; s.botoes.isHidden = true; s.alca.isHidden = true } })
     }
-    /// Centro de cada controle na tela: 0 minimizar, 1 silêncio, 2 ajustes, 3 redimensionar, 4 conversar.
+    /// Centro de cada controle na tela: 0 minimizar, 1 silêncio, 2 ajustes, 3 redimensionar, 4 conversar, 5 alerta.
     func lugarDoControle(_ i: Int) -> NSPoint {
+        if i == 5 { return painel.convertPoint(toScreen: NSPoint(x: alerta.frame.midX, y: alerta.frame.midY)) }
         if i == 3 { return painel.convertPoint(toScreen: NSPoint(x: alca.frame.midX, y: alca.frame.midY)) }
         let v = botoes.subviews[i == 4 ? 0 : i + 1].frame; return painel.convertPoint(toScreen: NSPoint(x: botoes.frame.minX + v.midX, y: botoes.frame.minY + v.midY))
     }

@@ -74,6 +74,11 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     private var faltas: [String: Int] = [:]
     private var titulos: [String: String] = [:]
     private var dispensados: [String: Date] = [:]
+    private var calados: [String: (visto: Date, texto: String)] = [:]      // dispensado por você e ainda parado na IA
+    /// O mesmo alerta dispensado não volta enquanto continuar parado do mesmo jeito na IA. Volta se o texto mudar ou se ele sumir por dez minutos e reaparecer.
+    nonisolated static func segueCalado(visto: Date, texto: String, novo: String, agora: Date) -> Bool { texto == novo && agora.timeIntervalSince(visto) < 600 }
+    /// Posição do alerta que mais precisa de você: o último que chama, ou o último da lista.
+    var pedidoEmFoco: Int { pedidos.lastIndex { !quietos.contains($0.id) } ?? max(0, pedidos.count - 1) }
     private var relogio: Timer?
     private var ultimoLembrete = Date()
     private var frenteDesde: (String, Date)?
@@ -161,6 +166,10 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         if let i = pedidos.firstIndex(where: { $0.id == novo.id }) {
             if pedidos[i].texto != novo.texto { pedidos[i].texto = novo.texto; pedidos[i].risco = novo.risco }
             return
+        }
+        if let c = calados[novo.id] {
+            if Self.segueCalado(visto: c.visto, texto: c.texto, novo: novo.texto, agora: Date()) { calados[novo.id] = (Date(), c.texto); liberar(novo); return }
+            calados[novo.id] = nil
         }
         if let q = dispensados[novo.id], Date().timeIntervalSince(q) < 1800 { return }
         // Conversa silenciada por você: nada chama você, e o pedido segue na própria IA.
@@ -555,7 +564,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         }
         FonteTelas.abrir(app: p.app, ia: p.ia, titulo: p.conversa, url: p.endereco)
     }
-    func dispensar(_ p: Pedido) { liberar(p); dispensados[p.id] = Date(); sair(p.id, .dispensado, festa: false) }
+    func dispensar(_ p: Pedido) { liberar(p); dispensados[p.id] = Date(); calados[p.id] = (Date(), p.texto); sair(p.id, .dispensado, festa: false) }
 
     // MARK: Dante
 
@@ -1224,7 +1233,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             if frenteDesde?.0 != ia.id { frenteDesde = (ia.id, agora) }
             else if agora.timeIntervalSince(frenteDesde!.1) > 9 { for p in pedidos where p.ia == ia && p.id.hasPrefix("aviso:") && Self.vendo(p.conversaID, ia: ia, abertas: abertas[ia.id] ?? []) { sair(p.id, .resolvido) } }
         } else { frenteDesde = nil }
-        for p in pedidos where p.canal == .aviso && agora.timeIntervalSince(p.desde) > 6 * 3600 { sair(p.id, .dispensado, festa: false) }
+        for p in pedidos where p.canal == .aviso && agora.timeIntervalSince(p.desde) > 6 * 3600 { calados[p.id] = (agora, p.texto); sair(p.id, .dispensado, festa: false) }
         // Respostas prontas, compromissos e informes do Dante avisam uma vez só; o que espera a sua resposta é lembrado.
         let insistir = pedidos.filter { p in
             if quietos.contains(p.id) { return false }

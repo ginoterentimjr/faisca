@@ -33,6 +33,7 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         tr.impedida = { [weak self] in self?.balao?.painel.isVisible == true || sat.aberta }
         c.pairando = { tr.mostrar($0) }; c.vizinho = { tr.aVista ? tr.painel.frame : nil }
         c.conversar = { sat.fechar(); tr.mostrar(false); pr.alternar() }
+        c.alertar = { [weak self] in self?.verAlerta() }
         pr.ocupado = { [weak self] in self?.balao?.painel.isVisible == true ? self?.balao?.painel.frame : nil }
         if !demonstracao { dock = central.$ajustes.map(\.noDock).removeDuplicates().receive(on: RunLoop.main).sink { v in if (NSApp.activationPolicy() == .regular) != v { NSApp.setActivationPolicy(v ? .regular : .accessory) } } }
         barra(); menuPrincipal()
@@ -57,6 +58,14 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         assinatura = central.$pedidos.receive(on: RunLoop.main).sink { [weak i] p in i?.button?.title = p.isEmpty ? "" : " \(p.count)" }
     }
     func menuNeedsUpdate(_ m: NSMenu) { m.removeAllItems(); for x in montarMenu().items { x.menu?.removeItem(x); m.addItem(x) } }
+
+    /// Traz de volta o alerta sem resposta, onde quer que ele tenha ficado.
+    func verAlerta() {
+        satelites?.fechar(); trabalhos?.mostrar(false)
+        if let c = chita, c.espiando || c.escondida { c.restaurar(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.balao?.alertar() } }
+        balao?.alertar()
+        if let p = prosa, p.aberta { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { p.arrumar() } }
+    }
 
     // MARK: Menu do botão direito e da barra de menus
 
@@ -95,6 +104,7 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.autoenablesItems = true
         if c.pedidos.isEmpty { m.addItem(it("Nenhum pedido pendente", nil, icone: "checkmark.seal")) }
         for p in c.pedidos { m.addItem(grupo("\(p.ia.nome): \((p.ehEspera ? p.conversa : p.texto).aparado(52))", icone: p.ehEspera ? "hand.raised" : "exclamationmark.bubble", itensDoPedido(p))) }
+        if !c.pedidos.isEmpty { m.addItem(faz(c.pedidos.count > 1 ? "Mostrar os alertas pendentes (\(c.pedidos.count))" : "Mostrar o alerta pendente", icone: "bell.badge") { [weak self] in self?.verAlerta() }) }
         // Silenciar: um grupo à parte, com cada conversa que tem pedido aberto, para não mexer nas opções de cada pedido.
         var vistas = Set<String>()
         let paraCalar = c.pedidos.filter { p in if case .dante = p.canal { return false }; return vistas.insert(p.ia.id + "|" + p.conversaID).inserted }
@@ -284,6 +294,17 @@ final class Fotos {
         let naLua = await caminhar(barriga, chita.lugarDoControle(1)); foto("botoes"); await apertar(chita.lugarDoControle(1))
         prova("Botão de silêncio: continua à vista no caminho e funciona", naLua && central.emSilencio); central.silenciar(ate: nil)
         var pediuAjustes = false; let abrirAntes = chita.abrirAjustes; chita.abrirAjustes = { pediuAjustes = true }
+        // Alerta perdido: o balão se fecha, o botão fica, e um clique traz tudo de volta.
+        prova("Alerta: sem nada pendente, o botão não aparece", !chita.alertaAVista)
+        central.demonstrar("espera"); central.pulsar.send(); await esperar(0.7); balao.recolher(); await esperar(0.4); evento(.mouseMoved, NSPoint(x: 200, y: 400)); await esperar(1.2); foto("alerta-1")
+        prova("Alerta: com o balão fechado, o botão continua à vista sem passar o mouse", chita.alertaAVista && !balao.painel.isVisible)
+        func noAlerta() async { let q = chita.lugarDoControle(5); evento(.mouseMoved, NSPoint(x: q.x - 60, y: q.y)); await esperar(0.2); evento(.mouseMoved, q); await esperar(0.2); evento(.mouseMoved, NSPoint(x: q.x + 1, y: q.y)); await esperar(0.3); await apertar(q) }
+        await noAlerta(); foto("alerta-2"); prova("Alerta: um clique reabre o que falta responder", balao.painel.isVisible)
+        await noAlerta(); prova("Alerta: outro clique não fecha", balao.painel.isVisible)
+        balao.recolher(); central.silenciar(ate: Date().addingTimeInterval(3600)); await esperar(0.6); await noAlerta(); prova("Alerta: abre também durante o silêncio, sem acordar a chita", balao.painel.isVisible && central.emSilencio); central.silenciar(ate: nil); await esperar(0.3)
+        central.demonstrar("varios"); await esperar(0.5); foto("alerta-3")
+        for p in central.pedidos { central.dispensar(p) }; await esperar(0.6); prova("Alerta: tudo dispensado, o botão some", !chita.alertaAVista && !balao.painel.isVisible)
+        central.demonstrar("tranquila"); balao.recolher(); evento(.mouseMoved, NSPoint(x: 200, y: 400)); await esperar(1)
         let naEngrenagem = await caminhar(barriga, chita.lugarDoControle(2)); await apertar(chita.lugarDoControle(2))
         prova("Botão de ajustes: continua à vista no caminho e funciona", naEngrenagem && pediuAjustes); chita.abrirAjustes = abrirAntes
         let naAlca = await caminhar(barriga, chita.lugarDoControle(3)), l0 = chita.painel.frame.width, q = chita.lugarDoControle(3)
