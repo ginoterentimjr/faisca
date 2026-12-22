@@ -196,10 +196,15 @@ final class PalcoChita: NSView {
     /// Para as provas: o roteiro toca uma vez, segura o fim, e os objetos são transparentes fora dele.
     func terminaLimpa(_ nome: String) -> Bool {
         guard gesticular(nome) != nil, let e = esq.estados[nome], let d = e.duracao else { return false }
-        let roteiro = e.trilhas.filter { abs($0.dur - d) < 0.001 }.allSatisfy { t in nos[t.no]?.isHidden == true || (nos[t.no]?.animation(forKey: t.prop)).map { $0.repeatCount == 1 && $0.fillMode == .both && !$0.isRemovedOnCompletion } == true }
-        let objetos = e.mostra.allSatisfy { nos[$0]?.opacity == 0 && nos[$0]?.animation(forKey: "opacidade") != nil }
+        var limpa = true
+        for t in e.trilhas where abs(t.dur - d) < 0.001 {
+            guard let l = nos[t.no], !l.isHidden else { continue }
+            guard let a = l.animation(forKey: t.prop), a.repeatCount == 1, a.fillMode == .both, !a.isRemovedOnCompletion else { limpa = false; continue }
+        }
+        for n in e.mostra { guard let l = nos[n], l.opacity == 0, l.animation(forKey: "opacidade") != nil else { limpa = false; continue } }
         encerrarGesto(natural: true)
-        return roteiro && objetos && e.mostra.allSatisfy { nos[$0]?.isHidden == true && nos[$0]?.opacity == 0 }
+        for n in e.mostra { guard let l = nos[n], l.isHidden, l.opacity == 0 else { limpa = false; continue } }
+        return limpa
     }
 
     // MARK: Visor da barriga
