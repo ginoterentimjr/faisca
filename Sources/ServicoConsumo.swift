@@ -45,6 +45,16 @@ enum ServicoConsumo {
     static var arquivoClaudeOAuth: URL {
         Pastas.apoio.appendingPathComponent("claude-oauth-uso.json")
     }
+    /// Cópia local 0600 da credencial OAuth oficial do Claude Code (reserva caso o ACL das Chaves impeça leitura por subprocesso; removida em Desconectar).
+    static var arquivoClaudeCredencial: URL {
+        Pastas.apoio.appendingPathComponent("claude-oauth-cred.json")
+    }
+    /// Resultado gravado por `conectar-claude.command` assim que o login oficial termina no Terminal.
+    static var arquivoStatusLoginClaude: URL {
+        Pastas.apoio.appendingPathComponent("claude-login-status.json")
+    }
+    private static let lockVersaoCLI = NSLock()
+    private static var cacheVersaoCLI: String?
     private static let chaveOAuthAutorizado = "claudeOAuthMacAutorizado"
     static var claudeOAuthMacAutorizado: Bool {
         get { UserDefaults.standard.bool(forKey: chaveOAuthAutorizado) }
@@ -143,14 +153,22 @@ enum ServicoConsumo {
     }
 
     /// Lista os nomes de serviço de credenciais do Claude Code presentes no Keychain (somente metadados — NUNCA pede senha).
-    static func servicosKeychainClaude(
+    struct EntradaKeychain: Equatable {
+        let servico: String
+        let conta: String?
+    }
+
+    /// Lista os pares exatos `(serviço, conta)` de credenciais do Claude Code presentes no Keychain, ordenados do mais recente ao mais antigo (somente metadados — NUNCA pede senha).
+    static func entradasKeychainClaude(
         home: String = FileManager.default.homeDirectoryForCurrentUser.path,
         configDirEnv: String? = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"],
         descobrirNoKeychain: Bool = true
-    ) -> [String] {
-        var ordem: [String] = []
-        func adicionar(_ s: String) {
-            if !s.isEmpty && !ordem.contains(s) { ordem.append(s) }
+    ) -> [EntradaKeychain] {
+        var ordem: [EntradaKeychain] = []
+        func adicionar(_ s: String, _ c: String?) {
+            let contaLimpa = c?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let e = EntradaKeychain(servico: s, conta: (contaLimpa?.isEmpty == false) ? contaLimpa : nil)
+            if !s.isEmpty && !ordem.contains(e) { ordem.append(e) }
         }
 
         if descobrirNoKeychain {
@@ -162,22 +180,43 @@ enum ServicoConsumo {
             var resultado: CFTypeRef?
             if SecItemCopyMatching(consulta as CFDictionary, &resultado) == errSecSuccess,
                let itens = resultado as? [[String: Any]] {
-                let doClaude = itens.compactMap { item -> (String, Date)? in
-                    guard let svce = item[kSecAttrService as String] as? String,
-                          svce == "Claude Code-credentials" || svce.hasPrefix("Claude Code-credentials-") else { return nil }
+                let doClaude = itens.compactMap { item -> (String, String?, Date)? in
+                    guard let svce = item[kSecAttrService as String] as? String else { return nil }
+                    let low = svce.lowercased()
+                    guard low == "claude code-credentials" || low.hasPrefix("claude code-credentials-")
+                            || (low.contains("claude") && low.contains("credential")) else { return nil }
+                    let acct = item[kSecAttrAccount as String] as? String
                     let mod = (item[kSecAttrModificationDate as String] as? Date) ?? (item[kSecAttrCreationDate as String] as? Date) ?? .distantPast
-                    return (svce, mod)
-                }.sorted { $0.1 > $1.1 }
-                for (svce, _) in doClaude { adicionar(svce) }
+                    return (svce, acct, mod)
+                }.sorted { $0.2 > $1.2 }
+                for (svce, acct, _) in doClaude {
+                    adicionar(svce, acct)
+                    adicionar(svce, nil)
+                }
             }
         }
 
+        let usuario = NSUserName()
         if let envDir = configDirEnv, !envDir.trimmingCharacters(in: .whitespaces).isEmpty {
-            adicionar(servicoKeychainComHash(configDir: envDir))
+            let h = servicoKeychainComHash(configDir: envDir)
+            adicionar(h, usuario); adicionar(h, nil)
         }
-        adicionar(servicoKeychainComHash(configDir: (home as NSString).appendingPathComponent(".claude")))
-        adicionar("Claude Code-credentials")
+        let hashPadrao = servicoKeychainComHash(configDir: (home as NSString).appendingPathComponent(".claude"))
+        adicionar(hashPadrao, usuario); adicionar(hashPadrao, nil)
+        adicionar("Claude Code-credentials", usuario); adicionar("Claude Code-credentials", nil)
         return ordem
+    }
+
+    static func servicosKeychainClaude(
+        home: String = FileManager.default.homeDirectoryForCurrentUser.path,
+        configDirEnv: String? = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"],
+        descobrirNoKeychain: Bool = true
+    ) -> [String] {
+        var vistos: [String] = []
+        for e in entradasKeychainClaude(home: home, configDirEnv: configDirEnv, descobrirNoKeychain: descobrirNoKeychain) {
+            if !vistos.contains(e.servico) { vistos.append(e.servico) }
+        }
+        return vistos
     }
 
     /// Extrai `accessToken` e `expiresAt` OAuth de JSON bruto ou hexadecimal (saída do `/usr/bin/security -w`).
@@ -220,9 +259,19 @@ enum ServicoConsumo {
     }
 
     private static func lerCredencialOAuthArquivo() -> CredencialOAuth? {
-        let cred = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/.credentials.json")
-        guard let txt = try? String(contentsOf: cred, encoding: .utf8) else { return nil }
-        return extrairCredencialOAuth(txt, servico: "~/.claude/.credentials.json")
+        let fm = FileManager.default
+        let caminhos: [(URL, String)] = [
+            (fm.homeDirectoryForCurrentUser.appendingPathComponent(".claude/.credentials.json"), "~/.claude/.credentials.json"),
+            (arquivoClaudeCredencial, "claude-oauth-cred.json"),
+        ]
+        var expiradaReserva: CredencialOAuth?
+        for (url, rotulo) in caminhos {
+            guard let txt = try? String(contentsOf: url, encoding: .utf8),
+                  let cred = extrairCredencialOAuth(txt, servico: rotulo) else { continue }
+            if !cred.expirada() { return cred }
+            if expiradaReserva == nil { expiradaReserva = cred }
+        }
+        return expiradaReserva
     }
 
     private static func executarSecurity(servico: String, conta: String?) -> CredencialOAuth? {
@@ -249,13 +298,10 @@ enum ServicoConsumo {
     /// Lê a credencial OAuth mais recente do Claude Code no Mac (Keychain com hash + legado via `/usr/bin/security`, ou `~/.claude/.credentials.json`).
     static func lerCredencialOAuthLocal() -> CredencialOAuth? {
         var expiradaReserva: CredencialOAuth?
-        let usuario = NSUserName()
-        for servico in servicosKeychainClaude() {
-            for conta in [usuario, nil] as [String?] {
-                if let cred = executarSecurity(servico: servico, conta: conta) {
-                    if !cred.expirada() { return cred }
-                    if expiradaReserva == nil { expiradaReserva = cred }
-                }
+        for entrada in entradasKeychainClaude() {
+            if let cred = executarSecurity(servico: entrada.servico, conta: entrada.conta) {
+                if !cred.expirada() { return cred }
+                if expiradaReserva == nil { expiradaReserva = cred }
             }
         }
         if let doArq = lerCredencialOAuthArquivo() {
@@ -325,6 +371,85 @@ enum ServicoConsumo {
         return "/bin/zsh"
     }
 
+    /// Extrai `X.Y.Z` da saída de `claude --version`.
+    static func versaoDeSaidaCLI(_ saida: String) -> String? {
+        guard let r = saida.range(of: #"\d+\.\d+\.\d+"#, options: .regularExpression) else { return nil }
+        return String(saida[r])
+    }
+
+    /// Versão do Claude Code instalada (ex.: `2.1.76`), usada no cabeçalho `User-Agent: claude-code/<versão>` exigido por `/api/oauth/usage`.
+    static func versaoClaudeCLI() -> String {
+        lockVersaoCLI.lock()
+        if let c = cacheVersaoCLI { lockVersaoCLI.unlock(); return c }
+        lockVersaoCLI.unlock()
+
+        var detectada = "2.1.76"
+        if let bin = localizarClaudeCLI() {
+            let p = Process(), out = Pipe()
+            p.executableURL = bin
+            p.arguments = ["--version"]
+            p.standardOutput = out; p.standardError = FileHandle.nullDevice; p.standardInput = FileHandle.nullDevice
+            if (try? p.run()) != nil {
+                let lim = Date().addingTimeInterval(4)
+                while p.isRunning && Date() < lim { Thread.sleep(forTimeInterval: 0.04) }
+                if p.isRunning { p.terminate() }
+                else if p.terminationStatus == 0 {
+                    let txt = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                    if let v = versaoDeSaidaCLI(txt) { detectada = v }
+                }
+            }
+        }
+        lockVersaoCLI.lock()
+        cacheVersaoCLI = detectada
+        lockVersaoCLI.unlock()
+        return detectada
+    }
+
+    /// Remove arquivos locais de consumo/credencial OAuth do Claude ao desconectar.
+    static func limparCredencialClaudeLocal() {
+        let fm = FileManager.default
+        for arq in [arquivoClaudeOAuth, arquivoClaudeCredencial, arquivoStatusLoginClaude] {
+            try? fm.removeItem(at: arq)
+        }
+    }
+
+    enum StatusLoginClaude: Equatable {
+        case ok(Consumo)
+        case rateLimit
+        case erro(String)
+    }
+
+    /// Lê o resultado gravado por `conectar-claude.command` após o término do login oficial no Terminal.
+    static func lerStatusLoginClaude(apos inicio: Date) -> StatusLoginClaude? {
+        let fm = FileManager.default
+        guard let attrs = try? fm.attributesOfItem(atPath: arquivoStatusLoginClaude.path),
+              let mod = attrs[.modificationDate] as? Date,
+              mod >= inicio.addingTimeInterval(-1),
+              let data = try? Data(contentsOf: arquivoStatusLoginClaude),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let estado = obj["estado"] as? String else { return nil }
+        switch estado {
+        case "ok":
+            if let usoData = try? Data(contentsOf: arquivoClaudeOAuth),
+               let c = lerClaudeAPI(usoData, quando: mod) {
+                claudeOAuthMacAutorizado = true
+                return .ok(c)
+            }
+            return .erro("Login concluído no Claude Code, mas a conta não devolveu janelas de consumo do plano (5h/semana). Confira se entrou com sua assinatura Claude Pro/Max.")
+        case "rate_limit":
+            claudeOAuthMacAutorizado = true
+            return .rateLimit
+        case "erro":
+            let http = (obj["http"] as? Int) ?? 0
+            let detalhe = (obj["detalhe"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !detalhe.isEmpty { return .erro(detalhe) }
+            if http > 0 { return .erro("Login concluído, mas a Anthropic respondeu HTTP \(http) ao consultar o consumo.") }
+            return .erro("Login concluído no Terminal, mas não foi possível consultar o consumo do plano agora.")
+        default:
+            return nil
+        }
+    }
+
     /// Executa `claude mcp list` em pasta privada `0700` para o próprio Claude Code renovar seu token OAuth expirado no Keychain.
     @discardableResult
     static func renovarTokenViaClaudeCLI() -> Bool {
@@ -357,8 +482,14 @@ enum ServicoConsumo {
     @MainActor
     @discardableResult
     static func abrirAutenticacaoClaudeCode() -> Bool {
+        try? FileManager.default.removeItem(at: arquivoStatusLoginClaude)
         let bin = localizarClaudeCLI()?.path ?? ""
         let binEscapado = bin.replacingOccurrences(of: "'", with: "'\\''")
+        let apoioEscapado = Pastas.apoio.path.replacingOccurrences(of: "'", with: "'\\''")
+        let servicosExtra = servicosKeychainClaude()
+            .map { $0.replacingOccurrences(of: "'", with: "'\\''") }
+            .map { "'\($0)'" }
+            .joined(separator: " ")
         let script = """
         #!/bin/bash
         clear
@@ -368,6 +499,23 @@ enum ServicoConsumo {
         echo ""
         export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
         CLAUDE_BIN='\(binEscapado)'
+        APOIO_DIR='\(apoioEscapado)'
+        mkdir -p "$APOIO_DIR"
+        STATUS_ARQ="$APOIO_DIR/claude-login-status.json"
+        USO_ARQ="$APOIO_DIR/claude-oauth-uso.json"
+        CRED_ARQ="$APOIO_DIR/claude-oauth-cred.json"
+        gravar_status() {
+          /usr/bin/perl -e '
+            my ($st, $http, $det, $arq) = @ARGV;
+            $http = ($http =~ /^(\\d+)$/) ? int($1) : 0;
+            for ($st, $det) { s/\\\\/\\\\\\\\/g; s/"/\\\\"/g; s/[\\r\\n\\t]+/ /g; }
+            open(my $fh, ">", "$arq.tmp") or exit 1;
+            print $fh qq({"estado":"$st","http":$http,"detalhe":"$det"}\\n);
+            close($fh);
+            chmod 0600, "$arq.tmp";
+            rename "$arq.tmp", $arq;
+          ' "$1" "$2" "$3" "$STATUS_ARQ"
+        }
         if [ -z "$CLAUDE_BIN" ] || [ ! -x "$CLAUDE_BIN" ]; then
           CLAUDE_BIN="$(command -v claude || true)"
         fi
@@ -375,7 +523,7 @@ enum ServicoConsumo {
           echo "Claude Code ainda não está instalado neste Mac."
           echo "Instalando o Claude Code oficial da Anthropic…"
           echo ""
-          curl -fsSL https://claude.ai/install.sh | bash || { echo ""; echo "Falha ao instalar o Claude Code."; read -n 1 -s -r -p "Pressione qualquer tecla para fechar…"; exit 1; }
+          curl -fsSL https://claude.ai/install.sh | bash || { gravar_status "erro" 0 "Falha ao instalar o Claude Code neste Mac."; echo ""; echo "Falha ao instalar o Claude Code."; read -n 1 -s -r -p "Pressione qualquer tecla para fechar…"; exit 1; }
           export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
           CLAUDE_BIN="$(command -v claude || echo "$HOME/.local/bin/claude")"
         fi
@@ -384,7 +532,91 @@ enum ServicoConsumo {
         echo ""
         "$CLAUDE_BIN" auth login || "$CLAUDE_BIN"
         echo ""
-        echo "Pronto! A Faísca já está atualizando o percentual do seu plano."
+        echo "Conectando o consumo do seu plano na Faísca…"
+        CLAUDE_VER="$("$CLAUDE_BIN" --version 2>/dev/null | /usr/bin/perl -ne 'if (/(\\d+\\.\\d+\\.\\d+)/) { print $1; exit }')"
+        [ -z "$CLAUDE_VER" ] && CLAUDE_VER="2.1.76"
+        CFG_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+        HASH8="$(printf '%s' "$CFG_DIR" | /usr/bin/shasum -a 256 | cut -c1-8)"
+        RAW_CRED=""
+        TOKEN=""
+        extrair_token() {
+          printf '%s' "$1" | /usr/bin/perl -e '
+            local $/; my $s = <STDIN>; $s =~ s/^\\s+|\\s+$//g;
+            if ($s =~ /^[0-9a-fA-F]+$/ && length($s) >= 4 && length($s) % 2 == 0) { $s = pack("H*", $s); }
+            if ($s =~ /"accessToken"\\s*:\\s*"([^"]+)"/ || $s =~ /"access_token"\\s*:\\s*"([^"]+)"/) { print $1; }
+          '
+        }
+        decodificar_cred() {
+          printf '%s' "$1" | /usr/bin/perl -e '
+            local $/; my $s = <STDIN>; $s =~ s/^\\s+|\\s+$//g;
+            if ($s =~ /^[0-9a-fA-F]+$/ && length($s) >= 4 && length($s) % 2 == 0) { $s = pack("H*", $s); }
+            print $s;
+          '
+        }
+        for SVC in "Claude Code-credentials-$HASH8" "Claude Code-credentials" \(servicosExtra); do
+          [ -z "$SVC" ] && continue
+          for TRY_ACCT in "$USER" ""; do
+            if [ -n "$TRY_ACCT" ]; then
+              CAND="$(/usr/bin/security find-generic-password -s "$SVC" -a "$TRY_ACCT" -w 2>/dev/null || true)"
+            else
+              CAND="$(/usr/bin/security find-generic-password -s "$SVC" -w 2>/dev/null || true)"
+            fi
+            [ -z "$CAND" ] && continue
+            T="$(extrair_token "$CAND")"
+            if [ -n "$T" ]; then
+              RAW_CRED="$(decodificar_cred "$CAND")"
+              TOKEN="$T"
+              break 2
+            fi
+          done
+        done
+        if [ -z "$TOKEN" ] && [ -f "$CFG_DIR/.credentials.json" ]; then
+          CAND="$(cat "$CFG_DIR/.credentials.json" 2>/dev/null || true)"
+          T="$(extrair_token "$CAND")"
+          if [ -n "$T" ]; then
+            RAW_CRED="$(decodificar_cred "$CAND")"
+            TOKEN="$T"
+          fi
+        fi
+        if [ -z "$TOKEN" ]; then
+          gravar_status "erro" 0 "Login concluído no Claude Code, mas a credencial OAuth não foi encontrada nas Chaves do macOS."
+          echo "Aviso: login concluído, mas não localizei o token nas Chaves do macOS."
+          sleep 3
+          exit 0
+        fi
+        umask 077
+        printf '%s' "$RAW_CRED" > "$CRED_ARQ.tmp" && chmod 600 "$CRED_ARQ.tmp" && mv "$CRED_ARQ.tmp" "$CRED_ARQ"
+        TMP_USO="$APOIO_DIR/claude-oauth-uso.json.tmp"
+        HTTP_CODE="$(/usr/bin/curl -sS --max-time 15 -o "$TMP_USO" -w '%{http_code}' \
+          -H "Authorization: Bearer $TOKEN" \
+          -H "anthropic-beta: oauth-2025-04-20" \
+          -H "User-Agent: claude-code/$CLAUDE_VER" \
+          -H "Content-Type: application/json" \
+          -H "Accept: application/json" \
+          "https://api.anthropic.com/api/oauth/usage" || echo "000")"
+        if [ "$HTTP_CODE" -ge 200 ] 2>/dev/null && [ "$HTTP_CODE" -lt 300 ] 2>/dev/null; then
+          chmod 600 "$TMP_USO" && mv "$TMP_USO" "$USO_ARQ"
+          gravar_status "ok" "$HTTP_CODE" ""
+          echo "Pronto! Conta do Claude conectada na Faísca."
+        elif [ "$HTTP_CODE" = "429" ]; then
+          rm -f "$TMP_USO"
+          gravar_status "rate_limit" 429 ""
+          echo "Login salvo! A Anthropic limitou consultas por instantes (HTTP 429) — a Faísca atualiza automaticamente."
+        else
+          ERR_MSG="$(/usr/bin/perl -e '
+            local $/; open(my $fh, "<", $ARGV[0]) or exit 0; my $s = <$fh>;
+            if ($s =~ /"message"\\s*:\\s*"([^"]+)"/) { print $1; }
+            elsif ($s =~ /"type"\\s*:\\s*"([^"]+)"/) { print $1; }
+          ' "$TMP_USO" 2>/dev/null || true)"
+          rm -f "$TMP_USO"
+          if [ -n "$ERR_MSG" ]; then
+            gravar_status "erro" "${HTTP_CODE:-0}" "Anthropic HTTP ${HTTP_CODE:-0}: $ERR_MSG"
+            echo "Anthropic respondeu HTTP ${HTTP_CODE:-0}: $ERR_MSG"
+          else
+            gravar_status "erro" "${HTTP_CODE:-0}" "Anthropic respondeu HTTP ${HTTP_CODE:-0} ao consultar o consumo."
+            echo "Anthropic respondeu HTTP ${HTTP_CODE:-0}."
+          fi
+        fi
         sleep 2
         """
         let arq = Pastas.apoio.appendingPathComponent("conectar-claude.command")
@@ -398,25 +630,45 @@ enum ServicoConsumo {
     }
 
     /// Consulta `api.anthropic.com/api/oauth/usage` usando um token OAuth oficial do Claude Code.
-    private static func consultarClaudeOAuth(token: String) async -> (consumo: Consumo?, status: Int) {
+    static func extrairErroAPI(_ dados: Data) -> String? {
+        guard let o = try? JSONSerialization.jsonObject(with: dados) as? [String: Any] else { return nil }
+        if let err = o["error"] as? [String: Any] {
+            if let m = err["message"] as? String, !m.isEmpty { return m }
+            if let t = err["type"] as? String, !t.isEmpty { return t }
+        }
+        if let m = o["message"] as? String, !m.isEmpty { return m }
+        return nil
+    }
+
+    /// Consulta `api.anthropic.com/api/oauth/usage` usando um token OAuth oficial do Claude Code.
+    /// Envia `User-Agent: claude-code/<versão>` + `anthropic-beta: oauth-2025-04-20` + `Content-Type: application/json` (exigidos pela API em 2026).
+    private static func consultarClaudeOAuth(token: String) async -> (consumo: Consumo?, status: Int, erro: String?) {
+        let versao = await Task.detached(priority: .utility) { versaoClaudeCLI() }.value
         var req = URLRequest(url: URL(string: "https://api.anthropic.com/api/oauth/usage")!)
         req.httpMethod = "GET"
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
+        req.setValue("claude-code/\(versao)", forHTTPHeaderField: "User-Agent")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         guard let (respData, resp) = try? await sessao.data(for: req),
-              let http = resp as? HTTPURLResponse else { return (nil, 0) }
-        guard (200..<300).contains(http.statusCode),
-              let parsed = lerClaudeAPI(respData, quando: Date()) else { return (nil, http.statusCode) }
+              let http = resp as? HTTPURLResponse else { return (nil, 0, nil) }
+        guard (200..<300).contains(http.statusCode) else {
+            return (nil, http.statusCode, extrairErroAPI(respData))
+        }
+        guard let parsed = lerClaudeAPI(respData, quando: Date()) else {
+            return (nil, http.statusCode, "Login reconhecido, mas a conta não devolveu janelas de plano (5h/semana). Confira se entrou com sua assinatura Claude Pro/Max.")
+        }
         try? respData.write(to: arquivoClaudeOAuth, options: .atomic)
-        return (parsed, http.statusCode)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: arquivoClaudeOAuth.path)
+        return (parsed, http.statusCode, nil)
     }
 
     /// Ação sob demanda (botão em Ajustes): busca login do Claude Code (Keychain com hash + legado), renova se expirado e consulta o consumo.
-    static func conectarClaudeViaLoginDoMac() async -> ResultadoConexaoClaude {
+    static func conectarClaudeViaLoginDoMac(tentarRenovar: Bool = true) async -> ResultadoConexaoClaude {
         var cred: CredencialOAuth? = await Task.detached(priority: .userInitiated) { lerCredencialOAuthLocal() }.value
 
-        if let c = cred, c.expirada() {
+        if tentarRenovar, let c = cred, c.expirada() {
             let renovou: Bool = await Task.detached(priority: .userInitiated) { renovarTokenViaClaudeCLI() }.value
             if renovou {
                 cred = await Task.detached(priority: .userInitiated) { lerCredencialOAuthLocal() }.value
@@ -429,7 +681,7 @@ enum ServicoConsumo {
         }
 
         var res = await consultarClaudeOAuth(token: ativa.token)
-        if res.status == 401 || res.status == 403 {
+        if tentarRenovar && (res.status == 401 || res.status == 403) {
             let renovou: Bool = await Task.detached(priority: .userInitiated) { renovarTokenViaClaudeCLI() }.value
             if renovou, let nova = await Task.detached(priority: .userInitiated, operation: { lerCredencialOAuthLocal() }).value {
                 ativa = nova
@@ -446,11 +698,17 @@ enum ServicoConsumo {
             return .rateLimit
         }
         if res.status == 401 || res.status == 403 {
+            if let det = res.erro, det.lowercased().contains("scope") {
+                return .erro("Token do Claude Code sem permissão de perfil (HTTP \(res.status): \(det)). Clique em Autenticar no navegador para refazer o login oficial.")
+            }
             let temCLI: Bool = await Task.detached(priority: .userInitiated) { localizarClaudeCLI() != nil }.value
             return .precisaLogin(cliInstalado: temCLI)
         }
         if res.status == 0 {
             return .erro("Sem resposta de api.anthropic.com agora. Confira a internet e tente novamente.")
+        }
+        if let det = res.erro, !det.isEmpty {
+            return .erro((200..<300).contains(res.status) ? det : "Anthropic respondeu HTTP \(res.status): \(det)")
         }
         return .erro("A Anthropic respondeu HTTP \(res.status) ao consultar o consumo agora. Tente novamente em instantes.")
     }
@@ -594,5 +852,10 @@ enum ServicoConsumo {
         prova("Serviço de consumo: inclui serviço Keychain com hash de 8 chars e serviço legado do Claude Code",
               hashSvc.hasPrefix("Claude Code-credentials-") && hashSvc.count == "Claude Code-credentials-".count + 8 &&
               svcs.first == hashSvc && svcs.last == "Claude Code-credentials")
+
+        let erroJSON = Data(#"{"error":{"type":"permission_error","message":"OAuth scope insufficient"}}"#.utf8)
+        prova("Serviço de consumo: extrai mensagem de erro da API e versão do Claude Code CLI",
+              extrairErroAPI(erroJSON) == "OAuth scope insufficient" &&
+              versaoDeSaidaCLI("2.1.84 (Claude Code)\n") == "2.1.84")
     }
 }

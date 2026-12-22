@@ -28,6 +28,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     @Published private(set) var statusConexaoClaude: (ok: Bool, texto: String)?
     var claudeConsumoConectado: Bool { claudeOAuthMacLigado }
     private var tarefaEsperaLoginClaude: Task<Void, Never>?
+    private var loginClaudeIniciadoEm: Date?
     /// O consumo de cada IA escolhida em Ajustes, para os anéis do painel.
     @Published private(set) var consumos: [Consumo] = []
     /// Os números do dia: conversas concluídas e tempo de trabalho.
@@ -759,6 +760,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
                 self.claudeAutenticando = false
                 self.statusConexaoClaude = (true, "Login do Claude encontrado! A Anthropic limitou consultas por instantes (HTTP 429) — o percentual aparece automaticamente assim que liberar.")
             case .precisaLogin(let cliInstalado):
+                self.loginClaudeIniciadoEm = Date()
                 let abriu = ServicoConsumo.abrirAutenticacaoClaudeCode()
                 if abriu {
                     self.statusConexaoClaude = (false, cliInstalado
@@ -780,6 +782,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     func autenticarClaudeNoNavegador() {
         tarefaEsperaLoginClaude?.cancel()
         claudeAutenticando = true
+        loginClaudeIniciadoEm = Date()
         let abriu = ServicoConsumo.abrirAutenticacaoClaudeCode()
         if abriu {
             statusConexaoClaude = (false, "Autenticação oficial aberta no Terminal e no navegador. Conclua o login na sua conta Anthropic — a Faísca detecta e conecta automaticamente.")
@@ -792,11 +795,47 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
 
     private func aguardarConclusaoLoginClaude() {
         tarefaEsperaLoginClaude?.cancel()
+        let inicio = loginClaudeIniciadoEm ?? Date()
         tarefaEsperaLoginClaude = Task { @MainActor [weak self] in
-            for _ in 0..<90 {
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
+            for _ in 0..<120 {
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
                 guard let self, !Task.isCancelled else { return }
-                let res = await ServicoConsumo.conectarClaudeViaLoginDoMac()
+                if let st = ServicoConsumo.lerStatusLoginClaude(apos: inicio) {
+                    switch st {
+                    case .ok(let c):
+                        self.claudeOAuthMacLigado = true
+                        self.claudeAutenticando = false
+                        self.aplicarConsumoClaude(c)
+                        self.statusConexaoClaude = (true, "Conta do Claude conectada: \(c.resta) no plano.")
+                        self.dizer("Conta do Claude conectada: \(c.resta) no plano.")
+                        return
+                    case .rateLimit:
+                        self.claudeOAuthMacLigado = true
+                        self.claudeAutenticando = false
+                        self.statusConexaoClaude = (true, "Login do Claude concluído! Aguardando liberação de cota de consulta da Anthropic (HTTP 429).")
+                        return
+                    case .erro(let msg):
+                        let fallback = await ServicoConsumo.conectarClaudeViaLoginDoMac(tentarRenovar: false)
+                        if case .conectado(let c) = fallback {
+                            self.claudeOAuthMacLigado = true
+                            self.claudeAutenticando = false
+                            self.aplicarConsumoClaude(c)
+                            self.statusConexaoClaude = (true, "Conta do Claude conectada: \(c.resta) no plano.")
+                            self.dizer("Conta do Claude conectada: \(c.resta) no plano.")
+                            return
+                        }
+                        if case .rateLimit = fallback {
+                            self.claudeOAuthMacLigado = true
+                            self.claudeAutenticando = false
+                            self.statusConexaoClaude = (true, "Login do Claude concluído! Aguardando liberação de cota de consulta da Anthropic (HTTP 429).")
+                            return
+                        }
+                        self.claudeAutenticando = false
+                        self.statusConexaoClaude = (false, msg)
+                        return
+                    }
+                }
+                let res = await ServicoConsumo.conectarClaudeViaLoginDoMac(tentarRenovar: false)
                 switch res {
                 case .conectado(let c):
                     self.claudeOAuthMacLigado = true
@@ -810,7 +849,11 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
                     self.claudeAutenticando = false
                     self.statusConexaoClaude = (true, "Login do Claude concluído! Aguardando liberação de cota de consulta da Anthropic (HTTP 429).")
                     return
-                case .precisaLogin, .erro:
+                case .erro(let msg):
+                    self.claudeAutenticando = false
+                    self.statusConexaoClaude = (false, msg)
+                    return
+                case .precisaLogin:
                     continue
                 }
             }
@@ -824,7 +867,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         tarefaEsperaLoginClaude?.cancel(); tarefaEsperaLoginClaude = nil
         claudeAutenticando = false
         ServicoConsumo.claudeOAuthMacAutorizado = false
-        try? FileManager.default.removeItem(at: ServicoConsumo.arquivoClaudeOAuth)
+        ServicoConsumo.limparCredencialClaudeLocal()
         claudeOAuthMacLigado = false
         statusConexaoClaude = (false, "Login do Claude desconectado da Faísca.")
         atualizarConsumo(forcar: true)
