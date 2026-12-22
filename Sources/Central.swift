@@ -23,6 +23,9 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     // ARQUITETURA DE BAIXO NÍVEL — estados dos monitores em segundo plano (não remover).
     @Published private(set) var notificacoesMacAtivas = false
     @Published private(set) var ponteNavegadorConectada = false
+    @Published private(set) var claudeComSessionKey = false
+    @Published private(set) var claudeOAuthMacLigado = false
+    var claudeConsumoConectado: Bool { claudeComSessionKey || claudeOAuthMacLigado }
     /// O consumo de cada IA escolhida em Ajustes, para os anéis do painel.
     @Published private(set) var consumos: [Consumo] = []
     /// Os números do dia: conversas concluídas e tempo de trabalho.
@@ -695,6 +698,8 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         // ARQUITETURA DE BAIXO NÍVEL — atualiza estado das Camadas 3 e 4 para os Ajustes.
         let nm = notasMac.temAcesso; if nm != notificacoesMacAtivas { notificacoesMacAtivas = nm }
         let pn = ponte.conectada; if pn != ponteNavegadorConectada { ponteNavegadorConectada = pn }
+        let cs = ServicoConsumo.claudeComSessionKey; if cs != claudeComSessionKey { claudeComSessionKey = cs }
+        let co = ServicoConsumo.claudeOAuthMacAutorizado; if co != claudeOAuthMacLigado { claudeOAuthMacLigado = co }
         UNUserNotificationCenter.current().getNotificationSettings { s in let ok = s.authorizationStatus != .denied; Task { @MainActor in if self.notificacoesPermitidas != ok { self.notificacoesPermitidas = ok } } }
     }
 
@@ -722,6 +727,50 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         } else {
             dizer("Pasta ExtensaoNavegador não encontrada no pacote.")
         }
+    }
+
+    /// Conecta o consumo da conta do Claude lendo o login OAuth já existente no Mac via `/usr/bin/security`.
+    func conectarClaudePeloMac() async -> String {
+        let res = await ServicoConsumo.conectarClaudeViaLoginDoMac()
+        claudeOAuthMacLigado = ServicoConsumo.claudeOAuthMacAutorizado
+        if let c = res.consumo {
+            aplicarConsumoClaude(c)
+            return "Conta do Claude conectada: \(c.resta) no plano."
+        }
+        return res.erro ?? "Não foi possível conectar o consumo do Claude."
+    }
+
+    func desconectarClaudePeloMac() {
+        ServicoConsumo.claudeOAuthMacAutorizado = false
+        try? FileManager.default.removeItem(at: ServicoConsumo.arquivoClaudeOAuth)
+        claudeOAuthMacLigado = false
+        atualizarConsumo(forcar: true)
+    }
+
+    /// Valida e guarda a `sessionKey` do `claude.ai` no cofre local (`0600`) para consultar o plano do Claude em segundo plano.
+    func guardarSessionKeyClaude(_ bruto: String?) async -> String {
+        let texto = bruto?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !texto.isEmpty else {
+            Cofre.gravar("claude-session-key", nil)
+            try? FileManager.default.removeItem(at: ServicoConsumo.arquivoClaudeConta)
+            claudeComSessionKey = false
+            atualizarConsumo(forcar: true)
+            return "Chave de sessão do Claude removida."
+        }
+        guard let limpa = ServicoConsumo.normalizarSessionKey(texto) else {
+            return "Formato inválido. Copie o valor completo do cookie sessionKey em claude.ai."
+        }
+        let res = await ServicoConsumo.consultarClaudeComSessionKey(limpa)
+        guard let c = res.consumo else { return res.erro ?? "Não foi possível validar a sessionKey no claude.ai." }
+        Cofre.gravar("claude-session-key", limpa)
+        claudeComSessionKey = true
+        aplicarConsumoClaude(c)
+        return "Conta do Claude conectada: \(c.resta) no plano."
+    }
+
+    private func aplicarConsumoClaude(_ c: Consumo) {
+        if let i = consumos.firstIndex(where: { $0.ia == Catalogo.claude }) { consumos[i] = c }
+        else if ajustes.consumo.contains("claude") { consumos.insert(c, at: 0) }
     }
 
     private func receberSessoesLocais(_ sessoes: [MonitorSessoesLocais.Sessao]) {
@@ -846,11 +895,11 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
                 self.consumos = pedir.compactMap { finais[$0] }
                 if pedir.contains("claude") {
                     Task { [weak self] in
-                        if let atualizado = await ServicoConsumo.atualizarClaudeOAuthSeDisponivel() {
+                        if let atualizado = await ServicoConsumo.atualizarClaudeContaSeDisponivel(forcar: forcar) {
                             await MainActor.run { [weak self] in
                                 guard let self else { return }
                                 if let i = self.consumos.firstIndex(where: { $0.ia == Catalogo.claude }),
-                                   self.consumos[i].quando < atualizado.quando {
+                                   self.consumos[i].livre == nil || self.consumos[i].quando < atualizado.quando {
                                     self.consumos[i] = atualizado
                                 }
                             }
