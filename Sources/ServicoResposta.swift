@@ -35,7 +35,10 @@ enum ServicoResposta {
     /// Lista oficial de eventos instalados nos ganchos de cada IA (Camada 2).
     static func eventosGancho(_ d: GanchoInstalador.Destino) -> [String] {
         if d == .codex { return ["PermissionRequest", "UserPromptSubmit", "Stop"] }
-        return ["PermissionRequest", "Notification", "PreToolUse", "PostToolUse", "UserPromptSubmit", "Stop", "SessionStart", "SessionEnd"]
+        return [
+            "PermissionRequest", "Notification", "PreToolUse", "PostToolUse", "PostToolUseFailure",
+            "SubagentStart", "SubagentStop", "UserPromptSubmit", "Stop", "SessionStart", "SessionEnd"
+        ]
     }
 
     /// Indica se o cliente do gancho deve aguardar a decisão do usuário/autonomia na Faísca.
@@ -80,7 +83,7 @@ enum ServicoResposta {
               let grupos = g["PermissionRequest"] as? [[String: Any]] else { return false }
         let marca = "\(GanchoInstalador.marca) \(d.nome)"
         // Se algum evento obrigatório da Camada 2 (ex.: Notification, PreToolUse) ainda não foi instalado, atualiza.
-        for obrigatorio in ["Notification", "PreToolUse", "SessionStart"] {
+        for obrigatorio in ["Notification", "PreToolUse", "PostToolUseFailure", "SubagentStart", "SubagentStop", "SessionStart"] {
             let lista = g[obrigatorio] as? [[String: Any]] ?? []
             let tem = lista.contains { ($0["hooks"] as? [[String: Any]] ?? []).contains { ($0["command"] as? String ?? "").contains(marca) } }
             if !tem { return true }
@@ -155,8 +158,9 @@ enum ServicoResposta {
         let prItem = ((gc["PermissionRequest"] as? [[String: Any]])?.first?["hooks"] as? [[String: Any]])?.first
         let stopItem = ((gc["Stop"] as? [[String: Any]])?.first?["hooks"] as? [[String: Any]])?.first
         let notifItem = ((gc["Notification"] as? [[String: Any]])?.first?["hooks"] as? [[String: Any]])?.first
+        let subItem = ((gc["SubagentStart"] as? [[String: Any]])?.first?["hooks"] as? [[String: Any]])?.first
         prova("Serviço de resposta: PermissionRequest do Claude é síncrono e demais eventos são assíncronos",
-              gc.count == 8 && prItem?["async"] == nil && (prItem?["timeout"] as? Int) == 600 && (stopItem?["async"] as? Bool) == true && (notifItem?["async"] as? Bool) == true)
+              gc.count == 11 && prItem?["async"] == nil && (prItem?["timeout"] as? Int) == 600 && (stopItem?["async"] as? Bool) == true && (notifItem?["async"] as? Bool) == true && (subItem?["async"] as? Bool) == true)
 
         let antigo: [String: Any] = ["hooks": ["PermissionRequest": [["hooks": [["type": "command", "command": "'/A/F' --gancho claude", "async": true, "timeout": 10]]]]]]
         prova("Serviço de resposta: detecta gancho antigo do Claude para atualização automática",
