@@ -230,7 +230,7 @@ final class Fotos {
         func clicar(_ p: NSPoint) async { evento(.mouseMoved, p); await esperar(0.35); evento(.mouseMoved, NSPoint(x: p.x + 1, y: p.y)); await esperar(0.25); evento(.leftMouseDown, p); await esperar(0.08); evento(.leftMouseUp, p); await esperar(0.7) }
         // Vida própria: as cenas, fotografadas nos melhores momentos.
         central.demonstrar("tranquila"); await esperar(0.6)
-        for (g, ts) in [("historia-bote", [3.0, 6.4, 8.5]), ("historia-borboleta", [6.6]), ("historia-novelo", [8.0]), ("historia-chuva", [5.8]), ("historia-vagalumes", [8.0]), ("historia-bolha", [5.0]), ("historia-soneca", [6.0]), ("gesto-sentada", [2.6]), ("gesto-foco", [2.4])] as [(String, [Double])] {
+        for (g, ts) in [("historia-bote", [3.0, 6.4, 7.7]), ("historia-borboleta", [6.6]), ("historia-novelo", [8.0]), ("historia-chuva", [5.8]), ("historia-vagalumes", [8.0]), ("historia-bolha", [5.0]), ("historia-soneca", [6.0]), ("gesto-sentada", [2.6]), ("gesto-foco", [2.4])] as [(String, [Double])] {
             prova("Cena: \(g) começa na hora", chita.demonstrarGesto(g) != nil)
             var ja = 0.0
             for (k, t) in ts.enumerated() { await esperar(t - ja); ja = t; foto("vida-\(g)-\(k + 1)") }

@@ -245,7 +245,7 @@ def _mato():
     g, o = _r.Random(7), ['<defs><linearGradient id="m0" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6E8248"/><stop offset="1" stop-color="#36482C"/></linearGradient><linearGradient id="m1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#A3AE58"/><stop offset="1" stop-color="#51683A"/></linearGradient><linearGradient id="m2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E3BE66"/><stop offset="1" stop-color="#7F8A40"/></linearGradient></defs>']
     for plano, (n, alto, larg) in enumerate(((30, 150, 17), (32, 122, 15), (30, 84, 12))):
         for i in range(n):
-            x = 4 + 392 * i / (n - 1) + g.uniform(-6, 6); borda = 1 - .42 * abs(x - 200) / 200
+            x = 8 + 384 * i / (n - 1) + g.uniform(-6, 6); borda = 1 - .78 * (abs(x - 200) / 200) ** 2.2
             h = alto * borda * g.uniform(.78, 1.08); v = g.uniform(-24, 24) + (x - 200) * .09; l = larg * g.uniform(.8, 1.2)
             o.append(f'<path d="M{x-l/2:.1f} 446Q{x-l/3+v*.2:.1f} {446-h*.55:.1f} {x+v:.1f} {446-h:.1f}Q{x+l/2+v*.35:.1f} {446-h*.5:.1f} {x+l/2:.1f} 446Z" fill="url(#m{plano})"/>')
     return "".join(o)
