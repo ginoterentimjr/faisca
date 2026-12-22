@@ -94,10 +94,17 @@ struct AjustesView: View {
             // ARQUITETURA DE BAIXO NÍVEL — conexão direta do percentual do plano da conta do Claude (não remover).
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    Button(central.claudeOAuthMacLigado ? "Atualizar pelo login do Mac" : "Conectar consumo pelo login do Mac") {
-                        conferindoClaude = true
-                        Task { resultadoClaude = await central.conectarClaudePeloMac(); conferindoClaude = false }
-                    }.buttonStyle(central.claudeConsumoConectado ? BotaoClaro() : BotaoPrincipal()).disabled(conferindoClaude)
+                    if central.claudeConsumoConectado {
+                        Button(central.claudeOAuthMacLigado ? "Atualizar pelo login do Mac" : "Conectar consumo pelo login do Mac") {
+                            conferindoClaude = true
+                            Task { resultadoClaude = await central.conectarClaudePeloMac(); conferindoClaude = false }
+                        }.buttonStyle(BotaoClaro()).disabled(conferindoClaude)
+                    } else {
+                        Button("Conectar consumo pelo login do Mac") {
+                            conferindoClaude = true
+                            Task { resultadoClaude = await central.conectarClaudePeloMac(); conferindoClaude = false }
+                        }.buttonStyle(BotaoPrincipal()).disabled(conferindoClaude)
+                    }
                     if central.claudeOAuthMacLigado {
                         Button("Desconectar") { central.desconectarClaudePeloMac(); resultadoClaude = "Login local do Claude desconectado." }.buttonStyle(BotaoClaro())
                     }
