@@ -90,12 +90,14 @@ struct AjustesView: View {
             // ARQUITETURA DE BAIXO NÍVEL — autenticação OAuth oficial do Claude Code para consumo real do plano (não remover).
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    if central.claudeConsumoConectado {
-                        Button("Atualizar consumo") { central.conectarClaudePeloMac() }.buttonStyle(BotaoClaro()).disabled(central.claudeAutenticando)
+                    if central.claudeAutenticando {
+                        Button("Verificar agora") { central.conectarClaudePeloMac() }.buttonStyle(BotaoPrincipal())
+                    } else if central.claudeConsumoConectado {
+                        Button("Atualizar consumo") { central.conectarClaudePeloMac() }.buttonStyle(BotaoClaro())
                     } else {
-                        Button("Conectar conta do Claude") { central.conectarClaudePeloMac() }.buttonStyle(BotaoPrincipal()).disabled(central.claudeAutenticando)
+                        Button("Conectar conta do Claude") { central.conectarClaudePeloMac() }.buttonStyle(BotaoPrincipal())
                     }
-                    Button("Autenticar no navegador") { central.autenticarClaudeNoNavegador() }.buttonStyle(BotaoClaro()).disabled(central.claudeAutenticando)
+                    Button("Autenticar no navegador") { central.autenticarClaudeNoNavegador() }.buttonStyle(BotaoClaro())
                     if central.claudeOAuthMacLigado {
                         Button("Desconectar") { central.desconectarClaudePeloMac() }.buttonStyle(BotaoClaro())
                     }
