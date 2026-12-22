@@ -38,7 +38,7 @@ jobs:
       - name: Provar a conversa com o Dante
         run: ./scripts/provar-dante.sh
       - name: Gravar amostras da voz
-        timeout-minutes: 6
+        timeout-minutes: 11
         continue-on-error: true
         run: |
           perl -e 'alarm 240; exec @ARGV' build/Faisca.app/Contents/MacOS/Faisca --amostras "$PWD/amostras"; ls -l amostras
