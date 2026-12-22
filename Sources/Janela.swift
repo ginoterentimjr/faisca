@@ -129,16 +129,20 @@ final class JanelaChita {
 
     // MARK: Vida própria
 
-    /// Gestos espontâneos: de tempos em tempos ela senta como uma chita, espreita, se espreguiça, vigia ou passeia e volta ao lugar.
-    private var proximoGesto: DispatchWorkItem?, passeio: (origem: NSPoint, volta: DispatchWorkItem)?, ultimoGesto = ""
-    static let gestosTranquila = ["gesto-sentada", "gesto-sentada", "gesto-passeio", "gesto-passeio", "gesto-foco", "gesto-alongar", "gesto-vigia"]
-    static let gestosTrabalhando = ["gesto-foco", "gesto-foco", "gesto-passeio", "gesto-vigia", "gesto-sentada"]
+    /// Micro-histórias e gestos: a vida de chita que acontece por conta própria, com pausas entre uma cena e outra.
+    private var proximoGesto: DispatchWorkItem?, passeio: (origem: NSPoint, volta: DispatchWorkItem)?, baralho: [String] = []
+    nonisolated static let historias = ["historia-bote", "historia-borboleta", "historia-novelo", "historia-chuva", "historia-vagalumes", "historia-bolha", "historia-soneca"]
+    nonisolated static let gestos = ["gesto-sentada", "gesto-foco", "gesto-alongar", "gesto-vigia", "gesto-passeio"]
+    /// O elenco do momento: vagalumes só à noite; trabalhando, ela não cochila.
+    nonisolated static func elenco(trabalhando: Bool, hora: Int) -> [String] {
+        (historias + gestos).filter { !($0 == "historia-vagalumes" && (6..<18).contains(hora)) && !($0 == "historia-soneca" && trabalhando) }
+    }
     private func agendarGesto(em espera: Double? = nil) {
         proximoGesto?.cancel(); proximoGesto = nil
         guard central.ajustes.gestos, !central.demonstracao else { return }
         let w = DispatchWorkItem { [weak self] in self?.proximoGesto = nil; self?.gesticular() }
         proximoGesto = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + (espera ?? Double.random(in: palco.estado == "trabalhando" ? 40...95 : 28...75)), execute: w)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (espera ?? Double.random(in: palco.estado == "trabalhando" ? 18...45 : 14...36)), execute: w)
     }
     /// Só gesticula sem nada pedindo atenção e com você longe: perto do cursor, ela fica quieta para você clicar.
     private var livreParaGesto: Bool {
@@ -147,16 +151,18 @@ final class JanelaChita {
             && !painel.frame.insetBy(dx: -60, dy: -60).contains(NSEvent.mouseLocation)
     }
     private func gesticular() {
-        guard livreParaGesto else { return agendarGesto(em: 12) }
-        var opcoes = (palco.estado == "trabalhando" ? Self.gestosTrabalhando : Self.gestosTranquila).filter { $0 != ultimoGesto }
-        var nome = opcoes.randomElement() ?? "gesto-vigia", dx: CGFloat = 0
+        guard livreParaGesto else { return agendarGesto(em: 8) }
+        // Como num baralho: nenhuma cena se repete antes de todas passarem.
+        let elenco = Self.elenco(trabalhando: palco.estado == "trabalhando", hora: Calendar.current.component(.hour, from: Date()))
+        if !baralho.contains(where: elenco.contains) { baralho = elenco.shuffled() }
+        guard let k = baralho.firstIndex(where: elenco.contains) else { return agendarGesto() }
+        var nome = baralho.remove(at: k), dx: CGFloat = 0
         if nome == "gesto-passeio" {
             let passo = min(max(painel.frame.width * 0.4, 50), 110)
             if let d = Self.rumoDoPasseio(painel.frame, tela: (painel.screen ?? NSScreen.main)?.visibleFrame, distancia: passo) { dx = d; nome = d > 0 ? "gesto-passeio-dir" : "gesto-passeio-esq" }
-            else { opcoes.removeAll { $0 == "gesto-passeio" }; nome = opcoes.randomElement() ?? "gesto-vigia" }
+            else { nome = "gesto-vigia" }
         }
         guard let dur = palco.gesticular(nome, terminou: { [weak self] in self?.agendarGesto() }) else { return agendarGesto() }
-        ultimoGesto = nome.hasPrefix("gesto-passeio") ? "gesto-passeio" : nome
         if dx != 0 { passear(dx, duracao: dur) }
     }
     /// Para onde ela pode passear sem sair da tela: positivo à direita, negativo à esquerda (ao acaso quando cabem os dois), nil quando não cabe.

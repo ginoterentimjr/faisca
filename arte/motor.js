@@ -37,6 +37,6 @@ export function criarFaisca(alvo, R, img, tam) {
     if (q.length > 1) tmr = setInterval(() => { i++; pinta(E.lcd === "contagem" ? q[i % 4 === 3 ? 1 : 0] : q[i % q.length]); }, E.lcd === "contagem" ? 280 : 650);
   };
   f.olharPara = (dx, dy) => { el.olhar.style.transition = 'translate .18s ease-out'; el.olhar.style.translate = `${dx}px ${dy}px`; };
-  f.congelar = (seg) => anims.forEach(a => { a.pause(); a.currentTime = seg * 1000; });
+  f.congelar = (seg) => { anims.forEach(a => { a.pause(); a.currentTime = seg * 1000; }); for (const [i, o] of R.estados[f.estado].expressoes || []) if (seg >= i) el.olhos.img.src = img(o); };
   f.mudar('tranquila'); return f;
 }

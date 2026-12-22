@@ -391,10 +391,14 @@ enum Testes {
         let noite = cal.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 23))!
         prova("Autonomia da noite termina na manhã seguinte", cal.dateComponents([.day, .hour], from: Autonomias.proximaHora(9, depoisDe: noite, calendario: cal)) == DateComponents(day: 21, hour: 9))
         // Vida própria: gestos que começam e terminam na pose neutra, e o passeio que não sai da tela
-        let gestos = ["gesto-sentada", "gesto-foco", "gesto-alongar", "gesto-vigia", "gesto-passeio-dir", "gesto-passeio-esq"]
-        prova("Gestos: todos existem, com duração, e voltam à pose de onde saíram", Esqueleto.carregar().map { e in gestos.allSatisfy { g in
+        let cenas = JanelaChita.historias + JanelaChita.gestos.filter { $0 != "gesto-passeio" } + ["gesto-passeio-dir", "gesto-passeio-esq"]
+        let doCorpo: Set<String> = ["tudo", "corpo", "pes", "cabeca", "olhar", "olhos", "cauda", "braco_e", "braco_d", "orelha_e", "orelha_d", "antena"]
+        prova("Cenas: todas existem, com duração, e devolvem a chita à pose de onde saiu", Esqueleto.carregar().map { e in cenas.allSatisfy { g in
             guard let s = e.estados[g], let d = s.duracao, d > 2 else { return false }
-            return s.trilhas.filter { abs($0.dur - d) < 0.001 }.allSatisfy { abs(($0.valores.first ?? 0) - ($0.valores.last ?? 0)) < 0.001 } } } ?? false)
+            return s.trilhas.filter { abs($0.dur - d) < 0.001 && doCorpo.contains($0.no) }.allSatisfy { t in
+                let neutro = t.prop.hasPrefix("escala") ? 1.0 : 0; return abs((t.valores.first ?? 9) - neutro) < 0.001 && abs((t.valores.last ?? 9) - neutro) < 0.001 } } } ?? false)
+        prova("Cenas: nenhuma trilha repetida no mesmo movimento", Esqueleto.carregar().map { e in cenas.allSatisfy { g in let c = (e.estados[g]?.trilhas ?? []).map { $0.no + "." + $0.prop }; return Set(c).count == c.count } } ?? false)
+        prova("Cenas: vagalumes só à noite, e nada de cochilo no trabalho", !JanelaChita.elenco(trabalhando: false, hora: 14).contains("historia-vagalumes") && JanelaChita.elenco(trabalhando: false, hora: 21).contains("historia-vagalumes") && !JanelaChita.elenco(trabalhando: true, hora: 21).contains("historia-soneca"))
         let telaP = NSRect(x: 0, y: 0, width: 1440, height: 900)
         prova("Passeio: no canto direito, ela anda para a esquerda", JanelaChita.rumoDoPasseio(NSRect(x: 1220, y: 8, width: 200, height: 220), tela: telaP, distancia: 80, sorteio: true) == -80)
         prova("Passeio: no canto esquerdo, ela anda para a direita", JanelaChita.rumoDoPasseio(NSRect(x: 10, y: 8, width: 200, height: 220), tela: telaP, distancia: 80, sorteio: false) == 80)

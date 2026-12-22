@@ -205,13 +205,6 @@ final class Fotos {
             for c in ["brava", "espera", "compromisso", "traducao"] + RecadoDante.Tipo.allCases.map({ "dante-" + $0.rawValue }) { balao.recolher(); central.demonstrar(c); if c != "brava" { central.pulsar.send(); balao.abrir() }; await esperar(1.6); foto(c) }
             balao.recolher(); central.demonstrar("tranquila"); chita.controlesVisiveis(); await esperar(0.6); foto("controles")
             central.demonstrar("tranquila"); chita.minimizar(); await esperar(1.6); foto("espiando"); chita.restaurar(); await esperar(0.8)
-            // Vida própria: cada gesto fotografado no auge do movimento.
-            for (g, t) in [("gesto-sentada", 2.6), ("gesto-foco", 2.4), ("gesto-alongar", 2.2), ("gesto-passeio-dir", 1.6)] {
-                central.demonstrar("tranquila"); await esperar(0.4); let x0 = chita.painel.frame.minX
-                prova("Gestos: \(g) começa na hora", chita.demonstrarGesto(g) != nil); await esperar(t); foto(g)
-                if g.hasPrefix("gesto-passeio") { prova("Passeio: a janela anda para o lado durante o gesto", chita.painel.frame.minX > x0 + 20); await esperar(5.5); prova("Passeio: ela volta ao lugar de onde saiu", abs(chita.painel.frame.minX - x0) < 2) }
-                else { await esperar(6) }
-            }
 
             chita.redimensionar(360, ancoraTopo: false); central.demonstrar("manus"); central.pulsar.send(); balao.abrir(); await esperar(1.2); foto("grande"); chita.redimensionar(110, ancoraTopo: false); balao.arrumar(); await esperar(1); foto("pequena")
             chita.redimensionar(200, ancoraTopo: false); central.demonstrar("tranquila")
@@ -235,6 +228,18 @@ final class Fotos {
         func prova(_ n: String, _ ok: Bool) { r.append((ok ? "ok    " : "FALHA ") + n) }
         func evento(_ t: CGEventType, _ p: NSPoint, _ b: CGMouseButton = .left) { let h = NSScreen.screens[0].frame.height; CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: CGPoint(x: p.x, y: h - p.y), mouseButton: b)?.post(tap: .cghidEventTap) }
         func clicar(_ p: NSPoint) async { evento(.mouseMoved, p); await esperar(0.35); evento(.mouseMoved, NSPoint(x: p.x + 1, y: p.y)); await esperar(0.25); evento(.leftMouseDown, p); await esperar(0.08); evento(.leftMouseUp, p); await esperar(0.7) }
+        // Vida própria: as cenas, fotografadas nos melhores momentos.
+        central.demonstrar("tranquila"); await esperar(0.6)
+        for (g, ts) in [("historia-bote", [3.0, 6.4, 8.5]), ("historia-borboleta", [6.6]), ("historia-novelo", [8.0]), ("historia-chuva", [5.8]), ("historia-vagalumes", [8.0]), ("historia-bolha", [5.0]), ("historia-soneca", [6.0]), ("gesto-sentada", [2.6]), ("gesto-foco", [2.4])] as [(String, [Double])] {
+            prova("Cena: \(g) começa na hora", chita.demonstrarGesto(g) != nil)
+            var ja = 0.0
+            for (k, t) in ts.enumerated() { await esperar(t - ja); ja = t; foto("vida-\(g)-\(k + 1)") }
+        }
+        let x0 = chita.painel.frame.minX
+        chita.demonstrarGesto("gesto-passeio-esq"); await esperar(2.9); prova("Passeio: a janela anda durante o gesto", chita.painel.frame.minX < x0 - 20)
+        await esperar(4.2); prova("Passeio: ela volta ao lugar de onde saiu", abs(chita.painel.frame.minX - x0) < 2)
+        chita.demonstrarGesto("historia-bote"); await esperar(1); central.demonstrar("claude"); await esperar(0.5)
+        prova("Cena: um pedido interrompe a história na hora", chita.demonstrarGesto("gesto-vigia") != nil); central.demonstrar("tranquila"); await esperar(0.5)
         NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate(); await esperar(0.8)
         let f = chita.painel.frame, barriga = NSPoint(x: f.midX - f.width * 0.02, y: f.minY + f.height * 0.25)
         evento(.mouseMoved, NSPoint(x: 200, y: 400)); await esperar(0.4)

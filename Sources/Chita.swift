@@ -4,7 +4,12 @@ import AppKit
 struct Esqueleto: Decodable {
     struct No: Decodable { let id: String; let pai: String?; let pivo: [CGFloat]; let visivel: Bool; let imagem: String?; let caixa: [CGFloat]? }
     struct Trilha: Decodable { let no, prop: String; let dur: Double; let valores: [Double]; let tempos: [Double]; let atraso: Double; let curva: String }
-    struct Estado: Decodable { let olhos: String; let mostra: [String]; let lcd: String; let segueCursor: Bool; let quadros: Float; let trilhas: [Trilha]; let duracao: Double? }
+    struct Estado: Decodable { let olhos: String; let mostra: [String]; let lcd: String; let segueCursor: Bool; let quadros: Float; let trilhas: [Trilha]; let duracao: Double?; let expressoes: [Expressao]? }
+    /// Troca de olhos no meio de uma micro-história: o instante, em segundos, e o desenho.
+    struct Expressao: Decodable {
+        let quando: Double, olhos: String
+        init(from d: Decoder) throws { var c = try d.unkeyedContainer(); quando = try c.decode(Double.self); olhos = try c.decode(String.self) }
+    }
     let tela: [CGFloat]; let lcdCaixa: [CGFloat]; let lcdPontos: [Int]; let nos: [No]; let estados: [String: Estado]; let lenco: [Trilha]; let lcd: [String: [[String]]]; let digitos: [String: [String]]; let olhos: [String: [CGFloat]]
     static func carregar() -> Esqueleto? { Bundle.main.url(forResource: "esqueleto", withExtension: "json").flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(Esqueleto.self, from: $0) } }
 
@@ -117,7 +122,10 @@ final class PalcoChita: NSView {
     func encerrarGesto(refazer r: Bool = true) {
         fimDoGesto?.cancel(); fimDoGesto = nil
         guard gesto != nil else { return }
-        gesto = nil; if r { refazer() }
+        gesto = nil
+        // Interrompida no meio, a cena se desfaz num instante, sem salto.
+        let f = CATransition(); f.type = .fade; f.duration = 0.22; desloca.add(f, forKey: "troca")
+        if r { refazer() }
     }
 
     private func refazer() {
@@ -125,7 +133,12 @@ final class PalcoChita: NSView {
         CATransaction.begin(); CATransaction.setDisableActions(true)
         for n in esq.nos { nos[n.id]?.removeAllAnimations(); if !n.visivel { nos[n.id]?.isHidden = !(e.mostra.contains(n.id) || (n.id == "lenco" && lenco)) } }
         nos["gola"]?.isHidden = lenco
-        olhos.contents = imagem(e.olhos)
+        olhos.contents = imagem(e.olhos); olhos.removeAnimation(forKey: "expressoes")
+        if let x = e.expressoes, let d = e.duracao, limiteQuadros > 0 {
+            let a = CAKeyframeAnimation(keyPath: "contents"); a.calculationMode = .discrete; a.duration = d
+            a.values = x.compactMap { imagem($0.olhos) }; a.keyTimes = (x.map { $0.quando / d } + [1]).map { NSNumber(value: $0) }
+            olhos.add(a, forKey: "expressoes")
+        }
         if !e.segueCursor { nos["olhar"]?.position = CGPoint(x: 200, y: 144) }
         quadros = min(e.quadros, limiteQuadros)
         let agora = CACurrentMediaTime()

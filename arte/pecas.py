@@ -238,6 +238,31 @@ P["ondas"] = ([274, 112, 152, 76], f"""
  <path d="M300 130C293 141 293 157 300 168M400 130C407 141 407 157 400 168" fill="none" stroke="{LARANJA}" stroke-width="4.400" stroke-linecap="round"/>
  <path d="M288 120C278 138 278 160 288 178M412 120C422 138 422 160 412 178" fill="none" stroke="{LARANJA}" stroke-opacity=".6" stroke-width="4.400" stroke-linecap="round"/>""")
 
+# Cenários e objetos das micro-histórias
+import random as _r
+def _mato():
+    """Moita de savana em três planos: escura atrás, oliva no meio e dourada na frente."""
+    g, o = _r.Random(7), ['<defs><linearGradient id="m0" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6E8248"/><stop offset="1" stop-color="#36482C"/></linearGradient><linearGradient id="m1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#A3AE58"/><stop offset="1" stop-color="#51683A"/></linearGradient><linearGradient id="m2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E3BE66"/><stop offset="1" stop-color="#7F8A40"/></linearGradient></defs>']
+    for plano, (n, alto, larg) in enumerate(((30, 150, 17), (32, 122, 15), (30, 84, 12))):
+        for i in range(n):
+            x = 4 + 392 * i / (n - 1) + g.uniform(-6, 6); borda = 1 - .42 * abs(x - 200) / 200
+            h = alto * borda * g.uniform(.78, 1.08); v = g.uniform(-24, 24) + (x - 200) * .09; l = larg * g.uniform(.8, 1.2)
+            o.append(f'<path d="M{x-l/2:.1f} 446Q{x-l/3+v*.2:.1f} {446-h*.55:.1f} {x+v:.1f} {446-h:.1f}Q{x+l/2+v*.35:.1f} {446-h*.5:.1f} {x+l/2:.1f} 446Z" fill="url(#m{plano})"/>')
+    return "".join(o)
+P["mato"] = ([-22, 270, 444, 176], _mato())
+def _folha(x, y, a, c, k=1): return f'<path transform="translate({x} {y}) rotate({a}) scale({k})" d="M-13 0Q0 -9 13 0Q0 9 -13 0Z" fill="{c}"/>'
+P["folhas"] = ([20, 190, 360, 190], "".join(_folha(*f) for f in ((48,300,-35,"#A3AE58",1.1),(90,238,-60,"#E3BE66",.9),(128,330,20,"#6E8248",1),(66,356,10,"#E3BE66",.8),(270,336,-20,"#A3AE58",1),(312,240,55,"#6E8248",1.1),(352,304,35,"#E3BE66",1),(334,360,-10,"#A3AE58",.8),(160,216,-80,"#6E8248",.7),(246,212,75,"#A3AE58",.8))))
+_asa = '<path d="M200 172C196 146 172 134 162 146C154 158 170 172 200 174Z" fill="url(#pano)" stroke="#2A211C" stroke-width="2.6"/><path d="M200 175C180 174 168 184 174 194C182 202 196 190 200 178Z" fill="#EBC46E" stroke="#2A211C" stroke-width="2.4"/><circle cx="173" cy="153" r="4.4" fill="#FFF6E6"/>'
+P["asa_e"] = ([152, 132, 52, 72], _asa)
+P["asa_d"] = ([196, 132, 52, 72], f'<g transform="matrix(-1 0 0 1 400 0)">{_asa}</g>')
+P["borbo"] = ([184, 138, 32, 60], '<path d="M199 160C196 150 192 147 189 146M201 160C204 150 208 147 211 146" fill="none" stroke="#2A211C" stroke-width="2.2" stroke-linecap="round"/><rect x="196.4" y="158" width="7.2" height="32" rx="3.6" fill="#2A211C"/>')
+P["novelo"] = ([170, 368, 60, 60], '<circle cx="200" cy="398" r="26" fill="url(#pano)" stroke="#8A3A12" stroke-width="2.6"/><g fill="none" stroke="#FFD9B8" stroke-opacity=".75" stroke-width="2.6" stroke-linecap="round"><path d="M178 388C190 378 208 378 221 390"/><path d="M176 399C190 388 210 389 224 401"/><path d="M180 411C192 400 208 401 218 412"/><path d="M192 374C184 390 186 408 196 422"/><path d="M206 374C216 388 216 406 206 422"/></g>')
+P["nuvem"] = ([88, -44, 224, 88], '<defs><linearGradient id="nv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#AFC0CC"/></linearGradient></defs><path d="M124 38C100 38 94 10 118 4C118 -20 150 -28 164 -14C178 -44 230 -42 238 -12C262 -22 288 -4 280 14C304 18 300 38 280 38Z" fill="url(#nv)" stroke="#7F95A4" stroke-width="2.6" stroke-linejoin="round"/>')
+P["gotas"] = ([100, 40, 200, 130], "".join(f'<path d="M{x} {y}C{x-6} {y+11} {x-5} {y+17} {x} {y+17}C{x+5} {y+17} {x+6} {y+11} {x} {y}Z" fill="#6FB1D6" stroke="#3F7FA6" stroke-width="1.4"/>' for x, y in ((118,58),(146,102),(172,48),(202,88),(228,54),(254,112),(280,70),(130,140),(216,140))))
+P["vaga"] = ([176, 176, 48, 48], '<defs><radialGradient id="vg"><stop offset="0" stop-color="#FFFBE0"/><stop offset=".22" stop-color="#FFE27A"/><stop offset=".5" stop-color="#FFC23C" stop-opacity=".45"/><stop offset="1" stop-color="#FFC23C" stop-opacity="0"/></radialGradient></defs><circle cx="200" cy="200" r="24" fill="url(#vg)"/>')
+P["sabao"] = ([160, 160, 80, 80], '<defs><radialGradient id="sb" cx=".4" cy=".35"><stop offset=".45" stop-color="#fff" stop-opacity=".10"/><stop offset=".8" stop-color="#8FD0E8" stop-opacity=".38"/><stop offset="1" stop-color="#E79AC8" stop-opacity=".7"/></radialGradient></defs><circle cx="200" cy="200" r="37" fill="url(#sb)" stroke="#7FBAD4" stroke-width="2"/><path d="M176 190C178 178 186 172 196 170" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/><circle cx="220" cy="218" r="4" fill="#fff" fill-opacity=".85"/>')
+P["plim"] = ([150, 150, 100, 100], '<g stroke="#4FA3C4" stroke-width="5" stroke-linecap="round"><path d="M200 172V156M200 228V244M172 200H156M228 200H244M180 180L169 169M220 180L231 169M180 220L169 231M220 220L231 231"/></g>')
+
 def svg(nome, escala=1):
     (x, y, w, h), corpo = P[nome]
     return f'<svg xmlns="http://www.w3.org/2000/svg" width="{w*escala}" height="{h*escala}" viewBox="{x} {y} {w} {h}">{DEFS}{corpo}</svg>'
