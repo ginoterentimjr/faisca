@@ -23,9 +23,11 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     // ARQUITETURA DE BAIXO NÍVEL — estados dos monitores em segundo plano (não remover).
     @Published private(set) var notificacoesMacAtivas = false
     @Published private(set) var ponteNavegadorConectada = false
-    @Published private(set) var claudeComSessionKey = false
     @Published private(set) var claudeOAuthMacLigado = false
-    var claudeConsumoConectado: Bool { claudeComSessionKey || claudeOAuthMacLigado }
+    @Published private(set) var claudeAutenticando = false
+    @Published private(set) var statusConexaoClaude: (ok: Bool, texto: String)?
+    var claudeConsumoConectado: Bool { claudeOAuthMacLigado }
+    private var tarefaEsperaLoginClaude: Task<Void, Never>?
     /// O consumo de cada IA escolhida em Ajustes, para os anéis do painel.
     @Published private(set) var consumos: [Consumo] = []
     /// Os números do dia: conversas concluídas e tempo de trabalho.
@@ -230,7 +232,17 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         case "Stop", "SessionEnd":
             let ativa = trabalhando.removeValue(forKey: chaveTitulo) != nil; detalhes[chaveTitulo] = nil
             resolver(sessao: sessao, ia: ia)
-            if nome == "Stop", ativa { concluiu(ia, conversa: GanchoLeitor.titulo(ev, guardado: titulos[chaveTitulo])) }
+            if nome == "Stop" {
+                let tituloStop = GanchoLeitor.titulo(ev, guardado: titulos[chaveTitulo])
+                if let ultimaMsg = ev["last_assistant_message"] as? String,
+                   let pergunta = MonitorSessoesLocais.parecePerguntaParaUsuario(ultimaMsg) {
+                    anotar(ia, tituloStop, "parou com pergunta", fonte: "gancho Stop")
+                    let id = "espera:gancho:\(ia.id):\(sessao)"
+                    chegou(Pedido(id: id, ia: ia, conversaID: sessao, conversa: tituloStop, texto: pergunta, respostas: [], canal: .aviso, risco: Risco(), endereco: nil, app: ServicoResposta.nomeApp(origem: m.origem)))
+                } else if ativa {
+                    concluiu(ia, conversa: tituloStop)
+                }
+            }
         default: break
         }
     }
@@ -698,7 +710,6 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         // ARQUITETURA DE BAIXO NÍVEL — atualiza estado das Camadas 3 e 4 para os Ajustes.
         let nm = notasMac.temAcesso; if nm != notificacoesMacAtivas { notificacoesMacAtivas = nm }
         let pn = ponte.conectada; if pn != ponteNavegadorConectada { ponteNavegadorConectada = pn }
-        let cs = ServicoConsumo.claudeComSessionKey; if cs != claudeComSessionKey { claudeComSessionKey = cs }
         let co = ServicoConsumo.claudeOAuthMacAutorizado; if co != claudeOAuthMacLigado { claudeOAuthMacLigado = co }
         UNUserNotificationCenter.current().getNotificationSettings { s in let ok = s.authorizationStatus != .denied; Task { @MainActor in if self.notificacoesPermitidas != ok { self.notificacoesPermitidas = ok } } }
     }
@@ -730,42 +741,93 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     }
 
     /// Conecta o consumo da conta do Claude lendo o login OAuth já existente no Mac via `/usr/bin/security`.
-    func conectarClaudePeloMac() async -> String {
-        let res = await ServicoConsumo.conectarClaudeViaLoginDoMac()
-        claudeOAuthMacLigado = ServicoConsumo.claudeOAuthMacAutorizado
-        if let c = res.consumo {
-            aplicarConsumoClaude(c)
-            return "Conta do Claude conectada: \(c.resta) no plano."
+    /// Se ainda não existir login do Claude Code neste Mac (ou se expirou), abre automaticamente o fluxo oficial `claude auth login` e conclui sozinha.
+    func conectarClaudePeloMac() {
+        tarefaEsperaLoginClaude?.cancel()
+        claudeAutenticando = true
+        statusConexaoClaude = (false, "Verificando login oficial do Claude Code neste Mac…")
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let res = await ServicoConsumo.conectarClaudeViaLoginDoMac()
+            self.claudeOAuthMacLigado = ServicoConsumo.claudeOAuthMacAutorizado
+            switch res {
+            case .conectado(let c):
+                self.claudeAutenticando = false
+                self.aplicarConsumoClaude(c)
+                self.statusConexaoClaude = (true, "Conta do Claude conectada: \(c.resta) no plano.")
+            case .rateLimit:
+                self.claudeAutenticando = false
+                self.statusConexaoClaude = (true, "Login do Claude encontrado! A Anthropic limitou consultas por instantes (HTTP 429) — o percentual aparece automaticamente assim que liberar.")
+            case .precisaLogin(let cliInstalado):
+                let abriu = ServicoConsumo.abrirAutenticacaoClaudeCode()
+                if abriu {
+                    self.statusConexaoClaude = (false, cliInstalado
+                        ? "Abri a autenticação oficial do Claude Code no Terminal e no navegador. Conclua o login na Anthropic — a Faísca conecta automaticamente assim que terminar."
+                        : "Abri o Terminal para instalar o Claude Code oficial da Anthropic e fazer login na sua conta. Assim que concluir no navegador, a Faísca conecta automaticamente.")
+                    self.aguardarConclusaoLoginClaude()
+                } else {
+                    self.claudeAutenticando = false
+                    self.statusConexaoClaude = (false, "Não consegui abrir o Terminal automaticamente. Abra o Terminal e execute: claude auth login")
+                }
+            case .erro(let msg):
+                self.claudeAutenticando = false
+                self.statusConexaoClaude = (false, msg)
+            }
         }
-        return res.erro ?? "Não foi possível conectar o consumo do Claude."
+    }
+
+    /// Força a abertura da autenticação oficial do Claude Code no Terminal e no navegador e aguarda a conclusão.
+    func autenticarClaudeNoNavegador() {
+        tarefaEsperaLoginClaude?.cancel()
+        claudeAutenticando = true
+        let abriu = ServicoConsumo.abrirAutenticacaoClaudeCode()
+        if abriu {
+            statusConexaoClaude = (false, "Autenticação oficial aberta no Terminal e no navegador. Conclua o login na sua conta Anthropic — a Faísca detecta e conecta automaticamente.")
+            aguardarConclusaoLoginClaude()
+        } else {
+            claudeAutenticando = false
+            statusConexaoClaude = (false, "Não consegui abrir o Terminal automaticamente. Abra o Terminal e execute: claude auth login")
+        }
+    }
+
+    private func aguardarConclusaoLoginClaude() {
+        tarefaEsperaLoginClaude?.cancel()
+        tarefaEsperaLoginClaude = Task { @MainActor [weak self] in
+            for _ in 0..<90 {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                guard let self, !Task.isCancelled else { return }
+                let res = await ServicoConsumo.conectarClaudeViaLoginDoMac()
+                switch res {
+                case .conectado(let c):
+                    self.claudeOAuthMacLigado = true
+                    self.claudeAutenticando = false
+                    self.aplicarConsumoClaude(c)
+                    self.statusConexaoClaude = (true, "Conta do Claude conectada: \(c.resta) no plano.")
+                    self.dizer("Conta do Claude conectada: \(c.resta) no plano.")
+                    return
+                case .rateLimit:
+                    self.claudeOAuthMacLigado = true
+                    self.claudeAutenticando = false
+                    self.statusConexaoClaude = (true, "Login do Claude concluído! Aguardando liberação de cota de consulta da Anthropic (HTTP 429).")
+                    return
+                case .precisaLogin, .erro:
+                    continue
+                }
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.claudeAutenticando = false
+            self.statusConexaoClaude = (false, "Tempo de espera encerrado. Assim que terminar o login no Terminal/navegador, clique em Conectar conta do Claude novamente.")
+        }
     }
 
     func desconectarClaudePeloMac() {
+        tarefaEsperaLoginClaude?.cancel(); tarefaEsperaLoginClaude = nil
+        claudeAutenticando = false
         ServicoConsumo.claudeOAuthMacAutorizado = false
         try? FileManager.default.removeItem(at: ServicoConsumo.arquivoClaudeOAuth)
         claudeOAuthMacLigado = false
+        statusConexaoClaude = (false, "Login do Claude desconectado da Faísca.")
         atualizarConsumo(forcar: true)
-    }
-
-    /// Valida e guarda a `sessionKey` do `claude.ai` no cofre local (`0600`) para consultar o plano do Claude em segundo plano.
-    func guardarSessionKeyClaude(_ bruto: String?) async -> String {
-        let texto = bruto?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !texto.isEmpty else {
-            Cofre.gravar("claude-session-key", nil)
-            try? FileManager.default.removeItem(at: ServicoConsumo.arquivoClaudeConta)
-            claudeComSessionKey = false
-            atualizarConsumo(forcar: true)
-            return "Chave de sessão do Claude removida."
-        }
-        guard let limpa = ServicoConsumo.normalizarSessionKey(texto) else {
-            return "Formato inválido. Copie o valor completo do cookie sessionKey em claude.ai."
-        }
-        let res = await ServicoConsumo.consultarClaudeComSessionKey(limpa)
-        guard let c = res.consumo else { return res.erro ?? "Não foi possível validar a sessionKey no claude.ai." }
-        Cofre.gravar("claude-session-key", limpa)
-        claudeComSessionKey = true
-        aplicarConsumoClaude(c)
-        return "Conta do Claude conectada: \(c.resta) no plano."
     }
 
     private func aplicarConsumoClaude(_ c: Consumo) {
@@ -791,8 +853,11 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             case .esperando(let texto):
                 let pid = "espera:" + s.id
                 vivosEspera.insert(pid)
-                // Não duplica se já existe um gancho síncrono aberto para a mesma IA.
-                if pedidos.contains(where: { $0.ia == s.ia && $0.id.hasPrefix("gancho:") }) { continue }
+                // Só evita duplicar se já existe um gancho síncrono aberto para a MESMA conversa (nunca suprime outra thread).
+                let chaveTitulo = Sugestoes.chave(s.titulo)
+                if pedidos.contains(where: { $0.ia == s.ia && $0.id.hasPrefix("gancho:") && !chaveTitulo.isEmpty && Sugestoes.chave($0.conversa) == chaveTitulo }) { continue }
+                // Se você já está com o aplicativo à frente vendo EXATAMENTE esta mesma conversa, não precisa interromper.
+                if aFrente == s.ia && Self.vendo(s.titulo, ia: s.ia, abertas: abertas[s.ia.id] ?? []) { continue }
                 if !pedidos.contains(where: { $0.id == pid }) { anotar(s.ia, s.titulo, "espera você", fonte: "sessão local em disco") }
                 chegou(Pedido(id: pid, ia: s.ia, conversaID: s.titulo, conversa: s.titulo, texto: texto, respostas: [], canal: .aviso, risco: Risco.ler(texto), endereco: s.endereco, app: s.app))
             case .concluida:

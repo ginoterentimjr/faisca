@@ -47,7 +47,10 @@ final class MonitorSessoesLocais {
     private let fila = DispatchQueue(label: "faisca.sessoes.locais", qos: .utility)
     private var relogio: DispatchSourceTimer?
     private var observadores: [DispatchSourceFileSystemObject] = []
-    private var cache: [String: (mtime: Date, size: UInt64, sessao: Sessao?)] = [:]
+    /// Guarda apenas o texto bruto da cauda do arquivo por `(mtime, size)` para evitar releitura de disco
+    /// sem congelar a avaliação de tempo (`idade` / timeout de permissão).
+    private var cacheTexto: [String: (mtime: Date, size: UInt64, texto: String)] = [:]
+    private var cacheMeta: [String: (mtime: Date, size: UInt64, dados: Data)] = [:]
     private var turnosBase: [String: Int] = [:]
     private var estadosAnteriores: [String: Estado] = [:]
     private var iniciada = false
@@ -58,7 +61,7 @@ final class MonitorSessoesLocais {
             guard relogio == nil else { return }
             montarObservadores()
             let r = DispatchSource.makeTimerSource(queue: fila)
-            r.schedule(deadline: .now() + 1.5, repeating: 3.0, leeway: .milliseconds(500))
+            r.schedule(deadline: .now() + 1.0, repeating: 2.0, leeway: .milliseconds(300))
             r.setEventHandler { [weak self] in self?.varrer() }
             r.resume(); relogio = r
         }
@@ -91,13 +94,31 @@ final class MonitorSessoesLocais {
         }
     }
 
+    private func lerCaudaComCache(_ u: URL, mtime: Date, size: UInt64) -> String? {
+        let chave = u.path
+        if let hit = cacheTexto[chave], hit.mtime == mtime, hit.size == size {
+            return hit.texto
+        }
+        guard let t = FonteConsumo.cauda(u, bytes: 140_000) else { return nil }
+        cacheTexto[chave] = (mtime, size, t)
+        return t
+    }
+
+    private func lerDadosComCache(_ u: URL, mtime: Date, size: UInt64) -> Data? {
+        let chave = u.path
+        if let hit = cacheMeta[chave], hit.mtime == mtime, hit.size == size {
+            return hit.dados
+        }
+        guard let d = try? Data(contentsOf: u) else { return nil }
+        cacheMeta[chave] = (mtime, size, d)
+        return d
+    }
+
     private func varrer(agora: Date = Date()) {
         let fm = FileManager.default
         let home = fm.homeDirectoryForCurrentUser
-        let metaCode = Self.lerMetadadosClaudeDesktop(
-            em: home.appendingPathComponent("Library/Application Support/Claude/claude-code-sessions"),
-            agora: agora
-        )
+        let codeSessionsRaiz = home.appendingPathComponent("Library/Application Support/Claude/claude-code-sessions")
+        let metaCode = Self.lerMetadadosClaudeDesktop(em: codeSessionsRaiz, agora: agora)
         var porCLI: [String: MetadadoClaudeDesktop] = [:]
         for m in metaCode { if let c = m.cliSessionID, !c.isEmpty { porCLI[c] = m } }
 
@@ -106,30 +127,30 @@ final class MonitorSessoesLocais {
 
         // 1) Claude Code e aba Code do Claude Desktop (~/.claude/projects/**/*.jsonl)
         let projetos = home.appendingPathComponent(".claude/projects")
-        let arqClaude = Self.recentes(em: projetos, extensao: "jsonl", profundidadeMax: 3, janela: 7200, limite: 24, agora: agora)
+        let arqClaude = Self.recentes(em: projetos, extensao: "jsonl", profundidadeMax: 5, janela: 7200, limite: 32, agora: agora)
         for (u, mtime, size) in arqClaude {
-            let chave = u.path
             let cliID = u.deletingPathExtension().lastPathComponent
             let meta = porCLI[cliID]
-            let s: Sessao?
-            if let hit = cache[chave], hit.mtime == mtime, hit.size == size {
-                s = hit.sessao.map { Self.aplicar(meta, em: $0, agora: agora) }
-            } else {
-                let lida = FonteConsumo.cauda(u, bytes: 140_000).flatMap {
-                    Self.analisarClaudeJSONL($0, idSessao: cliID, arquivo: u, mtime: mtime, meta: meta, agora: agora)
-                }
-                cache[chave] = (mtime, size, lida)
-                s = lida
-            }
-            if let s {
-                let ajustada = aplicarTransicao(s, meta: meta, agora: agora)
-                if idsVistos.insert(ajustada.id).inserted { lista.append(ajustada) }
-            }
+            guard let texto = lerCaudaComCache(u, mtime: mtime, size: size),
+                  let s = Self.analisarClaudeJSONL(texto, idSessao: cliID, arquivo: u, mtime: mtime, meta: meta, agora: agora) else { continue }
+            let ajustada = aplicarTransicao(s, meta: meta, agora: agora)
+            if idsVistos.insert(ajustada.id).inserted { lista.append(ajustada) }
         }
 
-        // 2) Claude Desktop Chat / Cowork (local-agent-mode-sessions/**/local_*.json + audit.jsonl)
+        // 1b) Transcrições JSONL gravadas direto em claude-code-sessions (profundidade até 5)
+        let arqCodeSessions = Self.recentes(em: codeSessionsRaiz, extensao: "jsonl", profundidadeMax: 5, janela: 7200, limite: 20, agora: agora)
+        for (u, mtime, size) in arqCodeSessions {
+            let cliID = u.deletingPathExtension().lastPathComponent
+            let meta = porCLI[cliID] ?? metaCode.first { u.path.contains($0.desktopID) }
+            guard let texto = lerCaudaComCache(u, mtime: mtime, size: size),
+                  let s = Self.analisarClaudeJSONL(texto, idSessao: meta?.desktopID ?? cliID, arquivo: u, mtime: mtime, meta: meta, agora: agora) else { continue }
+            let ajustada = aplicarTransicao(s, meta: meta, agora: agora)
+            if idsVistos.insert(ajustada.id).inserted { lista.append(ajustada) }
+        }
+
+        // 2) Claude Desktop Chat / Cowork (local-agent-mode-sessions/**/local_*.json + audit.jsonl + *.jsonl)
         let coworkRaiz = home.appendingPathComponent("Library/Application Support/Claude/local-agent-mode-sessions")
-        let sessoesCowork = Self.varrerCowork(em: coworkRaiz, agora: agora, cache: &cache)
+        let sessoesCowork = varrerCowork(em: coworkRaiz, agora: agora)
         for s in sessoesCowork {
             let ajustada = aplicarTransicao(s, meta: nil, agora: agora)
             if idsVistos.insert(ajustada.id).inserted { lista.append(ajustada) }
@@ -139,32 +160,22 @@ final class MonitorSessoesLocais {
         let codexRaiz = home.appendingPathComponent(".codex/sessions")
         let arqCodex = Self.recentesCodex(em: codexRaiz, agora: agora, limite: 16)
         for (u, mtime, size) in arqCodex {
-            let chave = u.path
-            let s: Sessao?
-            if let hit = cache[chave], hit.mtime == mtime, hit.size == size {
-                s = hit.sessao
-            } else {
-                let lida = FonteConsumo.cauda(u, bytes: 140_000).flatMap {
-                    Self.analisarCodexJSONL($0, arquivo: u, mtime: mtime, agora: agora)
-                }
-                cache[chave] = (mtime, size, lida)
-                s = lida
-            }
-            if let s {
-                let ajustada = aplicarTransicao(s, meta: nil, agora: agora)
-                if idsVistos.insert(ajustada.id).inserted { lista.append(ajustada) }
-            }
+            guard let texto = lerCaudaComCache(u, mtime: mtime, size: size),
+                  let s = Self.analisarCodexJSONL(texto, arquivo: u, mtime: mtime, agora: agora) else { continue }
+            let ajustada = aplicarTransicao(s, meta: nil, agora: agora)
+            if idsVistos.insert(ajustada.id).inserted { lista.append(ajustada) }
         }
 
         // Limpa cache de arquivos antigos
-        if cache.count > 120 { cache = cache.filter { agora.timeIntervalSince($0.value.mtime) < 7200 } }
+        if cacheTexto.count > 90 { cacheTexto = cacheTexto.filter { agora.timeIntervalSince($0.value.mtime) < 7200 } }
+        if cacheMeta.count > 90 { cacheMeta = cacheMeta.filter { agora.timeIntervalSince($0.value.mtime) < 7200 } }
         iniciada = true
 
         let ativas = lista.filter { $0.estado != .inativa }
         let nTrab = ativas.filter { $0.estado == .trabalhando }.count
         let nEsp = ativas.filter { if case .esperando = $0.estado { return true }; return false }.count
         let nConc = ativas.filter { $0.estado == .concluida }.count
-        resumoDiagnostico = "Monitor local (Camada 1): \(arqClaude.count) transcrições do Claude, \(sessoesCowork.count) sessões Cowork/Chat, \(arqCodex.count) sessões do Codex — \(nTrab) trabalhando, \(nEsp) esperando você, \(nConc) concluídas."
+        resumoDiagnostico = "Monitor local (Camada 1): \(arqClaude.count + arqCodeSessions.count) transcrições do Claude, \(sessoesCowork.count) sessões Cowork/Chat, \(arqCodex.count) sessões do Codex — \(nTrab) trabalhando, \(nEsp) esperando você, \(nConc) concluídas."
 
         DispatchQueue.main.async { [weak self] in self?.mudou?(ativas) }
     }
@@ -176,28 +187,23 @@ final class MonitorSessoesLocais {
             if let base = turnosBase[s.id] {
                 if meta.turnosConcluidos > base {
                     turnosBase[s.id] = meta.turnosConcluidos
-                    if estadoFinal != .trabalhando, case .esperando = estadoFinal {} else if estadoFinal != .trabalhando { estadoFinal = .concluida }
+                    if estadoFinal != .trabalhando {
+                        if case .esperando = estadoFinal {} else { estadoFinal = .concluida }
+                    }
                 }
             } else {
                 turnosBase[s.id] = meta.turnosConcluidos
             }
         }
-        // Na primeira varredura, sessões históricas já concluídas não devem disparar conclusão falsa.
-        if !iniciada && estadoFinal == .concluida {
-            estadoFinal = .inativa
+        // Na primeira varredura, sessões históricas já encerradas há mais de 45s não disparam alertas antigos.
+        if !iniciada {
+            if estadoFinal == .concluida { estadoFinal = .inativa }
+            else if case .esperando = estadoFinal, agora.timeIntervalSince(s.atualizada) > 120 { estadoFinal = .inativa }
         } else if estadoFinal == .concluida && anterior != .trabalhando && anterior != .concluida && agora.timeIntervalSince(s.atualizada) > 45 {
             estadoFinal = .inativa
         }
         estadosAnteriores[s.id] = estadoFinal
         return Sessao(id: s.id, ia: s.ia, titulo: s.titulo, estado: estadoFinal, endereco: s.endereco, app: s.app, desde: s.desde, atualizada: s.atualizada)
-    }
-
-    private static func aplicar(_ meta: MetadadoClaudeDesktop?, em s: Sessao, agora: Date) -> Sessao {
-        guard let meta else { return s }
-        let titulo = meta.titulo.isEmpty ? s.titulo : meta.titulo
-        let link = meta.deepLink ?? s.endereco
-        let estado: Estado = (s.estado == .trabalhando && agora.timeIntervalSince(s.atualizada) > 150) ? .inativa : s.estado
-        return Sessao(id: s.id, ia: s.ia, titulo: titulo, estado: estado, endereco: link, app: s.app, desde: s.desde, atualizada: max(s.atualizada, meta.atualizada))
     }
 
     // MARK: Descoberta limitada de arquivos
@@ -247,7 +253,7 @@ final class MonitorSessoesLocais {
 
     /// Lê os metadados da aba Code do Claude Desktop (`claude-code-sessions/**/*.json`).
     static func lerMetadadosClaudeDesktop(em raiz: URL, agora: Date = Date()) -> [MetadadoClaudeDesktop] {
-        let arquivos = recentes(em: raiz, extensao: "json", profundidadeMax: 3, janela: 86400 * 3, limite: 80, agora: agora)
+        let arquivos = recentes(em: raiz, extensao: "json", profundidadeMax: 5, janela: 86400 * 3, limite: 80, agora: agora)
         return arquivos.compactMap { (u, mtime, size) in
             guard size > 0, size <= 1_048_576,
                   let d = try? Data(contentsOf: u),
@@ -262,14 +268,79 @@ final class MonitorSessoesLocais {
         }
     }
 
-    /// Analisa a cauda de uma transcrição JSONL do Claude Code / Claude Desktop Code.
+    /// Detecta quando o texto final do assistente em um turno concluído (`end_turn`) faz uma pergunta ou pede confirmação/decisão ao usuário.
+    static func parecePerguntaParaUsuario(_ texto: String) -> String? {
+        let limpo = texto.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !limpo.isEmpty else { return nil }
+        // Analisa apenas o bloco final da mensagem (últimas 3 linhas não vazias), ignorando blocos de código fechados.
+        let linhas = limpo.split(separator: "\n", omittingEmptySubsequences: true)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && !$0.hasPrefix("```") }
+        guard let ultima = linhas.last else { return nil }
+        let cauda = linhas.suffix(3).joined(separator: " ")
+        let minCauda = cauda.lowercased()
+
+        // 1) Frase final termina com ponto de interrogação (sem ser link HTTP com query string).
+        let semAspas = ultima.trimmingCharacters(in: CharacterSet(charactersIn: " \"'”’)*_"))
+        if semAspas.hasSuffix("?"), !semAspas.lowercased().contains("http://"), !semAspas.lowercased().contains("https://") {
+            return semAspas.aparado(220)
+        }
+
+        // 2) Frases explícitas de pedido de confirmação, escolha ou informação em português ou inglês.
+        let sinais = [
+            "posso prosseguir", "posso continuar", "posso aplicar", "posso enviar", "posso executar",
+            "deseja continuar", "deseja que eu", "quer que eu", "qual opção", "qual voce prefere", "qual você prefere",
+            "como prefere", "pode confirmar", "confirma se", "preciso que você", "preciso que voce",
+            "preciso da sua", "preciso do seu", "aguardando sua", "aguardo sua", "me informe", "me diga",
+            "should i", "would you like", "do you want me to", "please confirm", "which option",
+            "waiting for your", "let me know if you want", "awaiting your"
+        ]
+        if sinais.contains(where: { minCauda.contains($0) }) {
+            return ultima.aparado(220)
+        }
+        return nil
+    }
+
+    /// Formata uma descrição curta de uma ferramenta pendente para avisar o usuário.
+    private static func descreverFerramentaPendente(nome: String, input: [String: Any]) -> String {
+        let lower = nome.lowercased()
+        if lower == "bash" || lower.contains("shell") || lower.contains("terminal") {
+            if let cmd = (input["command"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !cmd.isEmpty {
+                return "Claude quer executar no terminal: \(cmd.aparado(120)) — espera a sua aprovação."
+            }
+            return "Claude quer executar um comando no terminal e espera a sua aprovação."
+        }
+        if ["edit", "write", "multiedit", "notebookedit"].contains(lower) {
+            let arq = ((input["file_path"] as? String) ?? (input["path"] as? String)).map { ($0 as NSString).lastPathComponent } ?? ""
+            return arq.isEmpty
+                ? "Claude quer alterar um arquivo e espera a sua aprovação."
+                : "Claude quer alterar \(arq) e espera a sua aprovação."
+        }
+        if lower.hasPrefix("mcp__") {
+            let partes = nome.split(separator: "_", omittingEmptySubsequences: true).dropFirst()
+            let amigavel = partes.prefix(2).joined(separator: " ")
+            return "Claude quer usar \(amigavel.isEmpty ? nome : amigavel) e espera a sua aprovação."
+        }
+        return "Claude quer usar \(nome) e espera a sua aprovação."
+    }
+
+    private static func ehFerramentaInterativa(_ nome: String) -> Bool {
+        let l = nome.lowercased()
+        return l == "askuserquestion" || l == "exitplanmode" || l == "enterplanmode"
+            || l.contains("question") || l.contains("approval") || l.contains("permission")
+            || l.contains("confirm") || l.contains("elicitation") || l.contains("user_input")
+    }
+
+    /// Analisa a cauda de uma transcrição JSONL do Claude Code / Claude Desktop Code / Cowork.
     static func analisarClaudeJSONL(_ texto: String, idSessao: String, arquivo: URL, mtime: Date, meta: MetadadoClaudeDesktop?, agora: Date = Date()) -> Sessao? {
         var titulo = meta?.titulo ?? ""
         var cwd = meta?.pasta ?? ""
-        var pendentes: [(id: String, nome: String, pergunta: String)] = []
+        var pendentes: [(id: String, nome: String, pergunta: String, input: [String: Any])] = []
         var resolvidos = Set<String>()
         var ultimoTipo = ""
         var ultimoStop = ""
+        var ultimoTextoAssistente = ""
+        var esperaExplicita: String?
         var primeiraData: Date?
         var ultimaData = mtime
 
@@ -282,7 +353,20 @@ final class MonitorSessoesLocais {
                 ultimaData = max(ultimaData, ts)
             }
             let tipo = (obj["type"] as? String) ?? ""
+            let sub = (obj["subtype"] as? String) ?? ""
             if tipo == "summary", titulo.isEmpty, let s = obj["summary"] as? String, !s.isEmpty { titulo = s.aparado(70) }
+
+            // Eventos explícitos de espera / permissão gravados em transcrições ou audit.jsonl.
+            if tipo == "permission_request" || sub == "permission_prompt" || sub == "waiting_for_input" || sub == "elicitation_dialog" {
+                let msgExp = ((obj["message"] as? String) ?? (obj["prompt"] as? String) ?? "O Claude parou e espera a sua confirmação.").trimmingCharacters(in: .whitespacesAndNewlines)
+                esperaExplicita = msgExp.isEmpty ? "O Claude parou e espera a sua confirmação." : msgExp.aparado(240)
+                ultimoTipo = "waiting"
+                continue
+            }
+            if tipo == "progress" || sub == "bash_progress" {
+                ultimoTipo = "progress"
+                continue
+            }
 
             let msg = (obj["message"] as? [String: Any]) ?? obj
             let role = (msg["role"] as? String) ?? tipo
@@ -290,6 +374,7 @@ final class MonitorSessoesLocais {
 
             if role == "user" {
                 ultimoTipo = "user"
+                esperaExplicita = nil
                 if let content = msg["content"] as? String {
                     let limpo = content.trimmingCharacters(in: .whitespacesAndNewlines)
                     if titulo.isEmpty && !limpo.isEmpty && !limpo.hasPrefix("<") { titulo = limpo.aparado(70) }
@@ -310,43 +395,71 @@ final class MonitorSessoesLocais {
                 }
             } else if role == "assistant" {
                 ultimoTipo = "assistant"
-                if let blocos = msg["content"] as? [[String: Any]] {
-                    for b in blocos where (b["type"] as? String) == "tool_use" {
-                        let tid = (b["id"] as? String) ?? UUID().uuidString
-                        let nome = (b["name"] as? String) ?? "ferramenta"
-                        let inp = b["input"] as? [String: Any] ?? [:]
-                        var pergunta = ""
-                        if nome == "AskUserQuestion" {
-                            if let qs = inp["questions"] as? [[String: Any]], let q0 = qs.first?["question"] as? String { pergunta = q0 }
-                            else if let q = inp["question"] as? String { pergunta = q }
-                            else { pergunta = "O Claude fez uma pergunta e espera a sua resposta." }
-                        } else if nome == "ExitPlanMode" {
-                            pergunta = "O Claude terminou o plano e espera a sua aprovação."
+                esperaExplicita = nil
+                if let txt = msg["content"] as? String, !txt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    ultimoTextoAssistente = txt
+                } else if let blocos = msg["content"] as? [[String: Any]] {
+                    var partesTexto: [String] = []
+                    for b in blocos {
+                        let bt = b["type"] as? String ?? ""
+                        if bt == "text", let t = b["text"] as? String, !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            partesTexto.append(t)
+                        } else if bt == "tool_use" {
+                            let tid = (b["id"] as? String) ?? UUID().uuidString
+                            let nome = (b["name"] as? String) ?? "ferramenta"
+                            let inp = b["input"] as? [String: Any] ?? [:]
+                            var pergunta = ""
+                            if nome == "AskUserQuestion" {
+                                if let qs = inp["questions"] as? [[String: Any]], let q0 = qs.first?["question"] as? String { pergunta = q0 }
+                                else if let q = inp["question"] as? String { pergunta = q }
+                                else { pergunta = "O Claude fez uma pergunta e espera a sua resposta." }
+                            } else if nome == "ExitPlanMode" {
+                                pergunta = "O Claude terminou o plano e espera a sua aprovação."
+                            } else if nome == "EnterPlanMode" {
+                                pergunta = "O Claude pediu para entrar no modo de planejamento e espera a sua confirmação."
+                            }
+                            pendentes.append((tid, nome, pergunta, inp))
                         }
-                        pendentes.append((tid, nome, pergunta))
                     }
+                    if !partesTexto.isEmpty { ultimoTextoAssistente = partesTexto.joined(separator: "\n") }
                 }
-            } else if tipo == "system", let sub = obj["subtype"] as? String, sub == "turn_duration" || sub == "stop_hook_summary" {
+            } else if tipo == "system", sub == "turn_duration" || sub == "stop_hook_summary" {
                 ultimoTipo = "turn_end"
             }
         }
 
         let abertos = pendentes.filter { !resolvidos.contains($0.id) }
-        let idade = agora.timeIntervalSince(ultimaData)
+        let idade = max(0, agora.timeIntervalSince(ultimaData))
         if titulo.isEmpty {
             let pasta = (cwd as NSString).lastPathComponent
             titulo = pasta.isEmpty ? "Sessão " + String(idSessao.prefix(8)) : "Pasta " + pasta
         }
 
         let estado: Estado
-        if let interativa = abertos.last(where: { $0.nome == "AskUserQuestion" || $0.nome == "ExitPlanMode" }), idade < 3600 {
+        if let exp = esperaExplicita, idade < 3600 {
+            estado = .esperando(exp)
+        } else if let interativa = abertos.last(where: { ehFerramentaInterativa($0.nome) }), idade < 3600 {
             estado = .esperando(interativa.pergunta.isEmpty ? "O Claude espera a sua resposta." : interativa.pergunta.aparado(240))
-        } else if !abertos.isEmpty && idade < 180 {
-            estado = .trabalhando
-        } else if (ultimoTipo == "user" || ultimoTipo == "tool_result" || ultimoStop == "tool_use") && idade < 120 {
+        } else if ultimoStop == "pause_turn" && idade < 3600 {
+            estado = .esperando("Esta conversa do Claude pausou e espera a sua resposta.")
+        } else if let travada = abertos.last, idade < 3600 {
+            // Qualquer tool_use sem tool_result e sem novos eventos de progresso por 6s (Edit/Write/MCP) ou 12s (Bash)
+            // indica que a conversa parou aguardando aprovação do usuário.
+            let ehShell = travada.nome.lowercased() == "bash" || travada.nome.lowercased().contains("shell")
+            let limiteEspera: TimeInterval = ehShell ? 12 : 6
+            if idade >= limiteEspera {
+                estado = .esperando(descreverFerramentaPendente(nome: travada.nome, input: travada.input))
+            } else {
+                estado = .trabalhando
+            }
+        } else if (ultimoTipo == "user" || ultimoTipo == "tool_result" || ultimoTipo == "progress" || ultimoStop == "tool_use") && idade < 120 {
             estado = .trabalhando
         } else if (ultimoTipo == "assistant" && ultimoStop == "end_turn") || ultimoTipo == "turn_end" {
-            estado = idade < 300 ? .concluida : .inativa
+            if let perguntaFinal = parecePerguntaParaUsuario(ultimoTextoAssistente), idade < 1800 {
+                estado = .esperando(perguntaFinal)
+            } else {
+                estado = idade < 300 ? .concluida : .inativa
+            }
         } else if idade < 15 {
             estado = .trabalhando
         } else {
@@ -366,33 +479,42 @@ final class MonitorSessoesLocais {
     }
 
     /// Varre sessões do Claude Desktop Chat / Cowork (`local-agent-mode-sessions`).
-    private static func varrerCowork(em raiz: URL, agora: Date, cache: inout [String: (mtime: Date, size: UInt64, sessao: Sessao?)]) -> [Sessao] {
+    private func varrerCowork(em raiz: URL, agora: Date) -> [Sessao] {
         let fm = FileManager.default
         guard fm.fileExists(atPath: raiz.path) else { return [] }
-        let jsons = recentes(em: raiz, extensao: "json", profundidadeMax: 3, janela: 7200, limite: 20, agora: agora)
+        let jsons = Self.recentes(em: raiz, extensao: "json", profundidadeMax: 5, janela: 7200, limite: 24, agora: agora)
             .filter { $0.0.lastPathComponent.hasPrefix("local_") }
         var saida: [Sessao] = []
+        var auditsVistos = Set<String>()
         for (u, mtime, size) in jsons {
             let base = u.deletingPathExtension().lastPathComponent // local_<uuid>
             let uuid = String(base.dropFirst("local_".count))
             let dirPai = u.deletingLastPathComponent()
-            let auditA = dirPai.appendingPathComponent(String(uuid.prefix(8))).appendingPathComponent("audit.jsonl")
-            let auditB = dirPai.appendingPathComponent(base).appendingPathComponent("audit.jsonl")
-            let audit = fm.fileExists(atPath: auditA.path) ? auditA : (fm.fileExists(atPath: auditB.path) ? auditB : nil)
+            let candidatosAudit = [
+                dirPai.appendingPathComponent(String(uuid.prefix(8))).appendingPathComponent("audit.jsonl"),
+                dirPai.appendingPathComponent(base).appendingPathComponent("audit.jsonl"),
+                dirPai.appendingPathComponent(uuid).appendingPathComponent("audit.jsonl"),
+            ]
+            let audit = candidatosAudit.first { fm.fileExists(atPath: $0.path) }
             let auditAttrs = audit.flatMap { try? fm.attributesOfItem(atPath: $0.path) }
             let auditMtime = (auditAttrs?[.modificationDate] as? Date) ?? mtime
-            let auditSize = (auditAttrs?[.size] as? UInt64) ?? size
+            let auditSize = (auditAttrs?[.size] as? UInt64) ?? 0
+            if let a = audit { auditsVistos.insert(a.path) }
             let mFinal = max(mtime, auditMtime)
-            let chave = u.path + "|audit"
-            if let hit = cache[chave], hit.mtime == mFinal, hit.size == size + auditSize {
-                if let s = hit.sessao { saida.append(s) }
-                continue
+            let metaData = lerDadosComCache(u, mtime: mtime, size: size)
+            let auditTexto = audit.flatMap { lerCaudaComCache($0, mtime: auditMtime, size: auditSize) }
+            if let s = Self.analisarCowork(metaData: metaData, auditTexto: auditTexto, desktopID: base, mtime: mFinal, agora: agora) {
+                saida.append(s)
             }
-            let metaData = try? Data(contentsOf: u)
-            let auditTexto = audit.flatMap { FonteConsumo.cauda($0, bytes: 140_000) }
-            let s = analisarCowork(metaData: metaData, auditTexto: auditTexto, desktopID: base, mtime: mFinal, agora: agora)
-            cache[chave] = (mFinal, size + auditSize, s)
-            if let s { saida.append(s) }
+        }
+        // Também varre qualquer `.jsonl` recente diretamente dentro de `local-agent-mode-sessions` ainda não associado.
+        let avulsos = Self.recentes(em: raiz, extensao: "jsonl", profundidadeMax: 5, janela: 7200, limite: 20, agora: agora)
+        for (u, mtime, size) in avulsos where !auditsVistos.contains(u.path) {
+            let idDir = u.deletingLastPathComponent().lastPathComponent
+            let desktopID = idDir.hasPrefix("local_") ? idDir : "local_" + idDir
+            guard let texto = lerCaudaComCache(u, mtime: mtime, size: size),
+                  let s = Self.analisarClaudeJSONL(texto, idSessao: desktopID, arquivo: u, mtime: mtime, meta: nil, agora: agora) else { continue }
+            if !saida.contains(where: { $0.id == s.id }) { saida.append(s) }
         }
         return saida
     }
@@ -403,7 +525,11 @@ final class MonitorSessoesLocais {
         var titulo = [(meta["title"] as? String), (meta["name"] as? String), (meta["summary"] as? String)]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty } ?? ""
         let status = ((meta["status"] as? String) ?? (meta["state"] as? String) ?? "").lowercased()
-        let esperandoMeta = (meta["waitingForApproval"] as? Bool == true) || (meta["pendingPermission"] != nil) || status.contains("wait") || status.contains("approval") || status.contains("permission")
+        let esperandoMeta = (meta["waitingForApproval"] as? Bool == true)
+            || (meta["needsInput"] as? Bool == true)
+            || (meta["needsAttention"] as? Bool == true)
+            || (meta["pendingPermission"] != nil)
+            || status.contains("wait") || status.contains("approval") || status.contains("permission") || status.contains("input") || status.contains("attention")
         let rodandoMeta = (meta["isRunning"] as? Bool == true) || status == "running" || status == "working" || status == "in_progress"
 
         var estadoAudit: Estado?
@@ -416,7 +542,7 @@ final class MonitorSessoesLocais {
         }
         if titulo.isEmpty { titulo = "Conversa " + String(desktopID.suffix(6)) }
 
-        let idade = agora.timeIntervalSince(mtime)
+        let idade = max(0, agora.timeIntervalSince(mtime))
         let estado: Estado
         if esperandoMeta && idade < 3600 {
             estado = .esperando("Esta conversa do Claude espera a sua confirmação.")
@@ -486,7 +612,7 @@ final class MonitorSessoesLocais {
             let pasta = (cwd as NSString).lastPathComponent
             titulo = pasta.isEmpty ? "Sessão Codex" : "Pasta " + pasta
         }
-        let idade = agora.timeIntervalSince(ultimaData)
+        let idade = max(0, agora.timeIntervalSince(ultimaData))
         let estado: Estado
         if ultimoEvento == "waiting", let msg = esperaTexto, idade < 3600 {
             estado = .esperando(msg.aparado(240))
@@ -507,31 +633,57 @@ final class MonitorSessoesLocais {
     static func provar(_ prova: (String, Bool) -> Void) {
         let agora = Date()
         let iso = ISO8601DateFormatter()
-        let t1 = iso.string(from: agora.addingTimeInterval(-8))
+        let t5 = iso.string(from: agora.addingTimeInterval(-5))
+        let t8 = iso.string(from: agora.addingTimeInterval(-8))
+        let t15 = iso.string(from: agora.addingTimeInterval(-15))
         let u = URL(fileURLWithPath: "/tmp/sessao-1.jsonl")
 
         let rodando = """
-        {"type":"user","cwd":"/Users/gino/faisca","timestamp":"\(t1)","message":{"role":"user","content":"Implementa o monitor local"}}
-        {"type":"assistant","timestamp":"\(t1)","message":{"role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","id":"tu1","name":"Bash","input":{"command":"swift test"}}]}}
+        {"type":"user","cwd":"/Users/gino/faisca","timestamp":"\(t5)","message":{"role":"user","content":"Implementa o monitor local"}}
+        {"type":"assistant","timestamp":"\(t5)","message":{"role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","id":"tu1","name":"Bash","input":{"command":"swift test"}}]}}
         """
         let meta = MetadadoClaudeDesktop(desktopID: "local_abc12345", cliSessionID: "sessao-1", titulo: "Monitor local", pasta: "/Users/gino/faisca", turnosConcluidos: 2, atualizada: agora)
-        let s1 = analisarClaudeJSONL(rodando, idSessao: "sessao-1", arquivo: u, mtime: agora, meta: meta, agora: agora)
+        let s1 = analisarClaudeJSONL(rodando, idSessao: "sessao-1", arquivo: u, mtime: agora.addingTimeInterval(-5), meta: meta, agora: agora)
         prova("Monitor local: identifica sessão do Claude Code em execução com deep link do Desktop",
               s1?.estado == .trabalhando && s1?.titulo == "Monitor local" && s1?.endereco?.absoluteString == "claude://claude.ai/epitaxy/local_abc12345")
 
-        let pergunta = """
-        {"type":"user","timestamp":"\(t1)","message":{"role":"user","content":"Organiza o projeto"}}
-        {"type":"assistant","timestamp":"\(t1)","message":{"role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","id":"tu2","name":"AskUserQuestion","input":{"questions":[{"question":"Qual ambiente prefere usar?"}]}}]}}
+        let bashTravado = """
+        {"type":"user","cwd":"/Users/gino/faisca","timestamp":"\(t15)","message":{"role":"user","content":"Roda deploy"}}
+        {"type":"assistant","timestamp":"\(t15)","message":{"role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","id":"tu1b","name":"Bash","input":{"command":"git push origin main"}}]}}
         """
-        let s2 = analisarClaudeJSONL(pergunta, idSessao: "sessao-2", arquivo: u, mtime: agora, meta: nil, agora: agora)
+        let s1b = analisarClaudeJSONL(bashTravado, idSessao: "sessao-1b", arquivo: u, mtime: agora.addingTimeInterval(-15), meta: nil, agora: agora)
+        prova("Monitor local: detecta Bash parado aguardando aprovação após 12s sem progresso",
+              { if case .esperando(let m) = s1b?.estado { return m.contains("git push origin main") }; return false }())
+
+        let editTravado = """
+        {"type":"user","timestamp":"\(t8)","message":{"role":"user","content":"Atualiza o arquivo"}}
+        {"type":"assistant","timestamp":"\(t8)","message":{"role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","id":"tu1c","name":"Edit","input":{"file_path":"/Users/gino/faisca/Sources/Central.swift"}}]}}
+        """
+        let s1c = analisarClaudeJSONL(editTravado, idSessao: "sessao-1c", arquivo: u, mtime: agora.addingTimeInterval(-8), meta: nil, agora: agora)
+        prova("Monitor local: detecta Edit parado aguardando aprovação após 6s sem tool_result",
+              { if case .esperando(let m) = s1c?.estado { return m.contains("Central.swift") }; return false }())
+
+        let pergunta = """
+        {"type":"user","timestamp":"\(t8)","message":{"role":"user","content":"Organiza o projeto"}}
+        {"type":"assistant","timestamp":"\(t8)","message":{"role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","id":"tu2","name":"AskUserQuestion","input":{"questions":[{"question":"Qual ambiente prefere usar?"}]}}]}}
+        """
+        let s2 = analisarClaudeJSONL(pergunta, idSessao: "sessao-2", arquivo: u, mtime: agora.addingTimeInterval(-8), meta: nil, agora: agora)
         prova("Monitor local: identifica AskUserQuestion pendente no Claude em segundo plano",
               s2?.estado == .esperando("Qual ambiente prefere usar?"))
 
-        let pronta = """
-        {"type":"user","timestamp":"\(t1)","message":{"role":"user","content":"Faz o resumo"}}
-        {"type":"assistant","timestamp":"\(t1)","message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"Pronto."}]}}
+        let perguntaTexto = """
+        {"type":"user","timestamp":"\(t8)","message":{"role":"user","content":"Revisa a proposta"}}
+        {"type":"assistant","timestamp":"\(t8)","message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"Revisei as três opções. Posso enviar a versão final agora?"}]}}
         """
-        let s3 = analisarClaudeJSONL(pronta, idSessao: "sessao-3", arquivo: u, mtime: agora, meta: nil, agora: agora)
+        let s2b = analisarClaudeJSONL(perguntaTexto, idSessao: "sessao-2b", arquivo: u, mtime: agora.addingTimeInterval(-8), meta: nil, agora: agora)
+        prova("Monitor local: detecta thread do Claude que parou com pergunta em texto puro (end_turn)",
+              { if case .esperando(let m) = s2b?.estado { return m.contains("Posso enviar a versão final agora?") }; return false }())
+
+        let pronta = """
+        {"type":"user","timestamp":"\(t8)","message":{"role":"user","content":"Faz o resumo"}}
+        {"type":"assistant","timestamp":"\(t8)","message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"Pronto."}]}}
+        """
+        let s3 = analisarClaudeJSONL(pronta, idSessao: "sessao-3", arquivo: u, mtime: agora.addingTimeInterval(-8), meta: nil, agora: agora)
         prova("Monitor local: identifica conclusão de turno (end_turn) no Claude",
               s3?.estado == .concluida)
 
@@ -541,9 +693,9 @@ final class MonitorSessoesLocais {
               s4?.titulo == "Pesquisa trimestral" && { if case .esperando = s4?.estado { return true }; return false }())
 
         let codex = """
-        {"timestamp":"\(t1)","type":"session_meta","payload":{"id":"11111111-2222-3333-4444-555555555555","cwd":"/Users/gino/app"}}
-        {"timestamp":"\(t1)","type":"event_msg","payload":{"type":"user_message","message":"Rodar testes"}}
-        {"timestamp":"\(t1)","type":"event_msg","payload":{"type":"exec_command_begin","command":"npm test"}}
+        {"timestamp":"\(t5)","type":"session_meta","payload":{"id":"11111111-2222-3333-4444-555555555555","cwd":"/Users/gino/app"}}
+        {"timestamp":"\(t5)","type":"event_msg","payload":{"type":"user_message","message":"Rodar testes"}}
+        {"timestamp":"\(t5)","type":"event_msg","payload":{"type":"exec_command_begin","command":"npm test"}}
         """
         let s5 = analisarCodexJSONL(codex, arquivo: URL(fileURLWithPath: "/tmp/codex.jsonl"), mtime: agora, agora: agora)
         prova("Monitor local: identifica sessão local do Codex em execução com link codex://",
