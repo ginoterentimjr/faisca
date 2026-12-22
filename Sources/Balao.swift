@@ -229,8 +229,9 @@ struct BalaoView: View {
                 Button("Abrir a conversa") { central.abrir(p) }.buttonStyle(BotaoPrincipal())
                 Button("Dispensar") { central.dispensar(p) }.buttonStyle(BotaoClaro())
                 silenciar(p)
-                Spacer(minLength: 0); conversaPorVoz(p)
+                Spacer(minLength: 0)
             }
+            HStack { Spacer(minLength: 0); conversaPorVoz(p) }
             if p.ia.soObserva { Text("Para o Auto nesta conversa, use o seletor de permissão do próprio Claude, na caixa de mensagem.").font(GT.fonte(12)).foregroundStyle(GT.suave).fixedSize(horizontal: false, vertical: true) }
         }
     }
