@@ -139,6 +139,87 @@ ESTADOS["recado-aviso"] = recado("obj_aviso", "olhos_alerta", "sino", [t("sino",
 # O lenço laranja aparece quando há autonomia ligada; balança em qualquer estado.
 LENCO = [t("lenco", "rotacao", 2.2, [-3, 4, -3])]
 
+# Gestos espontâneos: a chita acredita que é uma chita de verdade. Cada gesto toca uma vez por cima da tranquila
+# ou do trabalho e volta à pose inicial; começam e terminam na pose neutra, para a troca não dar salto.
+def gesto(olhos, dur, trilhas, lcd="coracao"):
+    return {"olhos": olhos, "mostra": [], "lcd": lcd, "segueCursor": False, "quadros": 30, "duracao": dur, "gesto": True, "trilhas": trilhas}
+RESPIRA_TRONCO = t("tronco", "escalaY", 2.8, [1, 1.02, 1])
+LUZ_CALMA = t("luz", "opacidade", 3.6, [.55, .95, .55])
+
+# Sentada como chita: o corpo desce sobre as patas de trás, as dianteiras ficam retas e a cauda contorna os pés.
+T_S = [0, .1, .88, 1]
+ESTADOS["gesto-sentada"] = gesto("olhos_aberto", 8, [
+    t("corpo", "y", 8, [0, 21, 21, 0], T_S), t("corpo", "escalaX", 8, [1, 1.035, 1.035, 1], T_S), t("corpo", "escalaY", 8, [1, .985, .985, 1], T_S),
+    t("pes", "escalaY", 8, [1, .76, .76, 1], T_S), t("pes", "escalaX", 8, [1, 1.12, 1.12, 1], T_S), t("sombra", "escalaX", 8, [1, 1.2, 1.2, 1], T_S),
+    t("braco_e", "rotacao", 8, [0, -6, -6, 0], T_S), t("braco_d", "rotacao", 8, [0, 6, 6, 0], T_S),
+    t("cabeca", "y", 8, [0, -5, -5, 0], T_S), t("cabeca", "rotacao", 8, [0, 0, 5, 5, -4, -4, 0, 0], [0, .12, .3, .46, .58, .74, .88, 1]),
+    t("cauda", "rotacao", 8, [0, 48, 43, 50, 43, 48, 0], [0, .12, .34, .5, .66, .86, 1]),
+    RESPIRA_TRONCO, PISCA, ANTENA, LUZ_CALMA] + ORELHAS)
+
+# À espreita: abaixa, aperta os olhos, mexe o quadril como quem vai dar o bote, quase corre e volta à pose.
+T_F = [0, .14, .5, .7, .78, .88, 1]
+ESTADOS["gesto-foco"] = gesto("olhos_trabalha", 6.4, [
+    t("tudo", "y", 6.4, [0, 18, 18, 18, -14, 4, 0], T_F), t("sombra", "escalaX", 6.4, [1, 1.14, 1.14, 1.14, .78, 1.04, 1], T_F),
+    t("corpo", "escalaX", 6.4, [1, 1.07, 1.07, 1.08, .95, 1.01, 1], T_F), t("corpo", "escalaY", 6.4, [1, .88, .88, .86, 1.08, .98, 1], T_F),
+    t("tudo", "rotacao", 6.4, [0, 0, -2.6, 2.6, -2.6, 2.6, 0, 0, 0], [0, .3, .38, .46, .54, .62, .68, .8, 1]),
+    t("cabeca", "y", 6.4, [0, 9, 9, 9, -6, 2, 0], T_F), t("cabeca", "escalaX", 6.4, [1, 1.05, 1.05, 1.05, 1, 1, 1], T_F), t("cabeca", "escalaY", 6.4, [1, 1.05, 1.05, 1.05, 1, 1, 1], T_F),
+    t("olhos", "escalaY", 6.4, [1, .74, .74, .74, 1, 1, 1], T_F),
+    t("olhar", "x", 6.4, [0, 0, 6, -6, 6, 0, 0, 0], [0, .16, .26, .36, .46, .56, .7, 1]),
+    t("orelha_e", "rotacao", 6.4, [0, 8, 8, 8, -12, 0, 0], T_F), t("orelha_d", "rotacao", 6.4, [0, -8, -8, -8, 12, 0, 0], T_F),
+    t("braco_e", "rotacao", 6.4, [0, -10, -10, -10, 42, 0, 0], T_F), t("braco_d", "rotacao", 6.4, [0, 10, 10, 10, -42, 0, 0], T_F),
+    t("cauda", "rotacao", 6.4, [0, 18, 11, 18, 11, 18, -32, -5, 0], [0, .14, .3, .46, .62, .7, .78, .88, 1]),
+    t("antena", "rotacao", 6.4, [0, 0, 0, 0, -14, 6, 0], T_F), t("luz", "opacidade", .4, [.3, 1, .3])])
+
+# Espreguiçada: estica as patas para o alto de olhos fechados, ergue a cauda e volta.
+T_A = [0, .2, .45, .7, 1]
+ESTADOS["gesto-alongar"] = gesto("olhos_feliz", 4.8, [
+    t("corpo", "escalaX", 4.8, [1, 1.04, .95, .95, 1], T_A), t("corpo", "escalaY", 4.8, [1, .92, 1.1, 1.1, 1], T_A), t("tudo", "y", 4.8, [0, 6, -6, -6, 0], T_A),
+    t("braco_e", "rotacao", 4.8, [0, 10, 150, 146, 0], T_A), t("braco_d", "rotacao", 4.8, [0, -10, -150, -146, 0], T_A),
+    t("cabeca", "rotacao", 4.8, [0, 0, -6, -4, 0], T_A), t("cabeca", "y", 4.8, [0, 4, -6, -6, 0], T_A),
+    t("cauda", "rotacao", 4.8, [0, -10, -30, -28, 0], T_A), t("orelha_e", "rotacao", 4.8, [0, 0, -8, -8, 0], T_A), t("orelha_d", "rotacao", 4.8, [0, 0, 8, 8, 0], T_A),
+    t("sombra", "escalaX", 4.8, [1, 1.05, .92, .92, 1], T_A), LUZ_CALMA])
+
+# Vigia: olha para um lado e para o outro, de orelhas em pé, como quem fareja algo no horizonte.
+T_V = [0, .15, .4, .55, .8, 1]
+ESTADOS["gesto-vigia"] = gesto("olhos_aberto", 4.2, RESPIRA + [
+    t("cabeca", "rotacao", 4.2, [0, -7, -7, 7, 7, 0], T_V), t("olhar", "x", 4.2, [0, -10, -10, 10, 10, 0], T_V),
+    t("orelha_e", "rotacao", 4.2, [0, 7, 7, -4, -4, 0], T_V), t("orelha_d", "rotacao", 4.2, [0, 4, 4, -7, -7, 0], T_V), CAUDA, PISCA, ANTENA, LUZ_CALMA])
+
+# Passeio: anda alguns passos para um lado, para e olha em volta, volta andando e se acomoda.
+# A janela anda junto (no app): ida de 0 a 36% do tempo, volta de 55% a 91%.
+def passeio(d, dur=6.6, passos=6):
+    trechos = [(0, .36, "ida"), (.36, .55, "pausa"), (.55, .91, "volta"), (.91, 1, "fim")]
+    def curva(f):
+        tt, vv = [], []
+        for a, b, nome in trechos:
+            if nome in ("ida", "volta"):
+                h = (b - a) / passos
+                for k in range(passos):
+                    for x, fase in ((a + k * h, "pe"), (a + (k + .5) * h, "meio")):
+                        tt.append(round(x, 4)); vv.append(f(nome, k, fase))
+            else:
+                tt.append(round(a, 4)); vv.append(f(nome, 0, "pe"))
+        tt.append(1); vv.append(f("fim", 0, "fim"))
+        return tt, vv
+    def trilha(no, prop, f):
+        tt, vv = curva(f); return t(no, prop, dur, vv, tt)
+    sinal = lambda k: 1 if k % 2 == 0 else -1
+    andando = lambda nome: nome in ("ida", "volta")
+    rumo = lambda nome: d if nome == "ida" else -d
+    return gesto("olhos_aberto", dur, [
+        trilha("tudo", "y", lambda n, k, f: -6 if andando(n) and f == "meio" else 0),
+        trilha("sombra", "escalaX", lambda n, k, f: .9 if andando(n) and f == "meio" else 1),
+        trilha("tudo", "rotacao", lambda n, k, f: 3 * rumo(n) if andando(n) else 0),
+        trilha("braco_e", "rotacao", lambda n, k, f: 14 * sinal(k) if andando(n) and f == "meio" else 0),
+        trilha("braco_d", "rotacao", lambda n, k, f: 14 * sinal(k) if andando(n) and f == "meio" else 0),
+        trilha("pes", "rotacao", lambda n, k, f: 3 * sinal(k) if andando(n) and f == "meio" else 0),
+        trilha("cauda", "rotacao", lambda n, k, f: (9 * sinal(k) - 3) if andando(n) and f == "meio" else -3 if n != "fim" else 0),
+        trilha("olhar", "x", lambda n, k, f: 9 * rumo(n) if andando(n) else 0),
+        t("cabeca", "rotacao", dur, [0, 0, -6 * d, 6 * d, 0, 0], [0, .36, .42, .49, .55, 1]),
+        PISCA, ANTENA, LUZ_CALMA] + ORELHAS)
+ESTADOS["gesto-passeio-dir"] = passeio(1)
+ESTADOS["gesto-passeio-esq"] = passeio(-1)
+
 # Visor da barriga: 18 x 12 pontos, como um bichinho virtual.
 def quadro(*l):
     l = [x.ljust(18, ".")[:18] for x in l]; return l + ["." * 18] * (12 - len(l))

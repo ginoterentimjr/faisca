@@ -205,6 +205,14 @@ final class Fotos {
             for c in ["brava", "espera", "compromisso", "traducao"] + RecadoDante.Tipo.allCases.map({ "dante-" + $0.rawValue }) { balao.recolher(); central.demonstrar(c); if c != "brava" { central.pulsar.send(); balao.abrir() }; await esperar(1.6); foto(c) }
             balao.recolher(); central.demonstrar("tranquila"); chita.controlesVisiveis(); await esperar(0.6); foto("controles")
             central.demonstrar("tranquila"); chita.minimizar(); await esperar(1.6); foto("espiando"); chita.restaurar(); await esperar(0.8)
+            // Vida própria: cada gesto fotografado no auge do movimento.
+            for (g, t) in [("gesto-sentada", 2.6), ("gesto-foco", 2.4), ("gesto-alongar", 2.2), ("gesto-passeio-dir", 1.6)] {
+                central.demonstrar("tranquila"); await esperar(0.4); let x0 = chita.painel.frame.minX
+                prova("Gestos: \(g) começa na hora", chita.demonstrarGesto(g) != nil); await esperar(t); foto(g)
+                if g.hasPrefix("gesto-passeio") { prova("Passeio: a janela anda para o lado durante o gesto", chita.painel.frame.minX > x0 + 20); await esperar(5.5); prova("Passeio: ela volta ao lugar de onde saiu", abs(chita.painel.frame.minX - x0) < 2) }
+                else { await esperar(6) }
+            }
+
             chita.redimensionar(360, ancoraTopo: false); central.demonstrar("manus"); central.pulsar.send(); balao.abrir(); await esperar(1.2); foto("grande"); chita.redimensionar(110, ancoraTopo: false); balao.arrumar(); await esperar(1); foto("pequena")
             chita.redimensionar(200, ancoraTopo: false); central.demonstrar("tranquila")
             let n = Atualizador.Nova(versao: "1.0.9", itens: ["Aviso de versão nova, com instalação automática.", "Menu completo no botão direito."])

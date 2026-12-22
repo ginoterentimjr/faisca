@@ -236,6 +236,8 @@ struct Ajustes: Codable, Equatable {
     var animacao = Animacao.completa
     var economizarNaBateria = true
     var olhosSeguem = true
+    /// Mais vida: de vez em quando ela senta, espreita, se espreguiça, vigia ou dá alguns passos e volta ao lugar.
+    var gestos = true
     var minimizar = Minimizar.espiar
     var som = true
     var volume = 0.5
@@ -277,7 +279,7 @@ struct Ajustes: Codable, Equatable {
         ligadas = v(.ligadas, ligadas); extras = v(.extras, extras); vigiarNavegador = v(.vigiarNavegador, vigiarNavegador)
         sempreFrente = v(.sempreFrente, sempreFrente)
         ocultarNaTransmissao = v(.ocultarNaTransmissao, ocultarNaTransmissao); opacidade = v(.opacidade, opacidade); tamanho = v(.tamanho, tamanho)
-        animacao = v(.animacao, animacao); economizarNaBateria = v(.economizarNaBateria, economizarNaBateria); olhosSeguem = v(.olhosSeguem, olhosSeguem)
+        animacao = v(.animacao, animacao); economizarNaBateria = v(.economizarNaBateria, economizarNaBateria); olhosSeguem = v(.olhosSeguem, olhosSeguem); gestos = v(.gestos, gestos)
         minimizar = v(.minimizar, minimizar); som = v(.som, som); volume = v(.volume, volume); notificacao = v(.notificacao, notificacao)
         repetirMinutos = v(.repetirMinutos, repetirMinutos); horaManha = v(.horaManha, horaManha); sempre = v(.sempre, sempre); atualizacao = v(.atualizacao, atualizacao)
         voz = v(.voz, voz); timbre = v(.timbre, timbre); volumeVoz = v(.volumeVoz, volumeVoz); falaInteira = v(.falaInteira, falaInteira); vozMicrofone = v(.vozMicrofone, vozMicrofone)

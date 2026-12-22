@@ -4,7 +4,7 @@ import AppKit
 struct Esqueleto: Decodable {
     struct No: Decodable { let id: String; let pai: String?; let pivo: [CGFloat]; let visivel: Bool; let imagem: String?; let caixa: [CGFloat]? }
     struct Trilha: Decodable { let no, prop: String; let dur: Double; let valores: [Double]; let tempos: [Double]; let atraso: Double; let curva: String }
-    struct Estado: Decodable { let olhos: String; let mostra: [String]; let lcd: String; let segueCursor: Bool; let quadros: Float; let trilhas: [Trilha] }
+    struct Estado: Decodable { let olhos: String; let mostra: [String]; let lcd: String; let segueCursor: Bool; let quadros: Float; let trilhas: [Trilha]; let duracao: Double? }
     let tela: [CGFloat]; let lcdCaixa: [CGFloat]; let lcdPontos: [Int]; let nos: [No]; let estados: [String: Estado]; let lenco: [Trilha]; let lcd: [String: [[String]]]; let digitos: [String: [String]]; let olhos: [String: [CGFloat]]
     static func carregar() -> Esqueleto? { Bundle.main.url(forResource: "esqueleto", withExtension: "json").flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(Esqueleto.self, from: $0) } }
 
@@ -32,6 +32,9 @@ final class PalcoChita: NSView {
     private var nos: [String: CALayer] = [:], imagens: [String: CGImage] = [:]
     private var olhos = CALayer(), visor = CALayer()
     private(set) var estado = ""
+    /// O gesto espontâneo em curso (sentar, espreitar, passear...), tocado uma vez por cima do estado.
+    private(set) var gesto: String?
+    private var fimDoGesto: DispatchWorkItem?
     private var lenco = false, contagem = 0, quadros: Float = 60, parada = false
     var limiteQuadros: Float = 60 { didSet { if limiteQuadros != oldValue { refazer() } } }
 
@@ -96,11 +99,29 @@ final class PalcoChita: NSView {
 
     func mudar(_ novo: String, lenco l: Bool, contagem n: Int) {
         guard novo != estado || l != lenco || n != contagem else { return }
-        estado = novo; lenco = l; contagem = n; refazer()
+        let outro = novo != estado
+        estado = novo; lenco = l; contagem = n
+        // Um estado novo interrompe o gesto; o lenço e a contagem esperam o gesto terminar.
+        if gesto != nil { if outro { encerrarGesto(refazer: false) } else { return } }
+        refazer()
+    }
+
+    /// Toca um gesto uma vez por cima do estado e volta a ele. Devolve a duração, ou nil quando não dá para gesticular agora.
+    @discardableResult func gesticular(_ nome: String, terminou: (() -> Void)? = nil) -> Double? {
+        guard gesto == nil, limiteQuadros > 0, !parada, let g = esq.estados[nome], let d = g.duracao else { return nil }
+        gesto = nome; refazer()
+        let w = DispatchWorkItem { [weak self] in self?.encerrarGesto(); terminou?() }
+        fimDoGesto = w; DispatchQueue.main.asyncAfter(deadline: .now() + d, execute: w)
+        return d
+    }
+    func encerrarGesto(refazer r: Bool = true) {
+        fimDoGesto?.cancel(); fimDoGesto = nil
+        guard gesto != nil else { return }
+        gesto = nil; if r { refazer() }
     }
 
     private func refazer() {
-        guard let e = esq.estados[estado] else { return }
+        guard let e = esq.estados[gesto ?? estado] else { return }
         CATransaction.begin(); CATransaction.setDisableActions(true)
         for n in esq.nos { nos[n.id]?.removeAllAnimations(); if !n.visivel { nos[n.id]?.isHidden = !(e.mostra.contains(n.id) || (n.id == "lenco" && lenco)) } }
         nos["gola"]?.isHidden = lenco
@@ -110,7 +131,7 @@ final class PalcoChita: NSView {
         let agora = CACurrentMediaTime()
         // Com a animação parada, os corações e as letras ficam à vista; o resto permanece em repouso.
         if limiteQuadros > 0 { for t in e.trilhas + (lenco ? esq.lenco : []) { if let l = nos[t.no], !l.isHidden { l.add(animacao(t, agora), forKey: t.prop) } } }
-        pintarVisor(e.lcd)
+        if gesto == nil { pintarVisor(e.lcd) }     // durante o gesto, o visor continua o do estado
         CATransaction.commit()
     }
 

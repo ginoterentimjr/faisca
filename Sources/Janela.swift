@@ -110,6 +110,7 @@ final class JanelaChita {
         painel.contentView = conteudo
         arrumarControles(); posicionarInicial(); aplicar(central.ajustes)
         palco.mudar(central.estado, lenco: central.temAutonomia, contagem: central.pedidos.count)
+        agendarGesto()
 
         central.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in self?.atualizar() }.store(in: &assinaturas)
         central.pulsar.receive(on: RunLoop.main).sink { [weak self] in self?.aparecer() }.store(in: &assinaturas)
@@ -126,6 +127,76 @@ final class JanelaChita {
         if d.bool(forKey: "minimizada"), !central.demonstracao { minimizar(animado: false) } else { painel.orderFrontRegardless() }
     }
 
+    // MARK: Vida própria
+
+    /// Gestos espontâneos: de tempos em tempos ela senta como uma chita, espreita, se espreguiça, vigia ou passeia e volta ao lugar.
+    private var proximoGesto: DispatchWorkItem?, passeio: (origem: NSPoint, volta: DispatchWorkItem)?, ultimoGesto = ""
+    static let gestosTranquila = ["gesto-sentada", "gesto-sentada", "gesto-passeio", "gesto-passeio", "gesto-foco", "gesto-alongar", "gesto-vigia"]
+    static let gestosTrabalhando = ["gesto-foco", "gesto-foco", "gesto-passeio", "gesto-vigia", "gesto-sentada"]
+    private func agendarGesto(em espera: Double? = nil) {
+        proximoGesto?.cancel(); proximoGesto = nil
+        guard central.ajustes.gestos, !central.demonstracao else { return }
+        let w = DispatchWorkItem { [weak self] in self?.proximoGesto = nil; self?.gesticular() }
+        proximoGesto = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + (espera ?? Double.random(in: palco.estado == "trabalhando" ? 40...95 : 28...75)), execute: w)
+    }
+    /// Só gesticula sem nada pedindo atenção e com você longe: perto do cursor, ela fica quieta para você clicar.
+    private var livreParaGesto: Bool {
+        ["tranquila", "trabalhando"].contains(palco.estado) && palco.gesto == nil && central.pedidos.isEmpty && !sobre && !espiando && !escondida && !emOrbita && !arrastando
+            && painel.isVisible && painel.occlusionState.contains(.visible) && palco.limiteQuadros > 0 && NSEvent.pressedMouseButtons == 0
+            && !painel.frame.insetBy(dx: -60, dy: -60).contains(NSEvent.mouseLocation)
+    }
+    private func gesticular() {
+        guard livreParaGesto else { return agendarGesto(em: 12) }
+        var opcoes = (palco.estado == "trabalhando" ? Self.gestosTrabalhando : Self.gestosTranquila).filter { $0 != ultimoGesto }
+        var nome = opcoes.randomElement() ?? "gesto-vigia", dx: CGFloat = 0
+        if nome == "gesto-passeio" {
+            let passo = min(max(painel.frame.width * 0.4, 50), 110)
+            if let d = Self.rumoDoPasseio(painel.frame, tela: (painel.screen ?? NSScreen.main)?.visibleFrame, distancia: passo) { dx = d; nome = d > 0 ? "gesto-passeio-dir" : "gesto-passeio-esq" }
+            else { opcoes.removeAll { $0 == "gesto-passeio" }; nome = opcoes.randomElement() ?? "gesto-vigia" }
+        }
+        guard let dur = palco.gesticular(nome, terminou: { [weak self] in self?.agendarGesto() }) else { return agendarGesto() }
+        ultimoGesto = nome.hasPrefix("gesto-passeio") ? "gesto-passeio" : nome
+        if dx != 0 { passear(dx, duracao: dur) }
+    }
+    /// Para onde ela pode passear sem sair da tela: positivo à direita, negativo à esquerda (ao acaso quando cabem os dois), nil quando não cabe.
+    nonisolated static func rumoDoPasseio(_ f: NSRect, tela: NSRect?, distancia: CGFloat, sorteio: Bool = Bool.random()) -> CGFloat? {
+        guard let v = tela else { return nil }
+        let dir = f.maxX + distancia <= v.maxX - 4, esq = f.minX - distancia >= v.minX + 4
+        switch (dir, esq) {
+        case (true, true): return sorteio ? distancia : -distancia
+        case (true, false): return distancia
+        case (false, true): return -distancia
+        default: return nil
+        }
+    }
+    /// A janela anda junto com os passos: vai de 0 a 36% do gesto e volta de 55% a 91%, ao mesmo compasso do esqueleto.
+    private func passear(_ dx: CGFloat, duracao d: Double) {
+        let origem = painel.frame.origin
+        mover(para: NSPoint(x: origem.x + dx, y: origem.y), em: d * 0.36)
+        let volta = DispatchWorkItem { [weak self] in self?.mover(para: origem, em: d * 0.36) { self?.passeio = nil; self?.mudouLugar?() } }
+        passeio = (origem, volta)
+        DispatchQueue.main.asyncAfter(deadline: .now() + d * 0.55, execute: volta)
+    }
+    private func mover(para p: NSPoint, em t: Double, fim: (() -> Void)? = nil) {
+        let alvo = NSRect(origin: p, size: painel.frame.size)
+        NSAnimationContext.runAnimationGroup({ c in c.duration = t; c.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut); painel.animator().setFrame(alvo, display: true) },
+            completionHandler: { MainActor.assumeIsolated { fim?() } })
+    }
+    /// Algo pediu a atenção dela no meio do passeio: volta ao lugar de onde saiu.
+    private func voltarDoPasseio(instantaneo: Bool = false) {
+        guard let p = passeio else { return }
+        p.volta.cancel(); passeio = nil
+        if instantaneo { painel.setFrameOrigin(p.origem); mudouLugar?() } else { mover(para: p.origem, em: 0.45) { [weak self] in self?.mudouLugar?() } }
+    }
+    /// Para a conferência do CI: toca um gesto agora, com o passeio da janela quando for o caso.
+    @discardableResult func demonstrarGesto(_ nome: String) -> Double? {
+        palco.encerrarGesto(); voltarDoPasseio(instantaneo: true)
+        guard let d = palco.gesticular(nome) else { return nil }
+        if nome.hasPrefix("gesto-passeio") { passear(nome.hasSuffix("dir") ? 80 : -80, duracao: d) }
+        return d
+    }
+
     // MARK: Aparência
 
     private func aplicar(_ a: Ajustes) {
@@ -133,6 +204,7 @@ final class JanelaChita {
         painel.sharingType = a.ocultarNaTransmissao && !central.demonstracao ? .none : .readOnly
         painel.alphaValue = a.opacidade
         if abs(painel.frame.width - a.tamanho) > 1, !arrastando { redimensionar(a.tamanho, ancoraTopo: false) }
+        if !a.gestos { proximoGesto?.cancel(); proximoGesto = nil; palco.encerrarGesto(); voltarDoPasseio() } else if proximoGesto == nil && palco.gesto == nil { agendarGesto() }
         ritmo()
     }
     private func ritmo() {
@@ -143,6 +215,8 @@ final class JanelaChita {
     private var viuPedido = false
     private func atualizar() {
         palco.mudar(central.estado, lenco: central.temAutonomia, contagem: central.pedidos.count)
+        if passeio != nil && (palco.gesto == nil || !central.pedidos.isEmpty) { palco.encerrarGesto(); voltarDoPasseio() }
+        if proximoGesto == nil && palco.gesto == nil { agendarGesto() }
         if !central.pedidos.isEmpty { viuPedido = true }
         else if viuPedido { viuPedido = false
             if voltarAEspiar || voltarAEsconder { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in guard let s = self, s.central.pedidos.isEmpty, s.voltarAEspiar || s.voltarAEsconder else { return }; s.minimizar() } } }
@@ -180,7 +254,11 @@ final class JanelaChita {
         let v = (NSScreen.screens.first { $0.frame.intersects(f) } ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
         painel.setFrameOrigin(NSPoint(x: min(max(f.minX, v.minX), v.maxX - f.width), y: min(max(f.minY, v.minY), v.maxY - f.height))); mudouLugar?()
     }
-    func moveu() { arrastou?(); mudouLugar?() }
+    func moveu() {
+        // Você arrastou a chita no meio de um passeio: o lugar novo é o que vale.
+        if passeio != nil { passeio?.volta.cancel(); passeio = nil; palco.encerrarGesto() }
+        arrastou?(); mudouLugar?()
+    }
     func deslizar(para o: NSPoint) {
         NSAnimationContext.runAnimationGroup { c in c.duration = 0.34; c.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1); painel.animator().setFrame(NSRect(origin: o, size: painel.frame.size), display: true) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { [weak self] in self?.mudouLugar?() }
@@ -199,6 +277,7 @@ final class JanelaChita {
     // MARK: Minimizar e reaparecer
 
     func minimizar(animado: Bool = true) {
+        palco.encerrarGesto(); voltarDoPasseio(instantaneo: true)
         guard !espiando && !escondida else { return }
         aoMinimizar?(); voltarAEspiar = false; voltarAEsconder = false
         if !central.demonstracao { d.set(true, forKey: "minimizada") }
@@ -255,6 +334,7 @@ final class JanelaChita {
     var emOrbita = false { didSet { if emOrbita { mostrarControles(false) } } }
     private(set) var controlesAVista = false
     private func mostrarControles(_ sim: Bool) {
+        if sim { palco.encerrarGesto(); voltarDoPasseio() }
         pairando?(sim); sobre = sim; controlesAVista = sim; if sim { botoes.isHidden = false; alca.isHidden = false } else { recolher?.cancel(); recolher = nil }
         NSAnimationContext.runAnimationGroup({ c in c.duration = 0.16; botoes.animator().alphaValue = sim ? 1 : 0; alca.animator().alphaValue = sim ? 1 : 0 }, completionHandler: { [weak self] in MainActor.assumeIsolated { guard let s = self, !s.sobre else { return }; s.botoes.isHidden = true; s.alca.isHidden = true } })
     }

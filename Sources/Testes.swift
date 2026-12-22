@@ -390,6 +390,16 @@ enum Testes {
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
         let noite = cal.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 23))!
         prova("Autonomia da noite termina na manhã seguinte", cal.dateComponents([.day, .hour], from: Autonomias.proximaHora(9, depoisDe: noite, calendario: cal)) == DateComponents(day: 21, hour: 9))
+        // Vida própria: gestos que começam e terminam na pose neutra, e o passeio que não sai da tela
+        let gestos = ["gesto-sentada", "gesto-foco", "gesto-alongar", "gesto-vigia", "gesto-passeio-dir", "gesto-passeio-esq"]
+        prova("Gestos: todos existem, com duração, e voltam à pose de onde saíram", Esqueleto.carregar().map { e in gestos.allSatisfy { g in
+            guard let s = e.estados[g], let d = s.duracao, d > 2 else { return false }
+            return s.trilhas.filter { abs($0.dur - d) < 0.001 }.allSatisfy { abs(($0.valores.first ?? 0) - ($0.valores.last ?? 0)) < 0.001 } } } ?? false)
+        let telaP = NSRect(x: 0, y: 0, width: 1440, height: 900)
+        prova("Passeio: no canto direito, ela anda para a esquerda", JanelaChita.rumoDoPasseio(NSRect(x: 1220, y: 8, width: 200, height: 220), tela: telaP, distancia: 80, sorteio: true) == -80)
+        prova("Passeio: no canto esquerdo, ela anda para a direita", JanelaChita.rumoDoPasseio(NSRect(x: 10, y: 8, width: 200, height: 220), tela: telaP, distancia: 80, sorteio: false) == 80)
+        prova("Passeio: com espaço dos dois lados, o lado é sorteado", JanelaChita.rumoDoPasseio(NSRect(x: 600, y: 8, width: 200, height: 220), tela: telaP, distancia: 80, sorteio: false) == -80)
+        prova("Passeio: numa tela estreita, ela não passeia", JanelaChita.rumoDoPasseio(NSRect(x: 0, y: 8, width: 200, height: 220), tela: NSRect(x: 0, y: 0, width: 240, height: 900), distancia: 80) == nil)
         prova("Recursos: esqueleto da chita completo", Esqueleto.carregar().map { e in ["tranquila", "trabalhando", "chamando", "comemorando", "carinho", "dormindo", "confusa", "atualizando", "brava", "recado-aviso", "recado-pronto", "recado-email"].allSatisfy { e.estados[$0] != nil } && RecadoDante.Tipo.allCases.map(\.estado).allSatisfy { e.estados[$0] != nil } && e.numero(12).count == 12 } ?? false)
         print("\(total - falhas) de \(total) provas corretas"); return falhas == 0 ? 0 : 1
     }

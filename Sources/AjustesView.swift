@@ -299,6 +299,7 @@ struct AjustesView: View {
             linha("Animação") { Picker("", selection: $central.ajustes.animacao) { ForEach(Ajustes.Animacao.allCases, id: \.self) { Text($0.nome) } }.labelsHidden().pickerStyle(.segmented).frame(width: 330) }
             chave("Economizar na bateria", "Menos quadros por segundo quando o Mac estiver fora da tomada.", $central.ajustes.economizarNaBateria)
             chave("Os olhos acompanham o cursor", "", $central.ajustes.olhosSeguem)
+            chave("Mais vida: gestos e passeios", "De vez em quando ela senta como uma chita, fica à espreita e quase dá o bote, se espreguiça, vigia em volta ou dá alguns passos para o lado e volta ao lugar, também enquanto as IAs trabalham. Pedidos e recados interrompem o gesto na hora.", $central.ajustes.gestos)
             Sobrancelha(texto: "Atualização")
             linha("Versão nova") { Picker("", selection: $central.ajustes.atualizacao) { ForEach(Ajustes.Atualizacao.allCases, id: \.self) { Text($0.nome) } }.labelsHidden().pickerStyle(.segmented).frame(width: 430) }
             Text(central.ajustes.atualizacao.explica + (central.ajustes.atualizacao == .manual ? "" : " A busca no GitHub acontece a cada duas horas.")).font(GT.fonte(12.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
