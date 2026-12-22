@@ -117,8 +117,8 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         m.addItem(chita?.espiando == true || chita?.escondida == true ? faz("Mostrar a Faísca", icone: "eye") { [weak self] in self?.chita?.restaurar() } : faz("Minimizar a Faísca", icone: "minus.circle") { [weak self] in self?.chita?.minimizar() })
         func calar(_ d: Date) -> () -> Void { { c.silenciar(ate: d) } }
-        m.addItem(c.emSilencio ? faz("Encerrar o silêncio", icone: "bell") { c.silenciar(ate: nil) }
-            : grupo("Silêncio", icone: "moon", [faz("Por 1 hora", calar(Date().addingTimeInterval(3600))), faz("Por 3 horas", calar(Date().addingTimeInterval(10800))), faz("Até as \(a.horaManha)h da manhã", calar(c.manha))]))
+        m.addItem(c.emSilencio ? faz("Acordar a Faísca", icone: "sun.max") { c.silenciar(ate: nil) }
+            : grupo("Colocar a Faísca para dormir", icone: "moon.zzz", [faz("Por 1 hora", calar(Date().addingTimeInterval(3600))), faz("Por 3 horas", calar(Date().addingTimeInterval(10800))), faz("Até as \(a.horaManha)h da manhã", calar(c.manha)), faz("Até eu acordá-la", calar(.distantFuture))]))
 
         var aut: [NSMenuItem] = []
         for x in c.autonomias.filter({ $0.vale() }) { aut.append(faz("Desligar: \(Catalogo.porID(x.iaID, extras: a.extras)?.nome ?? x.iaID), \(x.titulo.aparado(34))", marcado: true) { c.tirarAutonomia(x) }) }
@@ -230,16 +230,19 @@ final class Fotos {
         func clicar(_ p: NSPoint) async { evento(.mouseMoved, p); await esperar(0.35); evento(.mouseMoved, NSPoint(x: p.x + 1, y: p.y)); await esperar(0.25); evento(.leftMouseDown, p); await esperar(0.08); evento(.leftMouseUp, p); await esperar(0.7) }
         // Vida própria: as cenas, fotografadas nos melhores momentos.
         central.demonstrar("tranquila"); await esperar(0.6)
-        for (g, ts) in [("historia-bote", [3.0, 6.4, 7.7, 8.8]), ("historia-borboleta", [6.6]), ("historia-novelo", [8.0]), ("historia-chuva", [5.8]), ("historia-vagalumes", [8.0]), ("historia-bolha", [5.0]), ("historia-soneca", [6.0]), ("historia-pesca", [8.6]), ("historia-disco", [6.0]), ("historia-balao", [4.6]), ("historia-musica", [4.6]), ("historia-corrida", [8.6]), ("historia-fantasma", [10.6]), ("gesto-sentada", [2.6]), ("gesto-foco", [2.4])] as [(String, [Double])] {
+        for (g, ts) in [("historia-bote", [3.0, 6.4, 7.7, 8.8]), ("historia-borboleta", [6.6]), ("historia-novelo", [8.0]), ("historia-chuva", [5.8]), ("historia-vagalumes", [8.0]), ("historia-bolha", [5.0]), ("historia-soneca", [6.0]), ("historia-vidro", [2.6, 9.0]), ("historia-canetao", [3.0, 9.0]), ("historia-postits", [7.6]), ("historia-faxina", [4.6]), ("historia-lampada", [9.4]), ("historia-tomada", [6.6]), ("historia-mosca", [4.0, 11.8]), ("historia-pesca", [8.6]), ("historia-disco", [6.0]), ("historia-balao", [4.6]), ("historia-musica", [4.6]), ("historia-corrida", [8.6]), ("historia-fantasma", [10.6]), ("gesto-sentada", [2.6]), ("gesto-foco", [2.4])] as [(String, [Double])] {
             prova("Cena: \(g) começa na hora", chita.demonstrarGesto(g) != nil)
             var ja = 0.0
             for (k, t) in ts.enumerated() { await esperar(t - ja); ja = t; foto("vida-\(g)-\(k + 1)") }
         }
         var todas = true; for g in JanelaChita.historias { if chita.demonstrarGesto(g) == nil { todas = false }; await esperar(0.25) }
-        prova("Cenas: as \(JanelaChita.historias.count) micro-histórias tocam no aplicativo", todas && JanelaChita.historias.count > 20)
+        prova("Cenas: as \(JanelaChita.historias.count) micro-histórias tocam no aplicativo", todas && JanelaChita.historias.count >= 30)
         let x0 = chita.painel.frame.minX
         chita.demonstrarGesto("gesto-passeio-esq"); await esperar(2.9); prova("Passeio: a janela anda durante o gesto", chita.painel.frame.minX < x0 - 20)
         await esperar(4.2); prova("Passeio: ela volta ao lugar de onde saiu", abs(chita.painel.frame.minX - x0) < 2)
+        central.demonstrar("dormindo"); await esperar(1); foto("vida-sono-0-base")
+        for (g, t) in [("sono-deitar", 2.2), ("sono-espia", 3.0), ("sono-vira", 7.0), ("sono-coca", 5.4), ("sono-acorda", 3.6)] { prova("Sono: \(g) começa na hora", chita.demonstrarGesto(g) != nil); await esperar(t); foto("vida-\(g)") }
+        central.demonstrar("tranquila"); await esperar(0.5)
         chita.demonstrarGesto("historia-bote"); await esperar(1); central.demonstrar("claude"); await esperar(0.5)
         prova("Cena: um pedido interrompe a história na hora", chita.demonstrarGesto("gesto-vigia") != nil); central.demonstrar("tranquila"); await esperar(0.5)
         NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate(); await esperar(0.8)

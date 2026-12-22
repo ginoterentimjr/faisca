@@ -238,6 +238,10 @@ struct Ajustes: Codable, Equatable {
     var olhosSeguem = true
     /// Mais vida: de vez em quando ela senta, espreita, se espreguiça, vigia ou dá alguns passos e volta ao lugar.
     var gestos = true
+    /// No vidro e nos post-its, a sua agenda, as suas entregas e os elogios que chegaram; desligado, só as bobagens de chita.
+    var vidroPessoal = true
+    /// O Dante manda novidades para o vidro no começo do dia, depois do almoço e no fim da tarde.
+    var muralDante = true
     var minimizar = Minimizar.espiar
     var som = true
     var volume = 0.5
@@ -279,7 +283,7 @@ struct Ajustes: Codable, Equatable {
         ligadas = v(.ligadas, ligadas); extras = v(.extras, extras); vigiarNavegador = v(.vigiarNavegador, vigiarNavegador)
         sempreFrente = v(.sempreFrente, sempreFrente)
         ocultarNaTransmissao = v(.ocultarNaTransmissao, ocultarNaTransmissao); opacidade = v(.opacidade, opacidade); tamanho = v(.tamanho, tamanho)
-        animacao = v(.animacao, animacao); economizarNaBateria = v(.economizarNaBateria, economizarNaBateria); olhosSeguem = v(.olhosSeguem, olhosSeguem); gestos = v(.gestos, gestos)
+        animacao = v(.animacao, animacao); economizarNaBateria = v(.economizarNaBateria, economizarNaBateria); olhosSeguem = v(.olhosSeguem, olhosSeguem); gestos = v(.gestos, gestos); vidroPessoal = v(.vidroPessoal, vidroPessoal); muralDante = v(.muralDante, muralDante)
         minimizar = v(.minimizar, minimizar); som = v(.som, som); volume = v(.volume, volume); notificacao = v(.notificacao, notificacao)
         repetirMinutos = v(.repetirMinutos, repetirMinutos); horaManha = v(.horaManha, horaManha); sempre = v(.sempre, sempre); atualizacao = v(.atualizacao, atualizacao)
         voz = v(.voz, voz); timbre = v(.timbre, timbre); volumeVoz = v(.volumeVoz, volumeVoz); falaInteira = v(.falaInteira, falaInteira); vozMicrofone = v(.vozMicrofone, vozMicrofone)

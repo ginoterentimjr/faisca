@@ -17,7 +17,7 @@ export function criarFaisca(alvo, R, img, tam) {
   const g = c.getContext('2d'); let anims = [], tmr, f = { estado: null, contagem: 1, lenco: false, el, raiz };
   const pinta = (m) => { g.clearRect(0, 0, c.width, c.height); const s = c.width / px; for (let j = 0; j < py; j++) for (let i = 0; i < px; i++) { g.fillStyle = m[j][i] === '#' ? '#2A211C' : 'rgba(42,33,28,.06)'; g.fillRect(i*s + .8, j*s + .8, s - 1.6, s - 1.6); } };
   const numero = (n) => { const t = n > 9 ? '9+' : n + '!', m = Array.from({ length: py }, () => Array(px).fill('.')); let x = n > 9 ? 2 : 4; for (const ch of t) { const d = R.digitos[ch]; d.forEach((l, j) => [...l].forEach((v, i) => { if (v === '#') m[1 + j][x + i] = '#'; })); x += d[0].length + 2; } return m.map(l => l.join('')); };
-  const P = { x: v => ({ translate: `${v}px 0` }), rotacao: v => ({ rotate: `${v}deg` }), opacidade: v => ({ opacity: v }) };
+  const P = { x: v => ({ translate: `${v}px 0`, composite: 'add' }), rotacao: v => ({ rotate: `${v}deg` }), opacidade: v => ({ opacity: v }) };
   f.mudar = (nome) => {
     const E = R.estados[nome]; f.estado = nome; anims.forEach(a => a.cancel()); anims = []; clearInterval(tmr);
     for (const n of R.nos) if (!n.visivel) el[n.id].style.display = (E.mostra.includes(n.id) || (n.id === 'lenco' && f.lenco)) ? 'block' : 'none';
@@ -27,7 +27,7 @@ export function criarFaisca(alvo, R, img, tam) {
     for (const t of E.trilhas.concat(R.lenco)) {
       const e = el[t.no], cv = t.curva === 'linear' ? 'linear' : 'ease-in-out';
       let q;
-      if (t.prop === 'y') q = v => ({ transform: `translateY(${v}px)` });
+      if (t.prop === 'y') q = v => ({ translate: `0 ${v}px`, composite: 'add' });
       else if (t.prop === 'escalaX' || t.prop === 'escalaY') { (porNo[t.no] ||= {})[t.prop] = t; continue; }
       else q = P[t.prop];
       anims.push(e.animate(t.valores.map((v, i) => ({ ...q(v), offset: t.tempos[i], easing: cv })), { duration: t.dur * 1000, iterations: Infinity, delay: t.atraso * 1000, fill: 'backwards' }));

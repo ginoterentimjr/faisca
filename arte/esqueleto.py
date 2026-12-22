@@ -12,7 +12,9 @@ def no(id, pai, pivo, imagem=None, visivel=True):
 NOS = [
     no("sombra", None, [200, 420], "sombra"),
     no("feixe", None, [200, 26], "feixe", False), no("fantasma", None, [300, 160], "fantasma", False),
-    no("tudo", None, [200, 420]),
+    # O giro espelha a chita inteira: é a volta no mesmo lugar e a virada de lado durante o sono.
+    no("giro", None, [200, 420]), no("travesseiro", "giro", [120, 440], "travesseiro", False),
+    no("tudo", "giro", [200, 420]),
     no("cauda", "tudo", [256, 374], "cauda"),
     no("pes", "tudo", [200, 420], "pes"),
     # A fumaça nasce atrás da cabeça e sobe por trás dela.
@@ -60,6 +62,10 @@ NOS = [
     # Presos à cabeça: acompanham cada inclinação dela.
     no("montinho", "cabeca", [200, 74], "montinho", False), no("oculos", "cabeca", [200, 144], "oculos", False), no("fones", "cabeca", [200, 140], "fones", False), no("cartola", "cabeca", [200, 60], "cartola", False),
     no("poca", None, [34, 422], "poca", False), no("pesca", None, [84, 282], None, False), no("bota", "pesca", [32, 412], "bota", False), no("vara", "pesca", [84, 282], "vara"),
+    no("cobertor", "giro", [320, 442], "cobertor", False), no("zz1", None, [317, 77], "z1", False), no("zz2", None, [347, 47], "z2", False), no("desperta", None, [350, 190], "despertador", False),
+    no("post3", "cabeca", [200, 160], "post3", False), no("lampada", None, [200, 50], "lampada", False),
+    no("tomada", None, [24, 304], "tomada", False), no("cabo", None, [160, 352], "cabo", False), no("vassoura", None, [260, 300], "vassoura", False), no("poeira", None, [200, 430], "poeira", False),
+    no("post1", None, [200, 160], "post1", False), no("post2", None, [200, 160], "post2", False), no("mosca", None, [200, 200], "mosca", False),
     no("disco", None, [200, 12], "disco", False),
     no("mola", None, [200, 372], "mola", False), no("caixa", None, [200, 434], "caixa", False), no("tampa", None, [200, 360], "tampa", False),
     no("xicara", None, [321, 259], None, False), no("vapor", "xicara", [320, 228], "vapor"), no("louca", "xicara", [320, 259], "xicara"),
@@ -71,6 +77,8 @@ NOS = [
     no("bandeira", None, [348, 434], "bandeira", False), no("caracol", None, [200, 434], "caracol", False),
     no("biscoito", None, [322, 258], None, False), no("bisc3", "biscoito", [322, 258], "bisc3", False), no("bisc2", "biscoito", [322, 258], "bisc2", False), no("bisc1", "biscoito", [322, 258], "bisc1", False),
     no("mato", None, [200, 444], "mato", False), no("folhas", None, [200, 300], "folhas", False),
+    # O vidro: a letra é desenhada pelo aplicativo, e a pata a acompanha.
+    no("escrita", None, [200, 40], None, False), no("pata", None, [200, 200], None, False), no("canetao", "pata", [200, 200], "canetao", False), no("pata_perto", "pata", [200, 200], "pata"),
 ]
 
 def t(no, prop, dur, valores, tempos=None, atraso=0, curva="suave"):
@@ -116,11 +124,7 @@ ESTADOS = {
   "carinho": {"olhos": "olhos_coracao", "mostra": ["cora1", "cora2"], "lcd": "coracao", "segueCursor": False, "quadros": 30,
     "trilhas": RESPIRA + [t("cabeca", "rotacao", 1.5, [-7, 7, -7]), t("cauda", "rotacao", .9, [-5, 12, -5]), ANTENA, t("luz", "opacidade", 1.5, [.6, 1, .6])] +
       sum([[t(c, "y", 1.8, [26, -18, -34], [0, .6, 1], a), t(c, "opacidade", 1.8, [0, 1, 1, 0], [0, .2, .65, 1], a)] for c, a in (("cora1", 0), ("cora2", .7))], [])},
-  "dormindo": {"olhos": "olhos_dorme", "mostra": ["z1", "z2"], "lcd": "lua", "segueCursor": False, "quadros": 15,
-    "trilhas": [t("tronco", "escalaY", 5.4, [1, 1.026, 1]), t("cabeca", "y", 5.4, [7, 3, 7]), t("cabeca", "rotacao", 5.4, [7, 5, 7]), t("gola", "y", 5.4, [0, -3, 0]), t("lenco", "y", 5.4, [0, -3, 0]),
-      t("braco_e", "rotacao", 5.4, [0, 2, 0]), t("braco_d", "rotacao", 5.4, [0, -2, 0]), t("cauda", "rotacao", 7, [8, 11, 8]), t("orelha_e", "rotacao", 5.4, [-12, -10, -12]), t("orelha_d", "rotacao", 5.4, [12, 10, 12]),
-      t("luz", "opacidade", 5.4, [.12, .4, .12])] +
-      sum([[t(c, "y", 3.6, [20, -16], None, a, "linear"), t(c, "opacidade", 3.6, [0, 1, 1, 0], [0, .25, .65, 1], a)] for c, a in (("z1", 0), ("z2", 1.4))], [])},
+  "dormindo": {"olhos": "olhos_dorme", "mostra": ["travesseiro", "cobertor", "zz1", "zz2"], "lcd": "lua", "segueCursor": False, "quadros": 15, "trilhas": []},
   "atualizando": {"olhos": "olhos_feliz", "mostra": [], "lcd": "baixar", "segueCursor": False, "quadros": 30,
     "trilhas": RESPIRA + [t("cauda", "rotacao", 1.2, [-5, 10, -5]), t("antena", "rotacao", 1.2, [-5, 5, -5]), t("luz", "opacidade", .7, [.3, 1, .3]), t("cabeca", "rotacao", 2.4, [-3, 3, -3])]},
   "confusa": {"olhos": "olhos_confusa", "mostra": ["duvida"], "lcd": "duvida", "segueCursor": False, "quadros": 24,
@@ -447,13 +451,18 @@ historia("pipa", 14, ["pipa"], [(0, "olhos_aberto"), (1.6, "olhos_feliz"), (5, "
     ("braco_d", "rotacao"): [(0, 0), (.6, 0), (1.2, -98), (8.7, -108), (9.4, -60), (10.4, -60), (10.8, -128), (11.1, -106), (11.4, -128), (11.7, -106), (12.2, 0)], ("braco_e", "rotacao"): [(0, 0), (5, 0), (5.6, 40), (8.6, 60), (9.3, 0)],
     ("olhar", "x"): [(0, 0), (1.4, 9), (11.8, 9), (12.4, 0)], ("olhar", "y"): [(0, 0), (1.4, -8), (11.8, -8), (12.4, 0)], ("cauda", "rotacao"): RABO(14, .4), **orelhas([(0, 0), (5, 0), (5.4, -12), (8.8, -12), (9.2, 0)])}, VIDA)
 
+def notas(n, at, dur=15, ciclo=2.8):
+    """Cada nota sobe em ciclos inteiros e some antes do fim da música."""
+    p = [(0, 0)]
+    while at + ciclo <= dur - .4: p += [(at + ciclo * x + (.001 if x == 0 else 0), v) for x, v in ((0, 0), (.2, 1), (.6, 1), (1, 0))]; at += ciclo
+    p.append((dur, 0)); return t(n, "opacidade", dur, [v for _, v in p], [round(x / dur, 5) for x, _ in p])
 # 16. A pista de dança: fones, notas no ar e gingado.
 historia("musica", 15, ["fones", "nota1", "nota2", "nota3"], [(0, "olhos_aberto"), (1.6, "olhos_feliz"), (7, "olhos_dorme"), (9.4, "olhos_feliz"), (14.2, "olhos_aberto")], {
     ("fones", "y"): [(0, -260), (.6, -260), (1.3, 8), (1.6, 0), (13, 0), (13.7, -260)],
     ("tudo", "rotacao"): [(0, 0), (1.8, 0)] + vaivem(2, 12.6, .5, -6, 6), ("tudo", "y"): [(0, 0), (1.8, 0)] + vaivem(2, 12.6, .25, -7, 0), ("cabeca", "rotacao"): [(0, 0), (1.8, 0)] + vaivem(2, 12.6, .5, 7, -7),
     ("braco_e", "rotacao"): [(0, 0), (2, 0)] + vaivem(2.4, 7, .5, 60, 10, 20) + vaivem(7.4, 12.6, .5, 132, 104), ("braco_d", "rotacao"): [(0, 0), (2, 0)] + vaivem(2.4, 7, .5, -10, -60, -20) + vaivem(7.4, 12.6, .5, -104, -132),
     ("cauda", "rotacao"): [(0, 0)] + vaivem(2, 12.6, .25, -10, 14)},
-    [x for n_, px, at in (("nota1", -168, 1.8), ("nota2", 160, 2.6), ("nota3", 176, 3.6)) for x in (t(n_, "y", 2.8, [60, -190], None, at, "linear"), t(n_, "x", 2.8, [px, px - 14, px + 10, px], None, at), t(n_, "opacidade", 2.8, [0, 1, 1, 0], [0, .2, .6, 1], at))] + [t("luz", "opacidade", .5, [.3, 1, .3])])
+    [x for n_, px, at in (("nota1", -168, 1.8), ("nota2", 160, 2.6), ("nota3", 176, 3.6)) for x in (t(n_, "y", 2.8, [60, -190], None, at, "linear"), t(n_, "x", 2.8, [px, px - 14, px + 10, px], None, at), notas(n_, at))] + [t("luz", "opacidade", .5, [.3, 1, .3])])
 
 # 17. O jardim: rega a terra, nasce uma flor, e ela se apaixona.
 historia("flor", 15, ["flor", "rega", "pingos"], [(0, "olhos_aberto"), (4.6, "olhos_alerta"), (7, "olhos_coracao"), (9.4, "olhos_dorme"), (11, "olhos_coracao"), (13, "olhos_feliz"), (14.3, "olhos_aberto")], {
@@ -522,6 +531,120 @@ historia("fantasma", 15, ["fantasma"], [(0, "olhos_aberto"), (6.4, "olhos_alerta
     ("braco_e", "rotacao"): [(0, 0), (6.3, 0), (6.55, 100), (7.4, 70), (8.6, 20), (10.4, 20)] + vaivem(10.6, 12, .28, 128, 104) + [(12.6, 0)], ("braco_d", "rotacao"): [(0, 0), (6.3, 0), (6.55, -100), (7.4, -70), (8.6, -20), (9.6, 0)],
     ("cauda", "rotacao"): [(0, 0), (6.3, 0), (6.5, -34), (8.6, -30), (9.4, 0)] + vaivem(10, 14, .4, 10, -4), **orelhas([(0, 0), (6.3, 0), (6.6, -18), (8.6, -18), (9.4, 0)])}, VIDA)
 
+# 24 e 25. O vidro: ela se aproxima e escreve na tela, com a unha ou com o canetão. O texto vem do aplicativo.
+def vidro(nome, mostra, estilo, som):
+    historia(nome, 15, ["escrita", "pata"] + mostra, [(0, "olhos_aberto"), (1, "olhos_trabalha"), (7.4, "olhos_alerta"), (8.6, "olhos_feliz"), (14.2, "olhos_aberto")], {
+        ("tudo", "y"): [(0, 0), (.4, 0), (1.3, 128), (8.2, 128), (8.5, 118), (8.8, 128), (13.2, 128), (14.1, 0)],
+        ("sombra", "opacidade"): [(0, 1), (.5, 1), (1.1, 0), (13.3, 0), (14, 1)],
+        ("cauda", "y"): [(0, 0), (.5, 0), (1.4, -110), (13.1, -110), (14, 0)], ("cauda", "x"): [(0, 0), (.5, 0), (1.4, 30), (13.1, 30), (14, 0)], ("cauda", "rotacao"): RABO(15, .6),
+        ("olhar", "x"): [(0, 0), (1.6, 0), (2, -11), (4.2, 11), (4.7, -11), (6.9, 11), (7.6, 0)], ("olhar", "y"): [(0, 0), (1.4, 0), (1.9, -8), (7.2, -8), (8, 0)],
+        ("cabeca", "rotacao"): [(0, 0), (1.6, 0), (2, -5), (4.2, 5), (4.7, -5), (6.9, 5), (7.6, 0)] + vaivem(8.8, 12.8, .55, -5, 5),
+        ("escrita", "opacidade"): [(0, 1), (12.6, 1), (13.4, 0)]}, VIDA)
+    e = ESTADOS["historia-" + nome]; e["escrita"] = {"estilo": estilo, "linhas": [[2, 4.2], [4.7, 6.9]]}; e["sons"] = [[2, som], [4.7, som]]
+vidro("vidro", [], "unha", "escrita-unha"); vidro("canetao", ["canetao"], "canetao", "escrita-canetao")
+
+# 26. Os post-its: um de cada lado e o último, por engano, na própria testa.
+historia("postits", 15, ["post1", "post2", "post3"], [(0, "olhos_aberto"), (.8, "olhos_trabalha"), (6, "olhos_alerta"), (7.4, "olhos_confusa"), (9, "olhos_feliz"), (14.2, "olhos_aberto")], {
+    ("post1", "x"): [(0, -146), (12.4, -146), (13.4, -260)], ("post1", "y"): [(0, 40), (12.4, 40), (13.4, 260)], ("post1", "opacidade"): [(0, 0), (1.6, 0), (1.7, 1), (12.6, 1), (13.4, 0)], **dois("post1", [(0, 1.6), (1.6, 1.6), (1.9, .94), (2.1, 1)]), ("post1", "rotacao"): [(0, -8), (12.4, -8), (13.4, -70)],
+    ("post2", "x"): [(0, 146), (12.6, 146), (13.6, 260)], ("post2", "y"): [(0, 30), (12.6, 30), (13.6, 260)], ("post2", "opacidade"): [(0, 0), (3.6, 0), (3.7, 1), (12.8, 1), (13.6, 0)], **dois("post2", [(0, 1.6), (3.6, 1.6), (3.9, .94), (4.1, 1)]), ("post2", "rotacao"): [(0, 7), (12.6, 7), (13.6, 70)],
+    ("post3", "y"): [(0, -152), (11.6, -152), (12.4, 300)], ("post3", "opacidade"): [(0, 0), (5.8, 0), (5.9, 1), (12, 1), (12.4, 0)], **dois("post3", [(0, 1.5), (5.8, 1.5), (6.1, .9), (6.3, 1)]), ("post3", "rotacao"): [(0, 4), (7.6, 4)] + vaivem(10.8, 11.5, .12, -6, 10, 4),
+    ("braco_e", "rotacao"): [(0, 0), (1, 0), (1.4, 60), (1.65, 94), (2.4, 88), (3, 0), (5.2, 0), (5.7, 150), (6.4, 150), (6.9, 0)], ("braco_d", "rotacao"): [(0, 0), (3, 0), (3.4, -60), (3.65, -94), (4.4, -88), (5, 0)],
+    ("olhar", "x"): [(0, 0), (1.2, -11), (2.6, -11), (3.2, 11), (4.6, 11), (5.4, 0)], ("olhar", "y"): [(0, 0), (6, 0), (6.4, -9), (11.6, -9), (12.4, 4), (13, 0)],
+    ("cabeca", "rotacao"): [(0, 0), (1.2, -5), (2.6, -5), (3.2, 5), (4.6, 5), (5.4, 0), (7.4, 0)] + vaivem(7.8, 10, .5, -7, 7) + vaivem(10.8, 11.6, .12, -8, 8), ("cauda", "rotacao"): RABO(15, .45)}, VIDA)
+ESTADOS["historia-postits"]["escrita"] = {"estilo": "postit", "linhas": [], "nos": ["post1", "post2", "post3"]}; ESTADOS["historia-postits"]["sons"] = [[1.62, "papel"], [3.62, "papel"], [5.82, "papel"]]
+
+# 27. A faxina: varre com gosto, e a poeira foge andando.
+_v = [(2 + .5 * k, (-62 if k % 2 == 0 else 20)) for k in range(12)]
+historia("faxina", 14, ["vassoura", "poeira", "plim"], [(0, "olhos_aberto"), (1.2, "olhos_trabalha"), (5, "olhos_feliz"), (8.2, "olhos_alerta"), (9.8, "olhos_feliz"), (13.2, "olhos_aberto")], {
+    ("vassoura", "x"): [(0, 220), (1.4, 0)] + _v + [(8, 0), (10.6, 0), (11.6, 240)], ("vassoura", "rotacao"): [(0, 20), (1.4, 0)] + [(x, 13 if y < 0 else -13) for x, y in _v] + [(8, 0)], ("vassoura", "y"): [(0, 0), (1.4, 0)] + vaivem(2, 7.8, .25, 0, -6),
+    ("poeira", "opacidade"): [(0, 0), (1, 0), (1.5, 1), (9.4, 1), (9.8, 0)], ("poeira", "x"): [(0, -30), (2, -30), (4, -70), (6, -100), (8, -120), (8.6, -120), (9.8, -260)], ("poeira", "y"): [(0, 0)] + vaivem(2.2, 7.9, .25, -14, 0) + vaivem(8.6, 9.7, .15, -16, 0), ("poeira", "rotacao"): [(0, 0)] + vaivem(2.2, 7.9, .5, -14, 14),
+    ("tudo", "rotacao"): [(0, 0), (1.6, 0)] + [(x, -4 if y < 0 else 3) for x, y in _v] + [(8, 0)], ("tudo", "x"): [(0, 0), (1.6, 0)] + [(x, -14 if y < 0 else 4) for x, y in _v] + [(8, 0)],
+    ("braco_d", "rotacao"): [(0, 0), (.9, 0), (1.4, -28)] + [(x, 22 if y < 0 else -34) for x, y in _v] + [(8, -18), (10.6, -18), (11, -120), (11.6, 0)], ("braco_e", "rotacao"): [(0, 0), (1.4, -30)] + [(x, -14 if y < 0 else -44) for x, y in _v] + [(8, 0), (10, 0), (10.3, 40), (11.6, 40), (12, 0)],
+    ("olhar", "x"): [(0, 0), (1.4, -4), (8, -11), (9.8, -11), (10.4, 0)], ("olhar", "y"): [(0, 0), (1.4, 7), (9.6, 7), (10.2, 0)], ("cabeca", "rotacao"): [(0, 0), (8.2, 0), (8.6, -9), (9.8, -9), (10.4, 0)],
+    ("plim", "x"): [(0, -120)], ("plim", "y"): [(0, 170)], ("plim", "opacidade"): [(0, 0), (10, 0), (10.1, 1), (10.6, 1), (11, 0)], **dois("plim", [(0, .4), (10, .4), (10.6, 1.2)]), ("cauda", "rotacao"): RABO(14, .5)}, VIDA)
+ESTADOS["historia-faxina"]["sons"] = [[2 + 1.0 * k, "vassoura"] for k in range(6)]
+
+# 28. A lâmpada: a luz da cabeça queima, e ela mesma faz a troca.
+historia("lampada", 14, ["lampada", "plim"], [(0, "olhos_aberto"), (1.4, "olhos_alerta"), (3, "olhos_confusa"), (4.6, "olhos_trabalha"), (9.2, "olhos_dorme"), (9.8, "olhos_coracao"), (12.4, "olhos_feliz"), (13.4, "olhos_aberto")], {
+    ("luz", "opacidade"): [(0, .9), (.8, 1), (1, .1), (1.2, .9), (1.35, .1), (1.7, .8), (1.85, 0), (9.6, 0), (12.6, 0), (13.2, 1)],
+    ("lampada", "opacidade"): [(0, 0), (4, 0), (4.3, 1), (12.4, 1), (13, 0)], ("lampada", "x"): [(0, 121), (5.2, 121), (6.4, 60), (7, 0)], ("lampada", "y"): [(0, 212), (5.2, 212), (6.4, -8), (7, 0), (7.6, 6), (9.4, 5), (9.8, -34), (10.1, -27)],
+    ("lampada", "escalaX"): [(0, .7), (7.2, .7), (7.5, .25), (7.8, .7), (8.1, .25), (8.4, .7), (8.7, .25), (9, .7), (9.6, .7), (9.9, 1.15), (10.3, .85), (12.2, .85), (13, .3)], ("lampada", "escalaY"): [(0, .7), (7.2, .7), (7.5, .7), (7.8, .7), (8.1, .7), (8.4, .7), (8.7, .7), (9, .7), (9.6, .7), (9.9, 1.15), (10.3, .85), (12.2, .85), (13, .3)],
+    ("plim", "x"): [(0, 0)], ("plim", "y"): [(0, -172)], ("plim", "opacidade"): [(0, 0), (9.7, 0), (9.8, 1), (10.4, 1), (10.8, 0)], **dois("plim", [(0, .5), (9.7, .5), (10.4, 1.5)]),
+    ("antena", "rotacao"): [(0, 0), (6.9, 0)] + vaivem(7.2, 9.2, .3, -5, 5), ("tudo", "y"): [(0, 0), (6.4, 0), (7, 34), (9.4, 34), (9.8, -8), (10.1, 0)],
+    ("olhar", "y"): [(0, 0), (1.6, 0), (2, -9), (4.2, -9), (4.8, 4), (5.4, 4), (6.4, -9), (12, -9), (12.6, 0)], ("olhar", "x"): [(0, 0), (4.4, 0), (4.8, 11), (5.6, 11), (6.6, 0)], ("cabeca", "rotacao"): [(0, 0), (2, -7), (3, 7), (4.2, 0)],
+    ("braco_d", "rotacao"): [(0, 0), (3.8, 0), (4.3, -98), (5.2, -98), (6.4, -160), (9.3, -160), (9.8, -60), (10.8, 0)], ("braco_e", "rotacao"): [(0, 0), (6.6, 0), (7, 150), (9.3, 150), (9.8, 60), (10.8, 0)], ("cauda", "rotacao"): RABO(14, .6)}, [RESPIRA_TRONCO])
+
+# 29. A recarga: bateria no fim, um plugue na tomada, e energia de sobra.
+historia("tomada", 15, ["tomada", "cabo", "plim"], [(0, "olhos_dorme"), (1.6, "olhos_confusa"), (3.4, "olhos_dorme"), (5.4, "olhos_alerta"), (6.6, "olhos_feliz"), (10.6, "olhos_coracao"), (12.6, "olhos_feliz"), (14.3, "olhos_aberto")], {
+    **dois("tomada", [(0, 0), (1.4, 0), (1.9, 1.1), (2.2, 1), (12.6, 1), (13.1, 0)]), ("cabo", "opacidade"): [(0, 0), (2.8, 0), (3, 1), (11.8, 1), (12.2, 0)], ("cabo", "x"): [(0, 60), (3.2, 60), (4.6, 44), (5.2, 0), (11, 0), (11.6, 60)],
+    ("plim", "x"): [(0, -166)], ("plim", "y"): [(0, 104)], ("plim", "opacidade"): [(0, 0), (5.15, 0), (5.2, 1), (5.7, 1), (6, 0)], **dois("plim", [(0, .5), (5.15, .5), (5.7, 1.4)]),
+    ("cabeca", "y"): [(0, 0), (.6, 12), (5.1, 12), (5.4, -6), (5.8, 0)], ("cabeca", "rotacao"): [(0, 0), (.8, 7), (3, 7), (3.6, -5), (5.1, -5), (5.4, 0)], ("tudo", "x"): [(0, 0), (5.2, 0)] + vaivem(5.25, 6.4, .05, -3, 3), ("tudo", "y"): [(0, 0)] + pulo(11.2) + pulo(11.8) + pulo(12.4),
+    **orelhas([(0, 0), (.6, -18), (5.1, -18), (5.3, 10), (6.4, 0)]), ("braco_e", "rotacao"): [(0, 0), (2.6, 0), (3.2, 40), (4.6, 60), (5.2, 84), (5.8, 70), (6.6, 0), (11, 0), (11.4, 120), (13, 120), (13.4, 0)], ("braco_d", "rotacao"): [(0, 0), (11, 0), (11.4, -120), (13, -120), (13.4, 0)],
+    ("olhar", "x"): [(0, 0), (1.8, 0), (2.2, -11), (6, -11), (6.6, 0)], ("cauda", "rotacao"): [(0, 0), (.6, 24), (5.1, 24), (5.4, -30), (6.2, 0)] + vaivem(6.6, 14, .3, 11, -5)}, [RESPIRA_TRONCO, t("luz", "opacidade", .7, [.2, 1, .2])])
+ESTADOS["historia-tomada"]["visor"] = "bateria"
+
+# 30. A mosca: espreita, bate os dentes como todo gato, erra, erra, acerta... e ela pousa no focinho.
+historia("mosca", 16, ["mosca"], [(0, "olhos_aberto"), (1.2, "olhos_alerta"), (3.4, "olhos_trabalha"), (5.6, "olhos_alerta"), (8.8, "olhos_feliz"), (11.6, "olhos_alerta"), (13.6, "olhos_confusa"), (14.8, "olhos_aberto")], {
+    ("mosca", "x"): [(0, 220), (.8, 150), (1.4, 60), (2, 140), (2.6, 90), (3.2, 150), (5.5, 146), (5.8, 90), (6.2, -60), (6.6, -150), (7.2, -120), (7.4, -60), (7.9, 30), (8.3, 0), (10.8, 0), (11.2, 40), (11.6, 0), (14.2, 0), (15, -230)],
+    ("mosca", "y"): [(0, -40), (.8, -120), (1.4, -170), (2, -120), (2.6, -60), (3.2, 10), (5.5, 12), (5.8, -80), (6.2, -190), (6.6, -100), (7.2, 0), (7.4, -90), (7.9, 20), (8.3, 108), (10.8, 108), (11.2, 40), (11.6, -18), (14.2, -18), (15, -160)],
+    ("mosca", "opacidade"): [(0, 1), (8.35, 1), (8.4, 0), (10.6, 0), (10.65, 1)], ("mosca", "rotacao"): [(0, 0)] + vaivem(.4, 3.1, .12, -14, 14) + vaivem(5.6, 8.2, .12, -14, 14) + vaivem(11, 11.6, .12, -14, 14) + vaivem(14.3, 15.4, .12, -14, 14),
+    ("tudo", "y"): [(0, 0), (3.2, 0), (3.7, 16), (5.3, 18), (5.6, -18), (5.9, 0), (6.8, 0), (7.05, -18), (7.3, 0), (8.05, 0), (8.25, -14), (8.5, 0)], ("tudo", "rotacao"): [(0, 0), (4, 0)] + vaivem(4.2, 5.3, .11, -2.6, 2.6) + [(5.6, 6), (6, 0), (6.8, 0), (7.05, -6), (7.4, 0)],
+    ("corpo", "escalaY"): [(0, 1), (3.2, 1), (3.7, .9), (5.3, .88), (5.6, 1.05), (5.9, 1)], ("focinho", "escalaY"): [(0, 1), (3.6, 1)] + vaivem(3.7, 5.2, .07, 1.12, .9, 1),
+    **orelhas([(0, 0), (1.2, 8), (3.4, 8), (3.7, -10), (5.4, -10), (5.8, 6), (8.4, 0)]),
+    ("braco_d", "rotacao"): [(0, 0), (5.3, 0), (5.6, -104), (5.9, -70), (6.3, 0), (8, 0), (8.15, -70), (8.35, 52), (10.6, 52), (11, 0)], ("braco_e", "rotacao"): [(0, 0), (6.8, 0), (7.05, 104), (7.4, 70), (7.8, 30), (8.15, 70), (8.35, -52), (10.6, -52), (11, 0)],
+    ("olhar", "x"): [(0, 0), (.8, 11), (1.4, 5), (2, 11), (2.6, 7), (3.2, 11), (5.6, 11), (6.2, -6), (6.6, -11), (7.3, -8), (7.9, 3), (8.4, 0)], ("olhar", "y"): [(0, 0), (.8, -4), (1.4, -9), (2.2, -4), (3.2, 4), (5.5, 4), (6.2, -9), (7.2, 0), (8.4, 8), (10.8, 8), (11.6, 5), (14.2, 5), (14.7, 0)],
+    ("cabeca", "rotacao"): [(0, 0), (.8, 7), (1.4, 2), (2, 7), (2.6, 4), (3.2, 8), (5.5, 8), (6.2, -3), (6.6, -8), (7.3, -5), (8.4, 0)] + vaivem(13.7, 14.6, .12, -7, 7), ("cauda", "rotacao"): [(0, 0)] + vaivem(1, 3.6, .4, 8, -4) + vaivem(3.8, 8, .16, 14, -8) + vaivem(8.8, 11, .5, 10, -4)}, [RESPIRA_TRONCO, LUZ_CALMA])
+
+# O sono: deitada de lado, com travesseiro e coberta de chita. X, Y e giro da pose de deitada.
+LX, LY, LR = 208, -138, -90
+def fixo(no_, prop, v): return t(no_, prop, 6, [v, v])
+ZZ = sum([[t(c, "x", 3.8, [x_, x_ + 12, x_ + 4], None, a_), t(c, "y", 3.8, [120, 40], None, a_, "linear"), t(c, "opacidade", 3.8, [0, 1, 1, 0], [0, .25, .65, 1], a_)] for c, x_, a_ in (("zz1", -96, 0), ("zz2", -112, 1.7))], [])
+RESSONA = [t("cobertor", "escalaY", 4.6, [1, 1.035, 1]), t("luz", "opacidade", 4.6, [.1, .35, .1]), t("travesseiro", "escalaY", 4.6, [1, .97, 1])]
+ESTADOS["dormindo"]["trilhas"] = [t("tudo", "x", 4.6, [LX, LX, LX]), t("tudo", "y", 4.6, [LY, LY - 4, LY]), t("tudo", "rotacao", 4.6, [LR, LR + 1.5, LR]), fixo("sombra", "opacidade", 0), fixo("cauda", "rotacao", 64), t("orelha_e", "rotacao", 4.6, [-10, -12, -10]), t("orelha_d", "rotacao", 4.6, [10, 12, 10])] + RESSONA + ZZ
+SONO = ["travesseiro", "cobertor"]
+def sono(nome, dur, mostra, expressoes, roteiro, soltas=(), de_pe=False):
+    """Cena do sono: o que o roteiro não diz continua deitado."""
+    base = {("sombra", "opacidade"): [(0, 0)], ("cauda", "rotacao"): [(0, 64)], ("tudo", "x"): [(0, LX)], ("tudo", "y"): [(0, LY)], ("tudo", "rotacao"): [(0, LR)]}
+    historia(nome, dur, SONO + mostra, expressoes, {**({} if de_pe else base), **roteiro}, soltas)
+    ESTADOS["sono-" + nome] = ESTADOS.pop("historia-" + nome); ESTADOS["sono-" + nome]["visor"] = "lua"; ESTADOS["sono-" + nome]["quadros"] = 30
+
+# Deitar: boceja, dá voltas no mesmo lugar como todo gato, ajeita e apaga.
+sono("deitar", 11, [], [(0, "olhos_aberto"), (.8, "olhos_dorme"), (2, "olhos_trabalha"), (6.4, "olhos_dorme")], {
+    ("giro", "escalaX"): [(0, 1), (2, 1), (2.35, -1), (2.9, -1), (3.25, 1), (3.8, 1), (4.15, -1), (4.7, -1), (5.05, 1)], ("giro", "y"): [(0, 0), (1.9, 0)] + vaivem(2, 5.2, .175, 0, -7),
+    ("tudo", "x"): [(0, 0), (6, 0), (6.9, LX)], ("tudo", "y"): [(0, 0), (2, 0), (2.6, 14), (5.4, 18), (6, 12), (6.45, -60), (6.9, LY + 10), (7.2, LY)], ("tudo", "rotacao"): [(0, 0), (6, 0), (6.9, LR - 3), (7.2, LR)],
+    ("cabeca", "rotacao"): [(0, 0), (.7, 0), (1.2, -9), (1.7, -9), (2.1, 6), (5.3, 6), (5.8, 0)], ("focinho", "escalaY"): [(0, 1), (.8, 1), (1.2, 1.35), (1.6, 1.35), (1.9, 1)], ("braco_d", "rotacao"): [(0, 0), (.8, 0), (1.2, -140), (1.6, -140), (2, 0)],
+    ("travesseiro", "escalaX"): [(0, 0), (5.2, 0), (5.7, 1.06), (6, 1)], ("travesseiro", "escalaY"): [(0, 0), (5.2, 0), (5.7, 1.2), (6, 1), (6.8, 1), (7, .85), (7.4, 1)],
+    ("cobertor", "x"): [(0, 260), (7.4, 260), (8.6, 0)], ("cobertor", "rotacao"): [(0, 14), (7.4, 14), (8.6, -3), (9, 0)],
+    ("sombra", "opacidade"): [(0, 1), (6, 1), (6.8, 0)], ("cauda", "rotacao"): [(0, 0)] + vaivem(.6, 5.8, .5, 9, -5) + [(6.9, 64)]}, de_pe=True)
+# Uma espiada: abre um olho, confere tudo e puxa a coberta.
+sono("espia", 12, ["zz1", "zz2"], [(0, "olhos_dorme"), (1.6, "olhos_confusa"), (4.6, "olhos_dorme"), (5.2, "olhos_confusa"), (6.6, "olhos_dorme")], {
+    ("tudo", "rotacao"): [(0, LR), (1.4, LR), (2.2, LR + 14), (6.4, LR + 12), (7.4, LR)], ("tudo", "y"): [(0, LY), (1.4, LY), (2.2, LY - 16), (6.4, LY - 14), (7.4, LY)],
+    ("olhar", "x"): [(0, 0), (2, 0), (2.5, 9), (3.4, 9), (3.8, -9), (4.6, -9), (5.2, 0)], ("cobertor", "x"): [(0, 0), (7.4, 0), (8, 14), (8.8, -22), (9.6, 0)], ("cobertor", "rotacao"): [(0, 0), (7.4, 0), (8, 3), (8.8, -4), (9.6, 0)],
+    ("zz1", "opacidade"): [(0, 0)], ("zz2", "opacidade"): [(0, 0)]})
+# A virada: muda de lado, se cobre, e bem depois volta ao lado preferido.
+sono("vira", 30, ["zz1", "zz2"], [(0, "olhos_dorme"), (1.2, "olhos_confusa"), (2.6, "olhos_dorme"), (26.4, "olhos_confusa"), (27.4, "olhos_dorme")], {
+    ("giro", "escalaX"): [(0, 1), (1.8, 1), (2.7, -1), (26.6, -1), (27.5, 1)], ("giro", "y"): [(0, 0), (1.8, 0), (2.25, -26), (2.7, 0), (26.6, 0), (27.05, -26), (27.5, 0)],
+    ("cobertor", "x"): [(0, 0), (1.4, 0), (2.2, 70), (3, 60), (4, -14), (4.5, 0), (26.2, 0), (27, 70), (27.7, 60), (28.6, -14), (29, 0)], ("cobertor", "escalaY"): [(0, 1), (2, 1), (2.4, .9), (3.2, 1), (6, 1.035), (8.3, 1), (10.6, 1.035), (12.9, 1), (15.2, 1.035), (17.5, 1), (19.8, 1.035), (22.1, 1), (24.4, 1.035), (26.4, 1)],
+    ("zz1", "opacidade"): [(0, 0)] + [p for a_ in (6, 11, 16, 21) for p in ((a_, 0), (a_ + .9, 1), (a_ + 3, 0))], ("zz1", "x"): [(0, -70)], ("zz1", "y"): [(0, 120)] + [p for a_ in (6, 11, 16, 21) for p in ((a_, 120), (a_ + 3, 44))], ("zz2", "opacidade"): [(0, 0)]})
+# Levanta no meio do sono, se coça, se espreguiça e volta para a cama.
+sono("coca", 17, [], [(0, "olhos_dorme"), (1.4, "olhos_confusa"), (4.2, "olhos_dorme"), (7.2, "olhos_feliz"), (9.8, "olhos_dorme")], {
+    ("cobertor", "x"): [(0, 0), (1.2, 0), (2.2, 260), (13, 260), (14.4, 0)], ("cobertor", "rotacao"): [(0, 0), (1.2, 0), (2.2, 12), (13, 12), (14.4, -3), (14.9, 0)],
+    ("tudo", "x"): [(0, LX), (2.4, LX), (3.4, 0), (11.2, 0), (12.2, LX)], ("tudo", "y"): [(0, LY), (2.4, LY), (3, -50), (3.4, 0), (11.2, 0), (11.7, -50), (12.2, LY + 8), (12.5, LY)], ("tudo", "rotacao"): [(0, LR), (2.4, LR), (3.4, 4), (3.7, 0)] + vaivem(4.3, 6.4, .12, -2, 2) + [(11.2, 0), (12.2, LR - 3), (12.5, LR)],
+    ("travesseiro", "escalaY"): [(0, 1), (3, 1), (3.4, .75), (11.8, .75), (12.3, 1.08), (12.6, 1)], ("sombra", "opacidade"): [(0, 0), (2.8, 0), (3.4, 1), (11.2, 1), (12, 0)],
+    ("cabeca", "rotacao"): [(0, 0), (3.6, 0), (4.2, 13), (6.4, 13), (6.9, 0), (7.4, -7), (9, -7), (9.6, 0), (10.4, 9), (11.1, 0)], ("orelha_d", "rotacao"): [(0, 10), (3.4, 0)] + vaivem(4.3, 6.4, .1, 18, -4), ("orelha_e", "rotacao"): [(0, -10), (3.4, 0), (11.2, 0), (12.2, -10)],
+    ("braco_d", "rotacao"): [(0, 0), (3.7, 0), (4.2, -128)] + vaivem(4.3, 6.4, .1, -146, -118, -120) + [(6.9, 0), (7.4, -150), (9, -146), (9.6, 0)], ("braco_e", "rotacao"): [(0, 0), (6.9, 0), (7.4, 150), (9, 146), (9.6, 0)],
+    ("corpo", "escalaX"): [(0, 1), (6.9, 1), (7.5, .95), (9, .95), (9.6, 1)], ("corpo", "escalaY"): [(0, 1), (6.9, 1), (7.5, 1.09), (9, 1.09), (9.6, 1)], ("cauda", "rotacao"): [(0, 64), (2.4, 64), (3.4, 0), (7, 0), (7.5, -28), (9, -26), (9.8, 0), (11.2, 0), (12.2, 64)]})
+# Acordar: o despertador toca, ela pula de susto, cara de sono, sacode a cabeça e fica feliz.
+sono("acorda", 11, ["desperta"], [(0, "olhos_dorme"), (.9, "olhos_alerta"), (2.6, "olhos_confusa"), (4, "olhos_dorme"), (6.4, "olhos_aberto"), (7, "olhos_feliz"), (10.2, "olhos_aberto")], {
+    ("desperta", "x"): [(0, -20)], ("desperta", "y"): [(0, 190)], ("desperta", "opacidade"): [(0, 0), (.15, 1), (2.4, 1), (2.9, 0)], ("desperta", "rotacao"): [(0, 0)] + vaivem(.15, 2, .06, -13, 13),
+    ("cobertor", "x"): [(0, 0), (.8, 0), (1.3, 270)], ("cobertor", "y"): [(0, 0), (.8, 0), (1.05, -90), (1.3, 0)], ("cobertor", "rotacao"): [(0, 0), (.8, 0), (1.3, 40)],
+    ("tudo", "x"): [(0, LX), (.75, LX), (1.2, 0)], ("tudo", "y"): [(0, LY), (.75, LY), (1, -60), (1.3, 0), (1.5, -12), (1.7, 0), (7, 0)] + pulo(7.1) + pulo(7.7) + pulo(8.3), ("tudo", "rotacao"): [(0, LR), (.75, LR), (1.2, 6), (1.5, 0)],
+    ("travesseiro", "escalaX"): [(0, 1), (2.4, 1), (2.9, 0)], ("travesseiro", "escalaY"): [(0, 1), (1, .8), (1.4, 1), (2.4, 1), (2.9, 0)], ("sombra", "opacidade"): [(0, 0), (.9, 0), (1.3, 1)],
+    ("cabeca", "y"): [(0, 0), (2.8, 0), (3.8, 8), (4.6, 10), (4.8, 0), (5.4, 0)], ("cabeca", "rotacao"): [(0, 0), (2.8, 0), (3.6, 7), (4.6, 10), (4.8, 0), (5.6, 0)] + vaivem(5.7, 6.4, .1, -9, 9),
+    **orelhas([(0, -10), (.75, -10), (1, 10), (2.2, 8), (3.4, -14), (5.6, -14), (6.4, 0)]), ("braco_d", "rotacao"): [(0, 0), (.8, 0), (1.05, -95), (1.8, -50), (2.6, 0), (4.9, 0), (5.2, -148)] + vaivem(5.25, 5.7, .1, -156, -140, -150) + [(6.1, 0), (7, 0), (7.3, -140), (8.7, -140), (9.2, 0)], ("braco_e", "rotacao"): [(0, 0), (.8, 0), (1.05, 95), (1.8, 50), (2.6, 0), (7, 0), (7.3, 140), (8.7, 140), (9.2, 0)],
+    ("cauda", "rotacao"): [(0, 64), (.8, 64), (1.05, -36), (2.4, -20), (3, 0)] + vaivem(7, 10.2, .3, 12, -6), ("luz", "opacidade"): [(0, .1), (.8, .1), (.95, 1)]})
+ESTADOS["sono-acorda"]["sons"] = [[.15, "despertar"]]; del ESTADOS["sono-acorda"]["visor"]
+
 # Visor da barriga: 18 x 12 pontos, como um bichinho virtual.
 def quadro(*l):
     l = [x.ljust(18, ".")[:18] for x in l]; return l + ["." * 18] * (12 - len(l))
@@ -531,6 +654,7 @@ LCD = {
  "pontos": [quadro("", "", "", "", "", "..###", "..###", "..###"), quadro("", "", "", "", "", "..###.###", "..###.###", "..###.###"), quadro("", "", "", "", "", "..###.###.###", "..###.###.###", "..###.###.###"),
             quadro("", "", "", "", "", "..###.###.###.##", "..###.###.###.##", "..###.###.###.##")],
  "visto": [quadro("", "", "............###", "...........####", "..........####", "..##.....####", "..###...####", "...###.####", "....######", ".....####", "......##")],
+ "bateria": [quadro("", "", "..#############", "..#...........#", "..#" + "".join("##" if j < n else ".." for j in range(5)) + ".##", "..#" + "".join("##" if j < n else ".." for j in range(5)) + "..#", "..#" + "".join("##" if j < n else ".." for j in range(5)) + ".##", "..#...........#", "..#############") for n in (0, 1, 2, 3, 4, 5, 5)],
  "lua": [quadro("", "......#####", ".....####", "....####", "....####......#", "....####.....###", "....####......#", "....#####", ".....######", "......######", "........##"),
          quadro("", "......#####", ".....####", "....####......#", "....####", "....####", "....####", "....#####......#", ".....######", "......######", "........##")],
  "baixar": [quadro("", "........##", "........##", "........##", ".....########", "......######", ".......####", "........##", "", "....##########") if i == 1 else

@@ -4,7 +4,9 @@ import AppKit
 struct Esqueleto: Decodable {
     struct No: Decodable { let id: String; let pai: String?; let pivo: [CGFloat]; let visivel: Bool; let imagem: String?; let caixa: [CGFloat]? }
     struct Trilha: Decodable { let no, prop: String; let dur: Double; let valores: [Double]; let tempos: [Double]; let atraso: Double; let curva: String }
-    struct Estado: Decodable { let olhos: String; let mostra: [String]; let lcd: String; let segueCursor: Bool; let quadros: Float; let trilhas: [Trilha]; let duracao: Double?; let expressoes: [Expressao]? }
+    struct Estado: Decodable { let olhos: String; let mostra: [String]; let lcd: String; let segueCursor: Bool; let quadros: Float; let trilhas: [Trilha]; let duracao: Double?; let expressoes: [Expressao]?; let escrita: Escrita?; let sons: [Som]?; let visor: String? }
+    struct Escrita: Decodable { let estilo: String; let linhas: [[Double]]; let nos: [String]? }
+    struct Som: Decodable { let quando: Double, nome: String; init(from d: Decoder) throws { var c = try d.unkeyedContainer(); quando = try c.decode(Double.self); nome = try c.decode(String.self) } }
     /// Troca de olhos no meio de uma micro-história: o instante, em segundos, e o desenho.
     struct Expressao: Decodable {
         let quando: Double, olhos: String
@@ -39,7 +41,9 @@ final class PalcoChita: NSView {
     private(set) var estado = ""
     /// O gesto espontâneo em curso (sentar, espreitar, passear...), tocado uma vez por cima do estado.
     private(set) var gesto: String?
-    private var fimDoGesto: DispatchWorkItem?
+    private var fimDoGesto: DispatchWorkItem?, sonsDaCena: [DispatchWorkItem] = [], letras: [CALayer] = []
+    /// O que escrever no vidro (uma frase) ou nos post-its (um texto por bilhete), e como tocar os sons da cena.
+    var frase: () -> [String] = { ["oi, Gino.", "só oi."] }, bilhetes: () -> [String] = { ["beber água", "respirar fundo", "sorrir hoje"] }, tocar: (String) -> Void = { _ in }
     private var lenco = false, contagem = 0, quadros: Float = 60, parada = false
     var limiteQuadros: Float = 60 { didSet { if limiteQuadros != oldValue { refazer() } } }
 
@@ -120,12 +124,16 @@ final class PalcoChita: NSView {
     @discardableResult func gesticular(_ nome: String, terminou: (() -> Void)? = nil) -> Double? {
         guard gesto == nil, limiteQuadros > 0, !parada, let g = esq.estados[nome], let d = g.duracao else { return nil }
         gesto = nome; refazer()
+        if let e = g.escrita { escrever(e, d) }
+        if let v = g.visor { pintarVisor(v) }
+        sonsDaCena = (g.sons ?? []).map { s in let w = DispatchWorkItem { [weak self] in self?.tocar(s.nome) }; DispatchQueue.main.asyncAfter(deadline: .now() + s.quando, execute: w); return w }
         let w = DispatchWorkItem { [weak self] in self?.encerrarGesto(natural: true); terminou?() }
         fimDoGesto = w; DispatchQueue.main.asyncAfter(deadline: .now() + d, execute: w)
         return d
     }
     func encerrarGesto(refazer r: Bool = true, natural: Bool = false) {
-        fimDoGesto?.cancel(); fimDoGesto = nil
+        fimDoGesto?.cancel(); fimDoGesto = nil; sonsDaCena.forEach { $0.cancel() }; sonsDaCena = []
+        letras.forEach { $0.removeFromSuperlayer() }; letras = []
         guard gesto != nil else { return }
         gesto = nil
         // No fim do roteiro, ela já está na pose neutra e o cenário já saiu: a troca é direta, só com os balanços soltos se acomodando.
@@ -231,6 +239,68 @@ final class PalcoChita: NSView {
         visor.add(a, forKey: "visor")
     }
 
+    // MARK: O vidro
+
+    /// Uma linha manuscrita como imagem, no maior corpo que cabe na largura.
+    private static func letra(_ t: String, estilo: String, largura: CGFloat, corpo: CGFloat) -> (CGImage, CGSize)? {
+        let nomes = estilo == "canetao" ? ["MarkerFelt-Wide", "Noteworthy-Bold"] : estilo == "postit" ? ["Noteworthy-Bold", "MarkerFelt-Thin"] : ["Noteworthy-Light", "BradleyHandITCTT-Bold"]
+        var k = corpo, a = NSAttributedString()
+        let par = NSMutableParagraphStyle(); par.alignment = .center; par.lineHeightMultiple = estilo == "postit" ? 0.78 : 1
+        func texto(_ extra: [NSAttributedString.Key: Any]) -> NSAttributedString {
+            let f = nomes.lazy.compactMap { NSFont(name: $0, size: k) }.first ?? NSFont.systemFont(ofSize: k, weight: .medium)
+            return NSAttributedString(string: t, attributes: [.font: f, .paragraphStyle: par].merging(extra) { $1 })
+        }
+        repeat { a = texto([:]); if a.size().width <= largura { break }; k -= 1.5 } while k > 11
+        let m: CGFloat = 8, s = CGSize(width: ceil(a.size().width) + 2 * m, height: ceil(a.size().height) + 2 * m), e: CGFloat = 3
+        guard let r = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(s.width * e), pixelsHigh: Int(s.height * e), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+              let c = NSGraphicsContext(bitmapImageRep: r) else { return nil }
+        NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = c; c.cgContext.scaleBy(x: e, y: e)
+        let q = CGRect(x: m, y: m, width: s.width - 2 * m, height: s.height - 2 * m)
+        let laranja = NSColor(red: 0.898, green: 0.4, blue: 0.173, alpha: 1), tinta = NSColor(red: 0.165, green: 0.129, blue: 0.11, alpha: 1)
+        // O contorno garante a leitura sobre qualquer janela, clara ou escura.
+        switch estilo {
+        case "canetao": texto([.strokeColor: NSColor.white, .foregroundColor: NSColor.white, .strokeWidth: -20]).draw(in: q); texto([.foregroundColor: laranja]).draw(in: q)
+        case "postit": texto([.foregroundColor: tinta]).draw(in: q)
+        default: texto([.strokeColor: tinta.withAlphaComponent(0.72), .foregroundColor: tinta, .strokeWidth: -16]).draw(in: q); texto([.strokeColor: NSColor.white, .foregroundColor: NSColor.white, .strokeWidth: -3]).draw(in: q)
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        return r.cgImage.map { ($0, s) }
+    }
+    private func escrever(_ e: Esqueleto.Escrita, _ dur: Double) {
+        CATransaction.begin(); CATransaction.setDisableActions(true); defer { CATransaction.commit() }
+        if let alvos = e.nos {
+            for (n, t) in zip(alvos, bilhetes()) {
+                // Uma palavra por linha, quando cabe: bilhete se lê de relance.
+                let p = t.split(separator: " ").map(String.init), l = p.count > 3 ? [p[0], p[1], p[2...].joined(separator: " ")] : p
+                guard let no = nos[n], let (im, s) = Self.letra(l.joined(separator: "\n"), estilo: e.estilo, largura: 70, corpo: l.count > 2 ? 19 : 23) else { continue }
+                let c = CALayer(); c.contents = im; c.bounds = CGRect(origin: .zero, size: s); c.position = CGPoint(x: 200, y: 198); no.addSublayer(c); letras.append(c)
+            }
+            return
+        }
+        guard let folha = nos["escrita"] else { return }
+        let l = Array(frase().prefix(e.linhas.count)); var px: [Double] = [230, 230], py: [Double] = [330, 330], tt: [Double] = [0, 0.9 / dur]
+        for (i, t) in l.enumerated() {
+            guard let (im, s) = Self.letra(t, estilo: e.estilo, largura: 372, corpo: l.count == 1 ? 58 : 50) else { continue }
+            let y: CGFloat = l.count == 1 ? 26 : i == 0 ? -4 : 60, a = e.linhas[i][0], b = e.linhas[i][1]
+            let c = CALayer(); c.contents = im; c.bounds = CGRect(origin: .zero, size: s); c.position = CGPoint(x: 200, y: y); folha.addSublayer(c); letras.append(c)
+            // A letra surge da esquerda para a direita, no compasso da pata.
+            let m = CALayer(); m.backgroundColor = NSColor.black.cgColor; m.anchorPoint = CGPoint(x: 0, y: 0.5); m.bounds = CGRect(origin: .zero, size: s); m.position = CGPoint(x: 0, y: s.height / 2); c.mask = m
+            let r = CAKeyframeAnimation(keyPath: "transform.scale.x"); r.values = [0, 0, 1, 1]; r.keyTimes = [0, NSNumber(value: a / dur), NSNumber(value: b / dur), 1]; r.duration = dur
+            if limiteQuadros > 0 { m.add(r, forKey: "surge") }
+            let n = max(8, t.count * 2)
+            for k in 0...n {
+                let f = Double(k) / Double(n); tt.append((a + (b - a) * f) / dur)
+                px.append(Double(200 - s.width / 2 + 8) + Double(s.width - 16) * f - 196); py.append(Double(y) + (k % 2 == 0 ? 11 : -9) - 196)
+            }
+        }
+        let fim = (tt.last ?? 0.4) * dur
+        px += [px.last ?? 0, 260, 260]; py += [(py.last ?? 0) + 6, 330, 330]; tt += [(fim + 0.25) / dur, (fim + 1) / dur, 1]
+        for (chave, v) in [("x", px), ("y", py)] {
+            let a = CAKeyframeAnimation(keyPath: "transform.translation." + chave); a.values = v; a.keyTimes = tt.map { NSNumber(value: $0) }; a.duration = dur; a.isRemovedOnCompletion = false; a.fillMode = .forwards
+            nos["pata"]?.add(a, forKey: "escreve-" + chave)
+        }
+    }
+
     // MARK: Cursor, toque e descanso
 
     var segueCursor: Bool { esq.estados[estado]?.segueCursor ?? false }
@@ -246,6 +316,8 @@ final class PalcoChita: NSView {
     func sobreChita(_ p: CGPoint, espiando: Bool) -> Bool {
         let k = bounds.width / Self.total.width; guard k > 0 else { return false }
         let x = p.x / k - Self.folga.lado, y = (bounds.height - p.y) / k - Self.folga.topo - (espiando ? 0.56 * Self.total.height : 0)
+        // Dormindo, ela está deitada: a cabeça no travesseiro e o corpo sob a coberta.
+        if estado == "dormindo" && !espiando { return (x > 0 && x < 268 && y > 150 && y < 442) || (x > 205 && x < 420 && y > 200 && y < 442) }
         func el(_ cx: CGFloat, _ cy: CGFloat, _ rx: CGFloat, _ ry: CGFloat) -> Bool { pow((x - cx) / rx, 2) + pow((y - cy) / ry, 2) <= 1 }
         return el(200, 148, 134, 100) || el(106, 66, 42, 42) || el(294, 66, 42, 42) || el(200, 325, 104, 104) || el(200, 400, 80, 28) || el(318, 330, 42, 80)
     }
