@@ -220,7 +220,7 @@ def passeio(d, dur=6.6, passos=6):
         trilha("braco_e", "rotacao", lambda n, k, f: 14 * sinal(k) if andando(n) and f == "meio" else 0),
         trilha("braco_d", "rotacao", lambda n, k, f: 14 * sinal(k) if andando(n) and f == "meio" else 0),
         trilha("pes", "rotacao", lambda n, k, f: 3 * sinal(k) if andando(n) and f == "meio" else 0),
-        trilha("cauda", "rotacao", lambda n, k, f: (9 * sinal(k) - 3) if andando(n) and f == "meio" else -3 if n != "fim" else 0),
+        trilha("cauda", "rotacao", lambda n, k, f: (9 * sinal(k) - 3) if andando(n) and f == "meio" else 0),
         trilha("olhar", "x", lambda n, k, f: 9 * rumo(n) if andando(n) else 0),
         t("cabeca", "rotacao", dur, [0, 0, -6 * d, 6 * d, 0, 0], [0, .36, .42, .49, .55, 1]),
         PISCA, ANTENA, LUZ_CALMA] + ORELHAS)
