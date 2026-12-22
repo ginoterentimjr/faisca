@@ -135,16 +135,20 @@ final class JanelaChita {
     nonisolated static let historias = ["bote", "borboleta", "novelo", "chuva", "vagalumes", "bolha", "soneca", "pesca", "disco", "presente", "cafe", "balao", "sol", "neve", "pipa", "musica",
         "flor", "peixe", "cartola", "estrela", "corrida", "biscoito", "fantasma",
         "vidro", "canetao", "postits", "faxina", "lampada", "tomada", "mosca",
-        "lambe", "tedio", "lista", "bilhete"].map { "historia-" + $0 } + travessuras
+        "lambe", "tedio", "lista", "bilhete", "moeda", "placa", "mba"].map { "historia-" + $0 } + travessuras
     /// As cenas em que a janela corre com ela: atravessa a tela, ou some por um lado e espia por uma borda.
     nonisolated static let travessuras = ["disparada-dir", "disparada-esq", "susto-esq", "susto-dir", "susto-topo"].map { "historia-" + $0 }
     nonisolated static let gestos = ["gesto-sentada", "gesto-foco", "gesto-alongar", "gesto-vigia", "gesto-passeio"]
     /// O elenco do momento: vagalumes, estrela cadente e fantasma só à noite, sol só de dia; trabalhando, ela não cochila.
     nonisolated static func elenco(trabalhando: Bool, hora: Int) -> [String] {
         let fora: Set<String> = (6..<18).contains(hora) ? ["historia-vagalumes", "historia-estrela", "historia-fantasma"] : ["historia-sol"]
-        // O vidro fala da sua agenda e das suas conquistas: por isso volta com mais frequência que as outras cenas.
-        return (historias + gestos + ["historia-vidro", "historia-canetao", "historia-vidro", "historia-postits", "historia-lista", "historia-bilhete", "historia-postits"]).filter { !fora.contains($0) && !($0 == "historia-soneca" && trabalhando) }
+        // As escritas ficam fora do sorteio: elas têm a própria hora de voltar.
+        return (historias + gestos).filter { !escritas.contains($0) && !fora.contains($0) && !($0 == "historia-soneca" && trabalhando) }
     }
+    /// O vidro, os bilhetes e os post-its falam da sua agenda e das suas conquistas: voltam a cada dez minutos, mais ou menos, sempre em outra forma.
+    nonisolated static let escritas = ["vidro", "postits", "lista", "canetao", "bilhete"].map { "historia-" + $0 }
+    private var vezDaEscrita = Int.random(in: 0..<5), escreveu = Date().addingTimeInterval(-7 * 60)
+    nonisolated static func horaDeEscrever(_ agora: Date, ultima: Date) -> Bool { agora.timeIntervalSince(ultima) >= 9 * 60 }
     /// Durante o sono: vira de lado e se cobre, abre um olho, ou levanta para se coçar e deita de novo.
     nonisolated static let sonhos = ["sono-vira", "sono-espia", "sono-coca"]
     private var ultimoSonho = ""
@@ -173,7 +177,9 @@ final class JanelaChita {
         let elenco = Self.elenco(trabalhando: palco.estado == "trabalhando", hora: Calendar.current.component(.hour, from: Date())).filter { central.ajustes.travessuras || !Self.travessuras.contains($0) }
         if !baralho.contains(where: elenco.contains) { baralho = elenco.shuffled() }
         guard let k = baralho.firstIndex(where: elenco.contains) else { return agendarGesto() }
-        var nome = baralho.remove(at: k), dx: CGFloat = 0
+        let agora = Date(), escreve = Self.horaDeEscrever(agora, ultima: escreveu)
+        if escreve { escreveu = agora; vezDaEscrita += 1 }
+        var nome = escreve ? Self.escritas[vezDaEscrita % Self.escritas.count] : baralho.remove(at: k), dx: CGFloat = 0
         if nome == "gesto-passeio" {
             let passo = min(max(painel.frame.width * 0.4, 50), 110)
             if let d = Self.rumoDoPasseio(painel.frame, tela: (painel.screen ?? NSScreen.main)?.visibleFrame, distancia: passo) { dx = d; nome = d > 0 ? "gesto-passeio-dir" : "gesto-passeio-esq" }

@@ -66,6 +66,7 @@ NOS = [
     no("cobertor", "giro", [320, 442], "cobertor", False), no("zz1", None, [317, 77], "z1", False), no("zz2", None, [347, 47], "z2", False), no("desperta", None, [350, 190], "despertador", False),
     no("lingua", "cabeca", [200, 210], "lingua", False), no("patinha", "corpo", [262, 284], "patinha", False), no("feno", None, [200, 398], None, False), no("feno_gira", "feno", [200, 398], "feno"),
     no("maos_lado", "giro", [0, 230], "maos_lado", False), no("maos_topo", None, [200, -46], "maos_topo", False), no("postao", None, [200, 30], "postao", False),
+    no("moeda", None, [200, 200], "moeda", False), no("placa", None, [200, -46], "placa", False), no("estandarte", None, [94, -46], "estandarte", False), no("capelo", "cabeca", [200, 70], "capelo", False),
     no("post3", "cabeca", [200, 160], "post3", False), no("lampada", None, [200, 50], "lampada", False),
     no("tomada", None, [24, 304], "tomada", False), no("cabo", None, [160, 352], "cabo", False), no("vassoura", None, [260, 300], "vassoura", False), no("poeira", None, [200, 430], "poeira", False),
     no("post1", None, [200, 160], "post1", False), no("post2", None, [200, 160], "post2", False), no("mosca", None, [200, 200], "mosca", False),
@@ -535,11 +536,13 @@ historia("fantasma", 15, ["fantasma"], [(0, "olhos_aberto"), (6.4, "olhos_alerta
     ("cauda", "rotacao"): [(0, 0), (6.3, 0), (6.5, -34), (8.6, -30), (9.4, 0)] + vaivem(10, 14, .4, 10, -4), **orelhas([(0, 0), (6.3, 0), (6.6, -18), (8.6, -18), (9.4, 0)])}, VIDA)
 
 # 24 e 25. O vidro: ela se aproxima e escreve na tela, com a unha ou com o canetão. O texto vem do aplicativo.
+def recuo(dur, k=.66, ini=.4, fim=None):
+    fim = fim or dur - 1.8; p = [(0, 1), (ini, 1), (ini + .8, k), (fim, k), (fim + .9, 1)]
+    return {("tudo", "escalaX"): p, ("tudo", "escalaY"): p, ("sombra", "escalaX"): p}
 def vidro(nome, mostra, estilo, som):
     historia(nome, 15, ["escrita", "pata"] + mostra, [(0, "olhos_aberto"), (1, "olhos_trabalha"), (7.4, "olhos_alerta"), (8.6, "olhos_feliz"), (14.2, "olhos_aberto")], {
-        ("tudo", "y"): [(0, 0), (.4, 0), (1.3, 128), (8.2, 128), (8.5, 118), (8.8, 128), (13.2, 128), (14.1, 0)],
-        ("sombra", "opacidade"): [(0, 1), (.5, 1), (1.1, 0), (13.3, 0), (14, 1)],
-        ("cauda", "y"): [(0, 0), (.5, 0), (1.4, -110), (13.1, -110), (14, 0)], ("cauda", "x"): [(0, 0), (.5, 0), (1.4, 30), (13.1, 30), (14, 0)], ("cauda", "rotacao"): RABO(15, .6),
+        # Ela recua um passo e aparece inteira; o braço elástico nasce no ombro e é desenhado pelo aplicativo.
+        **recuo(15), ("tudo", "y"): [(0, 0), (8.2, 0), (8.5, -12), (8.8, 0)], ("cauda", "rotacao"): RABO(15, .6),
         ("olhar", "x"): [(0, 0), (1.6, 0), (2, -11), (4.2, 11), (4.7, -11), (6.9, 11), (7.6, 0)], ("olhar", "y"): [(0, 0), (1.4, 0), (1.9, -8), (7.2, -8), (8, 0)],
         ("cabeca", "rotacao"): [(0, 0), (1.6, 0), (2, -5), (4.2, 5), (4.7, -5), (6.9, 5), (7.6, 0)] + vaivem(8.8, 12.8, .55, -5, 5),
         ("escrita", "opacidade"): [(0, 1), (12.6, 1), (13.4, 0)]}, VIDA)
@@ -609,6 +612,36 @@ _variante("lista", "vidro", 18, "lista", [[2.3, 4], [4.5, 6.2], [6.7, 8.4]], "es
 _b = _variante("bilhete", "canetao", 16, "bilhete", [[2.6, 4.8], [5.3, 7.5]], "escrita-canetao", ["postao"])
 _b["trilhas"] += [t("postao", "escalaX", 16, [0, 0, 1.12, .97, 1, 1], [0, .07, .09, .105, .12, 1]), t("postao", "escalaY", 16, [0, 0, 1.12, .97, 1, 1], [0, .07, .09, .105, .12, 1]), t("postao", "opacidade", 16, [1, 1, 0, 0], [0, .84, .89, 1])]
 _b["sons"].insert(0, [1.4, "papel"])
+
+# As marcas da casa. Nenhuma é deformada: só chega, gira como moeda, balança e se despede.
+_s, _b2 = .3, .95
+historia("moeda", 16, ["moeda", "plim"], [(0, "olhos_aberto"), (1.4, "olhos_feliz"), (2, "olhos_alerta"), (6.4, "olhos_coracao"), (9.6, "olhos_feliz"), (15.2, "olhos_aberto")], {
+    **recuo(16), ("moeda", "opacidade"): [(0, 0), (1.4, 0), (1.5, 1), (12.5, 1), (12.8, 0)],
+    ("moeda", "x"): [(0, 88), (2.1, 88), (3.1, -88), (3.6, -88), (4.6, 88), (5, 88), (6, 0), (11, 0), (11.9, 88)],
+    ("moeda", "y"): [(0, 78), (2.1, 78), (2.6, -60), (3.1, 78), (3.6, 78), (4.1, -80), (4.6, 78), (5, 78), (6, -150), (11, -150), (11.9, 78)],
+    ("moeda", "escalaY"): [(0, .01), (1.4, .01), (1.6, _s), (5, _s), (6, _b2 * 1.06), (6.3, _b2), (10.9, _b2), (11.9, _s), (12.4, _s), (12.8, .01)],
+    ("moeda", "escalaX"): [(0, .01), (1.4, .01), (1.6, _s), (2.1, _s)] + vaivem(2.2, 3, .1, .03, _s) + [(3.1, _s), (3.6, _s)] + vaivem(3.7, 4.5, .1, .03, _s) + [(4.6, _s), (5, _s), (5.15, .03), (5.3, .5), (5.45, .03), (5.6, .7), (5.75, .03), (6, _b2 * 1.06), (6.3, _b2), (10.9, _b2), (11.1, .03), (11.3, .6), (11.5, .03), (11.7, .4), (11.9, _s), (12.4, _s), (12.8, .01)],
+    ("plim", "x"): [(0, 74), (8, 74), (8.1, -70)], ("plim", "y"): [(0, -210), (8, -210), (8.1, -90)], ("plim", "opacidade"): [(0, 0), (6.5, 0), (6.9, 1), (7.4, 0), (8.2, 0), (8.6, 1), (9.1, 0)], **dois("plim", [(0, .2), (6.5, .2), (6.9, 1.2), (7.4, .2), (8.2, .2), (8.6, 1), (9.1, .2)]),
+    ("braco_d", "rotacao"): [(0, 0), (1.1, 0), (1.5, -92), (2, -80), (2.2, -140), (3, -20), (4.2, -20), (4.6, -92), (4.9, -80), (5.2, -146), (6.2, -130)] + vaivem(6.6, 9.6, .3, -112, -146) + [(10.6, -20), (11.6, -92), (12.5, -92), (13, 0)],
+    ("braco_e", "rotacao"): [(0, 0), (2.4, 0), (3.1, 92), (3.5, 80), (3.7, 140), (4.4, 20), (5.6, 20), (6.2, 130)] + vaivem(6.6, 9.6, .3, 146, 112) + [(10.6, 0)],
+    ("tudo", "y"): [(0, 0)] + pulo(6.6, -22) + pulo(8, -16), ("olhar", "x"): [(0, 0), (1.5, 9), (2.1, 9), (3.1, -9), (3.6, -9), (4.6, 9), (5, 9), (6, 0), (11, 0), (11.9, 9), (12.8, 0)], ("olhar", "y"): [(0, 0), (2.1, 3), (2.6, -9), (3.1, 3), (4.1, -9), (4.6, 3), (6, -10), (10.9, -10), (11.9, 3), (12.8, 0)],
+    ("cabeca", "rotacao"): [(0, 0), (2.1, 4), (3.1, -5), (3.6, -5), (4.6, 5), (6, 0)] + vaivem(6.6, 9.6, .6, 4, -4) + [(10.2, 0)], ("cauda", "rotacao"): RABO(16, .4)}, VIDA)
+historia("placa", 16, ["placa", "plim"], [(0, "olhos_aberto"), (1.8, "olhos_alerta"), (3.4, "olhos_confusa"), (5, "olhos_trabalha"), (6.6, "olhos_feliz"), (9.6, "olhos_coracao"), (13, "olhos_feliz"), (15.2, "olhos_aberto")], {
+    **recuo(16, .6), ("placa", "y"): [(0, -240), (1.4, -240), (2, 10), (2.3, -14), (2.6, 0), (13, 0), (13.4, 12), (14, -240)],
+    ("placa", "rotacao"): [(0, 6), (2, 6), (2.4, 9), (2.9, 5), (3.4, 7), (5.4, 7), (5.7, -3), (6, 1.5), (6.3, -.6), (6.6, 0)],
+    ("plim", "x"): [(0, 130), (9.4, 130), (9.5, -130)], ("plim", "y"): [(0, -196), (9.4, -196), (9.5, -90)], ("plim", "opacidade"): [(0, 0), (9, 0), (9.3, 1), (9.45, 0), (9.6, 0), (10, 1), (10.5, 0)], **dois("plim", [(0, .2), (9, .2), (9.3, 1.2), (9.45, .2), (9.6, .2), (10, 1.2), (10.5, .2)]),
+    ("cabeca", "rotacao"): [(0, 0), (3.2, 0), (3.6, 11), (4.8, 11), (5.3, 0), (9.4, 0)] + vaivem(9.8, 12.4, .6, 5, -5) + [(12.8, 0)], ("olhar", "y"): [(0, 0), (1.6, -10), (12.8, -10), (13.6, 0)], ("olhar", "x"): [(0, 0), (6.6, 0)] + vaivem(7, 8.8, .3, 9, -9) + [(9.2, 0)],
+    ("tudo", "y"): [(0, 0)] + pulo(5.1, -46) + pulo(9.8, -18), ("braco_e", "rotacao"): [(0, 0), (4.9, 0), (5.3, 152), (6, 140), (6.4, 0), (9.6, 0), (9.9, 130), (10.6, 130), (11.2, 0)],
+    ("braco_d", "rotacao"): [(0, 0), (4.9, 0), (5.3, -152), (6, -140), (6.5, -120)] + vaivem(6.8, 8.8, .2, -152, -116, -130) + [(9.4, -60), (9.9, -130), (10.6, -130), (11.2, 0)], ("cauda", "rotacao"): RABO(16, .5)}, VIDA)
+historia("mba", 17, ["estandarte", "capelo", "plim"], [(0, "olhos_aberto"), (1.8, "olhos_alerta"), (3.4, "olhos_feliz"), (5.2, "olhos_alerta"), (6, "olhos_coracao"), (9, "olhos_feliz"), (12, "olhos_dorme"), (12.8, "olhos_feliz"), (16.2, "olhos_aberto")], {
+    **recuo(17), ("tudo", "x"): [(0, 0), (.4, 0), (1.4, 108), (15.2, 108), (16.1, 0)], ("sombra", "x"): [(0, 0), (.4, 0), (1.4, 108), (15.2, 108), (16.1, 0)],
+    ("estandarte", "y"): [(0, -330), (1.4, -330), (2.2, 6), (2.5, -10), (2.8, 0), (14, 0), (14.3, 8), (15, -330)], ("estandarte", "rotacao"): [(0, 0), (2.2, 0), (2.7, 2.4), (3.3, -1.8), (3.9, 1), (4.5, 0)],
+    ("capelo", "y"): [(0, -330), (4.8, -330), (5.5, 6), (5.7, -8), (5.9, 0), (14.2, 0), (14.9, -330)], ("capelo", "rotacao"): [(0, -16), (4.8, -16), (5.5, 7), (5.9, 0)], ("capelo", "opacidade"): [(0, 0), (4.75, 0), (4.8, 1), (14.9, 1), (14.95, 0)],
+    ("plim", "x"): [(0, -30)], ("plim", "y"): [(0, -120)], ("plim", "opacidade"): [(0, 0), (6.6, 0), (7, 1), (7.5, 0), (9.6, 0), (10, 1), (10.5, 0)], **dois("plim", [(0, .2), (6.6, .2), (7, 1.3), (7.5, .2), (9.6, .2), (10, 1.1), (10.5, .2)]),
+    ("olhar", "x"): [(0, 0), (1.7, -10), (4.6, -10), (5, 0), (6.4, -9), (8.4, -9), (9, 0)], ("olhar", "y"): [(0, 0), (1.7, -5), (4.6, -5), (4.9, -10), (5.5, 0)],
+    ("tudo", "y"): [(0, 0), (5.45, 0), (5.6, 7), (5.8, 0)] + pulo(6.4, -26) + pulo(7.6, -20), ("cabeca", "rotacao"): [(0, 0), (1.8, -6), (4.6, -6), (5, 0), (8.6, 0)] + vaivem(9, 11, .5, 5, -5) + [(11.6, 0), (12.1, 15), (12.7, 15), (13.2, 0)], ("cabeca", "y"): [(0, 0), (11.6, 0), (12.1, 14), (12.7, 14), (13.2, 0)],
+    ("braco_d", "rotacao"): [(0, 0), (6.2, 0), (6.6, -146), (8.2, -130), (8.8, 0), (11.6, 0), (12.1, 34), (12.7, 34), (13.2, 0)], ("braco_e", "rotacao"): [(0, 0), (2.8, 0), (3.2, 110), (4.4, 104), (4.8, 0), (6.2, 0), (6.6, 146), (8.2, 130), (8.8, 0)], ("cauda", "rotacao"): RABO(17, .45)}, VIDA)
+ESTADOS["historia-moeda"]["sons"] = [[6, "resolvido"]]; ESTADOS["historia-placa"]["sons"] = [[9.2, "resolvido"]]; ESTADOS["historia-mba"]["sons"] = [[5.6, "papel"], [6.6, "resolvido"]]
 
 # 33. A pata: lambe, esfrega a orelha, lambe de novo. Banho de gato é coisa séria.
 historia("lambe", 13, ["patinha", "lingua"], [(0, "olhos_aberto"), (1.2, "olhos_feliz"), (4, "olhos_dorme"), (6.2, "olhos_feliz"), (8.8, "olhos_alerta"), (10.2, "olhos_aberto")], {

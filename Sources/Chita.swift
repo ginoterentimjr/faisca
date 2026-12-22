@@ -270,6 +270,39 @@ final class PalcoChita: NSView {
         NSGraphicsContext.restoreGraphicsState()
         return r.cgImage.map { ($0, s) }
     }
+    /// O braço que escreve é o dela: nasce no ombro, estica como mangueira de robô até a letra e volta ao lado do corpo. O corpo acompanha a frase.
+    private func bracoElastico(ate alvo: [CGPoint], tempos: [Double], _ dur: Double) {
+        guard limiteQuadros > 0, let pata = nos["pata"], let pai = pata.superlayer, let a0 = tempos.first, let b0 = tempos.last, !alvo.isEmpty else { return }
+        let k: CGFloat = 0.66, sobe = 1.35 / dur, desce = b0 + 1.15 / dur
+        /// Um instante do braço: a letra (nil em repouso) dá o lugar do corpo, do ombro, da mão e a curva entre os dois.
+        func pose(_ p: CGPoint?) -> (corpo: CGFloat, mao: CGPoint, curva: CGPath) {
+            let corpo = p.map { ($0.x - 200) * 0.3 } ?? 0, ombro = CGPoint(x: 200 + 60 * k + corpo, y: 420 - 150 * k), c = CGMutablePath(); c.move(to: ombro)
+            guard let p = p else {
+                let m = CGPoint(x: ombro.x + 14, y: ombro.y + 40); c.addCurve(to: m, control1: CGPoint(x: ombro.x + 6, y: ombro.y + 12), control2: CGPoint(x: m.x - 3, y: m.y - 14)); return (0, m, c)
+            }
+            let m = CGPoint(x: p.x + 14, y: p.y + 12)
+            c.addCurve(to: m, control1: CGPoint(x: ombro.x + 95 + max(0, 200 - p.x) * 0.16, y: ombro.y - 60), control2: CGPoint(x: max(m.x + 60, ombro.x + 40), y: m.y + 120)); return (corpo, m, c)
+        }
+        let quieto = pose(nil), poses = [quieto, quieto] + alvo.map { pose($0) } + [quieto, quieto]
+        let marcos = ([0, sobe] + tempos + [desce, 1]).map { NSNumber(value: $0) }; guard a0 > sobe, desce < 1 else { return }
+        func quadros(_ caminho: String, _ v: [Any], em l: CALayer?, _ chave: String) {
+            let a = CAKeyframeAnimation(keyPath: caminho); a.values = v; a.keyTimes = marcos; a.duration = dur; a.isRemovedOnCompletion = false; a.fillMode = .both; l?.add(a, forKey: chave)
+        }
+        func aVista(_ dentro: Float, _ l: CALayer?) {
+            let a = CAKeyframeAnimation(keyPath: "opacity"); a.calculationMode = .discrete; a.values = [1 - dentro, dentro, 1 - dentro]; a.keyTimes = [0, NSNumber(value: sobe), NSNumber(value: desce), 1]
+            a.duration = dur; a.isRemovedOnCompletion = false; a.fillMode = .both; l?.add(a, forKey: "opacidade")
+        }
+        let braco = CALayer(); pai.insertSublayer(braco, below: pata); letras.append(braco)
+        let tinta = NSColor(red: 0.165, green: 0.129, blue: 0.11, alpha: 1), pelo = NSColor(red: 0.929, green: 0.639, blue: 0.322, alpha: 1)
+        for (cor, largura, dx, tracos, fase) in [(tinta, 25, 0, nil, 0), (pelo, 20.5, 0, nil, 0), (NSColor.white.withAlphaComponent(0.3), 4, -6, nil, 0), (tinta, 7, 4, [0.1, 27], 0), (tinta, 6, -4, [0.1, 27], 13)] as [(NSColor, CGFloat, CGFloat, [NSNumber]?, CGFloat)] {
+            let l = CAShapeLayer(); l.fillColor = nil; l.strokeColor = cor.cgColor; l.lineWidth = largura; l.lineCap = .round; l.lineDashPattern = tracos; l.lineDashPhase = fase
+            l.path = quieto.curva; l.position = CGPoint(x: dx, y: 0); braco.addSublayer(l); quadros("path", poses.map(\.curva), em: l, "estica")
+        }
+        braco.opacity = 0; aVista(1, braco); aVista(1, pata); aVista(0, nos["braco_d"])
+        // A pata é desenhada em torno de (210, 209).
+        quadros("transform.translation.x", poses.map { $0.mao.x - 210 }, em: pata, "escreve-x"); quadros("transform.translation.y", poses.map { $0.mao.y - 209 }, em: pata, "escreve-y")
+        for n in ["tudo", "sombra"] { quadros("transform.translation.x", poses.map(\.corpo), em: nos[n], "acompanha") }
+    }
     private func escrever(_ e: Esqueleto.Escrita, _ dur: Double) {
         CATransaction.begin(); CATransaction.setDisableActions(true); defer { CATransaction.commit() }
         if let alvos = e.nos {
@@ -282,7 +315,7 @@ final class PalcoChita: NSView {
             return
         }
         guard let folha = nos["escrita"] else { return }
-        let l = Array((e.estilo == "lista" ? lista() : e.estilo == "bilhete" ? recado() : frase()).prefix(e.linhas.count)), naLista = e.estilo == "lista", noBilhete = e.estilo == "bilhete"; var px: [Double] = [230, 230], py: [Double] = [330, 330], tt: [Double] = [0, 0.9 / dur]
+        let l = Array((e.estilo == "lista" ? lista() : e.estilo == "bilhete" ? recado() : frase()).prefix(e.linhas.count)), naLista = e.estilo == "lista", noBilhete = e.estilo == "bilhete"; var px: [Double] = [0, 0], py: [Double] = [0, 0], tt: [Double] = [0, 0]
         for (i, t) in l.enumerated() {
             guard let (im, s) = Self.letra(t, estilo: e.estilo, largura: naLista ? 340 : noBilhete ? 320 : 372, corpo: naLista ? 40 : noBilhete ? 46 : l.count == 1 ? 58 : 50) else { continue }
             let cx = naLista ? 24 + s.width / 2 : 200, y: CGFloat = naLista ? -18 + 47 * CGFloat(i) : noBilhete ? (l.count == 1 ? 40 : i == 0 ? 14 : 68) : l.count == 1 ? 26 : i == 0 ? -4 : 60, a = e.linhas[i][0], b = e.linhas[i][1]
@@ -297,12 +330,7 @@ final class PalcoChita: NSView {
                 px.append(Double(cx - s.width / 2 + 8) + Double(s.width - 16) * f - 196); py.append(Double(y) + (k % 2 == 0 ? 11 : -9) - 196)
             }
         }
-        let fim = (tt.last ?? 0.4) * dur
-        px += [px.last ?? 0, 260, 260]; py += [(py.last ?? 0) + 6, 330, 330]; tt += [(fim + 0.25) / dur, (fim + 1) / dur, 1]
-        for (chave, v) in [("x", px), ("y", py)] {
-            let a = CAKeyframeAnimation(keyPath: "transform.translation." + chave); a.values = v; a.keyTimes = tt.map { NSNumber(value: $0) }; a.duration = dur; a.isRemovedOnCompletion = false; a.fillMode = .forwards
-            nos["pata"]?.add(a, forKey: "escreve-" + chave)
-        }
+        bracoElastico(ate: zip(px, py).map { CGPoint(x: $0 + 196, y: $1 + 196) }.suffix(from: min(2, px.count)).map { $0 }, tempos: Array(tt.dropFirst(2)), dur)
     }
 
     // MARK: Cursor, toque e descanso

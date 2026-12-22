@@ -1,3 +1,5 @@
+- Escrita refeita: o braço que escreve agora é o dela. Nasce no ombro, estica até a letra e volta ao lado do corpo, com ela inteira em cena acompanhando a frase. Também escreve com mais frequência, a cada dez minutos, mais ou menos, sempre em outra forma: unha, canetão, lista, bilhete ou post-its.
+- As marcas da casa entram em cena: a moeda e a placa Rethinking Learning, e o estandarte do MBA, com direito a capelo.
 - Travessuras pela tela: a Faísca toma posição de largada, dispara, some por um lado, atravessa a parte de baixo e volta pelo outro. Às vezes reaparece por uma borda ao acaso, segura a tela com as patas e encara você (ou só parece entediada). Um clique a pega no flagra. Desliga em Ajustes.
 - Mais cenas: ela lambe a pata, se entedia enquanto passa uma bola de feno, escreve a lista do dia no vidro com a unha e um bilhete grande com canetão. Bilhetes, lista e post-its trazem os seus compromissos, prazos, entregas, conquistas e elogios; as bobagens ficaram mais raras.
 - Micro-histórias: cada cena termina no último quadro. O mato e os outros objetos não piscam mais no fim, e o começo da história não reaparece.
