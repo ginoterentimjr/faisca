@@ -355,6 +355,15 @@ final class PalcoChita: NSView {
         return el(200, 148, 134, 100) || el(106, 66, 42, 42) || el(294, 66, 42, 42) || el(200, 325, 104, 104) || el(200, 400, 80, 28) || el(318, 330, 42, 80)
     }
 
+    /// Onde o cursor a toca: a cauda, a cabeça ou a barriga. Deitada, qualquer lugar é o do sono.
+    func regiao(_ p: CGPoint, espiando: Bool) -> String? {
+        guard sobreChita(p, espiando: espiando) else { return nil }
+        if espiando { return "cabeca" }
+        if estado == "dormindo" { return "sono" }
+        let k = bounds.width / Self.total.width, x = p.x / k - Self.folga.lado, y = (bounds.height - p.y) / k - Self.folga.topo
+        return y < 238 ? "cabeca" : x > 292 ? "cauda" : "barriga"
+    }
+
     func descansar(_ sim: Bool) {
         guard sim != parada else { return }; parada = sim
         if sim { let t = mundo.convertTime(CACurrentMediaTime(), from: nil); mundo.speed = 0; mundo.timeOffset = t }

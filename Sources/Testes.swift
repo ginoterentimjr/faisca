@@ -433,6 +433,11 @@ enum Testes {
         let appB = URL(fileURLWithPath: "/Applications/Faisca.app", isDirectory: true), outroB: [String: Any] = ["tile-data": ["file-data": ["_CFURLString": "file:///Applications/Mail.app/"]]]
         let comB = BarraDoMac.mudar([outroB], fixar: true, appB)
         prova("Barra do Mac: fixa uma vez, tira só a Faísca e mantém os outros", comB.count == 2 && BarraDoMac.mudar(comB, fixar: true, appB).count == 2 && BarraDoMac.ehDela(comB[1], appB) && { let r = BarraDoMac.mudar(comB, fixar: false, appB); return r.count == 1 && !BarraDoMac.ehDela(r[0], appB) }())
+        func afagos(_ xs: [Double], passo: Double) -> Int { var g = Afago(); return xs.enumerated().filter { g.passou(x: $0.element, y: 100, em: Double($0.offset) * passo, largura: 200) }.count }
+        prova("Carinho: o vaivém conta; atravessar, tremer ou ir e voltar devagar não", afagos([80, 120, 80, 120, 80, 120], passo: 0.1) >= 2 && afagos([20, 60, 100, 140, 180], passo: 0.1) == 0 && afagos([100, 103, 100, 104, 100, 103], passo: 0.05) == 0 && afagos([80, 120, 80, 120, 80, 120], passo: 1.2) == 0)
+        var hum = Humor(); let h0 = Date(timeIntervalSince1970: 1_800_000_000); hum.recebeu(h0); hum.recebeu(h0 + 20); let umaSo = hum.total == 1; hum.recebeu(h0 + 300)
+        prova("Humor: conta por sessão, sente saudade depois de dois dias e nunca cobra", umaSo && hum.total == 2 && !hum.comSaudade(h0 + 86400) && hum.comSaudade(h0 + 3 * 86400) && !Humor().comSaudade(h0) && hum.nome(h0 + 310) == "feliz")
+        prova("Carinho: todas as cenas existem no desenho", Esqueleto.carregar().map { e in (Humor.olas + ["ola-saudade"] + ["cabeca", "barriga", "cauda", "sono"].flatMap { r in (0..<12).map { Humor.cena(r, vezes: $0) } }).allSatisfy { e.estados[$0]?.duracao != nil } } ?? false)
         var ajD = Ajustes(); ajD.ligarDanteDireto(); let foiDante = ajD.principal == Catalogo.dante.id; ajD.principal = "gpt"; ajD.ligarDanteDireto()
         prova("Dante direto: vira o destino uma vez, e a sua escolha posterior é respeitada", foiDante && ajD.principal == "gpt")
         let trocaT = (pedido: "Adia o roteador", resposta: "Marco às 22h?", quando: agoraA)

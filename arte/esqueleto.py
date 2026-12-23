@@ -802,6 +802,7 @@ sono("acorda", 11, ["desperta"], [(0, "olhos_dorme"), (.9, "olhos_alerta"), (2.6
     **orelhas([(0, -10), (.75, -10), (1, 10), (2.2, 8), (3.4, -14), (5.6, -14), (6.4, 0)]), ("braco_d", "rotacao"): [(0, 0), (.8, 0), (1.05, -95), (1.8, -50), (2.6, 0), (4.9, 0), (5.2, -148)] + vaivem(5.25, 5.7, .1, -156, -140, -150) + [(6.1, 0), (7, 0), (7.3, -140), (8.7, -140), (9.2, 0)], ("braco_e", "rotacao"): [(0, 0), (.8, 0), (1.05, 95), (1.8, 50), (2.6, 0), (7, 0), (7.3, 140), (8.7, 140), (9.2, 0)],
     ("cauda", "rotacao"): [(0, 64), (.8, 64), (1.05, -36), (2.4, -20), (3, 0)] + vaivem(7, 10.2, .3, 12, -6), ("luz", "opacidade"): [(0, .1), (.8, .1), (.95, 1)]})
 exec(compile((Path(__file__).parent / "cenas50.py").read_text(), "cenas50.py", "exec"))
+exec(compile((Path(__file__).parent / "carinho.py").read_text(), "carinho.py", "exec"))
 exec(compile((Path(__file__).parent / "maos.py").read_text(), "maos.py", "exec"))
 ESTADOS["sono-acorda"]["sons"] = [[.15, "despertar"]]; del ESTADOS["sono-acorda"]["visor"]
 

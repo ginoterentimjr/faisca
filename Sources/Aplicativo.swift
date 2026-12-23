@@ -113,6 +113,7 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.addItem(.separator())
         m.addItem(faz("Conversar com a Faísca", icone: "text.bubble") { [weak self] in self?.chita?.restaurar(); self?.prosa?.abrir() })
         m.addItem(faz("Falar com a Faísca", icone: "mic") { [weak self] in self?.chita?.restaurar(); self?.prosa?.abrir(ouvindo: true) })
+        m.addItem(faz(chita?.legendaDoHumor ?? "Fazer carinho", icone: "heart") { [weak self] in self?.chita?.fazerCarinho() })
         let and = c.trabalhos, pro = c.prontas
         m.addItem(and.isEmpty && pro.isEmpty ? it("Nenhuma conversa em andamento", nil, icone: "hourglass") : grupo("Conversas em andamento (\(and.count))", icone: "hourglass", and.map { t in faz("\(t.ia.nome): \((t.titulo.isEmpty ? "conversa" : t.titulo).aparado(48))") { c.abrir(t) } } + (pro.isEmpty ? [] : [.separator()] + pro.map { t in faz("Pronta, \(t.ia.nome): \(t.titulo.aparado(44))", icone: "checkmark.circle") { c.abrir(t) } })))
         m.addItem(faz("Verificar atualizações…", icone: "arrow.triangle.2.circlepath") { [weak self] in self?.verificarAtualizacao() })
@@ -281,7 +282,19 @@ final class Fotos {
         let f = chita.painel.frame, barriga = NSPoint(x: f.midX - f.width * 0.02, y: f.minY + f.height * 0.25)
         evento(.mouseMoved, NSPoint(x: 200, y: 400)); await esperar(0.4)
         prova("Longe da chita, o clique passa para a janela de trás", chita.painel.ignoresMouseEvents)
-        central.demonstrar("tranquila"); balao.recolher(); await clicar(barriga)
+        // Carinho: chegar perto é cumprimento; passar o cursor de um lado para o outro é afago, e cada lugar responde do seu jeito.
+        func afagar(_ fx: CGFloat, _ fy: CGFloat, _ vezes: Int) async { for i in 0..<vezes { evento(.mouseMoved, NSPoint(x: f.minX + f.width * (fx + (i % 2 == 0 ? 0.07 : -0.07)), y: f.minY + f.height * fy)); await esperar(0.1) } }
+        func longe() async { evento(.mouseMoved, NSPoint(x: 200, y: 400)); await esperar(0.2); evento(.mouseMoved, NSPoint(x: 205, y: 402)); await esperar(1.2); chita.palco.encerrarGesto() }
+        central.demonstrar("tranquila"); await longe(); chita.cumprimenta = true; evento(.mouseMoved, NSPoint(x: f.midX, y: f.minY + f.height * 0.72)); await esperar(0.7); foto("carinho-1")
+        prova("Mouse: ela percebe quando você chega", chita.palco.gesto?.hasPrefix("ola-") == true); chita.cumprimenta = false
+        await longe(); evento(.mouseMoved, NSPoint(x: f.midX, y: f.minY + f.height * 0.72)); await esperar(0.2); evento(.mouseMoved, NSPoint(x: f.midX + 20, y: f.minY + f.height * 0.7)); await esperar(0.3)
+        prova("Carinho: só passar por cima não conta", chita.palco.gesto == nil)
+        await longe(); await afagar(0.5, 0.72, 9); await esperar(0.5); foto("carinho-2"); prova("Carinho na cabeça: ela se encosta no afago", chita.palco.gesto == "afago-cabeca")
+        await afagar(0.5, 0.72, 50); foto("carinho-3"); prova("Carinho contínuo: ela passa a ronronar, sem intervalo", chita.palco.gesto == "afago-ronrom")
+        await longe(); await afagar(0.48, 0.24, 9); await esperar(0.3); prova("Carinho na barriga: cócegas", chita.palco.gesto == "afago-barriga")
+        await longe(); central.demonstrar("claude"); await esperar(0.4); await afagar(0.5, 0.72, 9); prova("Carinho com pedido aberto: o alerta continua à vista", chita.alertaAVista && chita.palco.gesto?.hasPrefix("afago-") == true)
+        await longe(); central.demonstrar("dormindo"); await esperar(0.5); await afagar(0.45, 0.3, 9); await esperar(0.5); foto("carinho-4"); prova("Carinho dormindo: ela sorri e não acorda", chita.palco.gesto == "sono-carinho" && central.estado == "dormindo")
+        await longe(); central.demonstrar("tranquila"); balao.recolher(); await esperar(0.4); await clicar(barriga)
         prova("Clique na chita: ela reage e os satélites se abrem", satelites.aberta && central.momento == "carinho"); foto("orbita-1")
         prova("Na órbita, a chita fica no centro", hypot(chita.painel.frame.midX - satelites.centroNaTela.x, chita.painel.frame.midY - satelites.centroNaTela.y) < 12 && hypot(chita.painel.frame.minX - f.minX, chita.painel.frame.minY - f.minY) > 40)
         if let d = satelites.posicao("caderno") {

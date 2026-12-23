@@ -139,6 +139,7 @@ final class JanelaChita {
         arrumarControles(); posicionarInicial(); aplicar(central.ajustes); conferirAlerta()
         palco.mudar(central.estado, lenco: central.temAutonomia, contagem: central.pedidos.count)
         palco.frase = { [weak central] in Mural.linhas(central?.fraseDoVidro() ?? "oi, Gino. só oi.") }; palco.festa = { [weak central] in Mural.festa(Date(), aniversario: central?.ajustes.aniversario ?? "") ?? ["Parabéns,", "Gino! rawr!"] }; palco.lista = { [weak central] in central?.mural.lista() ?? [] }; palco.recado = { [weak central] in Mural.linhas(central?.recadoDoBilhete() ?? "beba água, humano") }; palco.bilhetes = { [weak central] in central?.mural.bilhetes() ?? [] }; palco.tocar = { [weak central] in central?.tocar($0, volume: 0.45) }
+        if central.demonstracao { cumprimenta = false }
         agendarGesto()
 
         central.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in DispatchQueue.main.async { self?.atualizar() } }.store(in: &assinaturas)
@@ -473,14 +474,55 @@ final class JanelaChita {
             // O vão entre o corpo e os botões faz parte do caminho: passar por ele não recolhe nada.
             if captura || (sobre && (painel.frame.insetBy(dx: -14, dy: -14).contains(m) || vizinho?()?.insetBy(dx: -14, dy: -14).contains(m) == true)) {
                 recolher?.cancel(); recolher = nil
-                if noCorpo && !sobre && !espiando && !emOrbita { mostrarControles(true) }
+                if noCorpo && !sobre && !espiando && !emOrbita { mostrarControles(true); cumprimentar() }
             } else if sobre && recolher == nil {
                 let w = DispatchWorkItem { [weak self] in self?.recolher = nil; self?.mostrarControles(false) }
                 recolher = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.7, execute: w)
             }
         }
+        if NSEvent.pressedMouseButtons == 0, !emOrbita, let r = noCorpo ? palco.regiao(p, espiando: espiando) : nil {
+            if afago.passou(x: p.x, y: p.y, em: agora, largura: palco.bounds.width) { afagar(r) }
+        } else { afago.saiu() }
         if central.ajustes.olhosSeguem && !noCorpo && palco.limiteQuadros > 0 { palco.olharPara(p) } else { palco.olharPara(nil) }
     }
+
+    // MARK: Carinho
+
+    private var afago = Afago(), vezes = 0, cumprimentou = -Double.infinity, ultimaOla = "", regiaoAfagada = ""
+    private var humor = Humor.ler()
+    /// Nas provas, o cumprimento só acontece quando pedido, para não aparecer nas fotos das outras cenas.
+    var cumprimenta = true
+    var legendaDoHumor: String { humor.legenda(Date()) }
+    /// O cursor chegou: ela percebe você. Com um pedido aberto, a vez é do pedido.
+    private func cumprimentar() {
+        let agora = CACurrentMediaTime()
+        guard cumprimenta, central.ajustes.gestos, central.pedidos.isEmpty, ["tranquila", "trabalhando"].contains(palco.estado), agora - cumprimentou > 12, agora - afago.ultima > 6 else { return }
+        cumprimentou = agora
+        let nome = humor.comSaudade(Date()) ? "ola-saudade" : Humor.olas.filter { $0 != ultimaOla }.randomElement() ?? "ola-aceno"; ultimaOla = nome
+        palco.gesticular(nome)
+    }
+    /// Um vaivém do cursor sobre ela. A cena em curso termina antes da próxima, e o carinho contínuo as emenda.
+    private func afagar(_ regiao: String) {
+        regiaoAfagada = regiao
+        guard !["atualizando", "brava"].contains(palco.estado) else { return }
+        if let g = palco.gesto { if g.hasPrefix("afago-") || g == "sono-carinho" { return }; palco.encerrarGesto(); voltarDoPasseio() }
+        acariciar(regiao)
+    }
+    private func acariciar(_ regiao: String) {
+        if CACurrentMediaTime() - (fimDoAfago ?? -.infinity) > 5 { vezes = 0 }
+        var nome = Humor.cena(regiao, vezes: vezes)
+        if nome == "afago-cauda", cenaDoAfago == nome { nome = "afago-cabeca" }        // o susto vale uma vez; depois, ela já sabe que é você
+        guard let d = palco.gesticular(nome, terminou: { [weak self] in
+            guard let s = self else { return }; s.fimDoAfago = CACurrentMediaTime()
+            if CACurrentMediaTime() - s.afago.ultima < 0.7 { s.acariciar(s.regiaoAfagada) } else if s.proximoGesto == nil { s.agendarGesto() }
+        }) else { return }
+        cenaDoAfago = nome; vezes += 1; fimDoAfago = CACurrentMediaTime() + d
+        humor.recebeu(Date()); if !central.demonstracao { humor.guardar() }
+    }
+    private var fimDoAfago: Double?, cenaDoAfago = ""
+    /// Pelo menu: o mesmo carinho, para quem não quer fazer o vaivém.
+    func fazerCarinho() { restaurar(); if let g = palco.gesto, g.hasPrefix("afago-") { return }; palco.encerrarGesto(); voltarDoPasseio(); acariciar(palco.estado == "dormindo" ? "sono" : "cabeca") }
+
     var emOrbita = false { didSet { if emOrbita { mostrarControles(false) } } }
     private(set) var controlesAVista = false
     private func mostrarControles(_ sim: Bool) {
