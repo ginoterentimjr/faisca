@@ -239,11 +239,11 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             comecou(chaveTitulo, ia, ServicoResposta.nomeApp(origem: m.origem), tituloExplicito: tituloAtual); resolver(sessao: sessao, ia: ia)
         case "PermissionRequest":
             comecou(chaveTitulo, ia, ServicoResposta.nomeApp(origem: m.origem), tituloExplicito: tituloEvento)
-            let t = GanchoLeitor.descrever(ev), entrada = (ev["tool_input"]).map { "\($0)" } ?? ""
+            let t = GanchoLeitor.descrever(ev), riscoTexto = ServicoResposta.textoParaRisco(ev, descricao: t)
             let id = "gancho:" + ia.id + ":" + sessao + ":" + (m.aguarda ? String(m.fd) : t)
             chegou(Pedido(id: id, ia: ia, conversaID: sessao, conversa: GanchoLeitor.titulo(ev, guardado: titulos[chaveTitulo]), texto: t,
                           respostas: m.aguarda ? ["Autorizar", "Recusar"] : ["Permitir uma vez", "Permitir sempre", "Negar"],
-                          canal: m.aguarda && !ia.soObserva ? .gancho(m.fd) : .aviso, risco: Risco.ler(t + " " + entrada), endereco: nil, app: ServicoResposta.nomeApp(origem: m.origem)))
+                          canal: m.aguarda && !ia.soObserva ? .gancho(m.fd) : .aviso, risco: Risco.ler(riscoTexto), endereco: nil, app: ServicoResposta.nomeApp(origem: m.origem)))
         case "PostToolUse": comecou(chaveTitulo, ia, ServicoResposta.nomeApp(origem: m.origem), tituloExplicito: tituloEvento); resolver(sessao: sessao, ia: ia)
         // ARQUITETURA DE BAIXO NÍVEL (Camada 2): SessionStart, PreToolUse e Notification oficiais do Claude Code.
         case "SessionStart", "PreToolUse", "PostToolUseFailure", "SubagentStart", "SubagentStop":
@@ -553,9 +553,9 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     }
 
     /// O aviso é da conversa aberta? Sem o nome da conversa na notificação, basta estar na IA.
-    nonisolated static func vendo(_ conversa: String, ia: IA, abertas: [String]) -> Bool {
+    nonisolated static func vendo(_ conversa: String, ia: IA, abertas: [String], genericoContaComoVendo: Bool = true) -> Bool {
         let c = Sugestoes.chave(conversa)
-        guard c.count > 3, c != Sugestoes.chave(ia.nome) else { return true }
+        guard c.count > 3, c != Sugestoes.chave(ia.nome) else { return genericoContaComoVendo }
         return abertas.contains { let a = Sugestoes.chave($0); return a.count > 3 && (a == c || a.contains(c) || c.contains(a)) }
     }
     private var ultimaConclusao: [String: Date] = [:]
@@ -586,7 +586,11 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         guard !p.ia.soObserva, aceitar ? p.podeAutorizar : p.podeRecusar else { abrir(p); return }
         let fim: Registro.Desfecho = porAutonomia ? .autonomia : aceitar ? .autorizado : .recusado
         func concluir() {
-            if porAutonomia { anotar(p, .autonomia); dizer("Autorizado no Auto: \(p.ia.nome), \(p.conversa.aparado(36))") } else { sair(p.id, fim) }
+            if porAutonomia {
+                if pedidos.contains(where: { $0.id == p.id }) { sair(p.id, .autonomia, festa: false) }
+                else { anotar(p, .autonomia) }
+                dizer("Autorizado no Auto: \(p.ia.nome), \(p.conversa.aparado(36))")
+            } else { sair(p.id, fim) }
         }
         func falhar() {
             var q = p; q.canal = .aviso; q.respostas = ["Responder na conversa"]
@@ -856,13 +860,28 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     func darAutonomia(ia: IA, conversaID: String?, titulo: String, ate: Date?) {
         guard !ia.soObserva else { return }
         let a = Autonomia(iaID: ia.id, conversaID: conversaID, titulo: titulo, ate: ate)
-        autonomias.removeAll { $0.id == a.id }; autonomias.append(a); gravarAutonomias()
+        autonomias.removeAll { $0.id == a.id }; autonomias.append(a); gravarAutonomiaEPreparar(ia)
         for p in pedidos where p.ia == ia {
             switch Autonomias.decidir(p, lista: autonomias, sempre: ajustes.sempre) {
-            case .autorizar: responder(p, aceitar: true)
+            case .autorizar: responder(p, aceitar: true, porAutonomia: true)
             case .reter(let m): if let i = pedidos.firstIndex(where: { $0.id == p.id }) { pedidos[i].retidoPor = m }
             case .perguntar: break
             }
+        }
+        let escopo = conversaID == nil ? "todas as conversas" : titulo.aparado(36)
+        if ia == Catalogo.claude && !temAcessibilidade && !claudeCodeLigado {
+            dizer("Auto ligado no Claude (\(escopo)), mas falta liberar a Acessibilidade ou o gancho do Claude Code em Ajustes neste Mac.", por: 11)
+        } else if ia == Catalogo.claude && !temAcessibilidade {
+            dizer("Auto ligado no Claude (\(escopo)). Para aprovar sozinho também no app Claude Desktop, libere a Acessibilidade em Ajustes.", por: 10)
+        } else {
+            dizer("Auto ligado: \(ia.nome), \(escopo).")
+        }
+    }
+    private func gravarAutonomiaEPreparar(_ ia: IA) {
+        gravarAutonomias()
+        if ia == Catalogo.claude {
+            ServicoResposta.garantirGanchoClaudeSeInstalado(forcar: true)
+            conferirLigacoes()
         }
     }
     func tirarAutonomia(_ a: Autonomia) { autonomias.removeAll { $0.id == a.id }; gravarAutonomias() }
@@ -1125,9 +1144,9 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
                 }
                 // Só evita duplicar se já existe um gancho síncrono aberto para a MESMA conversa (nunca suprime outra thread).
                 let chaveTitulo = Sugestoes.chave(s.titulo)
-                if pedidos.contains(where: { $0.ia == s.ia && $0.id.hasPrefix("gancho:") && !chaveTitulo.isEmpty && Sugestoes.chave($0.conversa) == chaveTitulo }) { continue }
-                // Se você já está com o aplicativo à frente vendo EXATAMENTE esta mesma conversa, não precisa interromper.
-                if aFrente == s.ia && Self.vendo(s.titulo, ia: s.ia, abertas: abertas[s.ia.id] ?? []) { continue }
+                if pedidos.contains(where: { $0.ia == s.ia && ($0.id.hasPrefix("gancho:") || $0.id.hasPrefix("tela:")) && !chaveTitulo.isEmpty && Sugestoes.chave($0.conversa) == chaveTitulo }) { continue }
+                // Só suprime se a Acessibilidade está ativa E você está com a janela à frente vendo EXATAMENTE esta mesma conversa (nunca suprime por título genérico).
+                if temAcessibilidade && aFrente == s.ia && Self.vendo(s.titulo, ia: s.ia, abertas: abertas[s.ia.id] ?? [], genericoContaComoVendo: false) { continue }
                 if !pedidos.contains(where: { $0.id == pid }) { anotar(s.ia, s.titulo, "espera você", fonte: "sessão local em disco") }
                 chegou(Pedido(id: pid, ia: s.ia, conversaID: s.titulo, conversa: s.titulo, texto: texto, respostas: [], canal: .aviso, risco: Risco.ler(texto), endereco: s.endereco, app: s.app))
             case .concluida:
@@ -1175,8 +1194,8 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
                 let pid = "espera:" + s.id
                 vivosEspera.insert(pid)
                 let chaveTitulo = Sugestoes.chave(s.titulo)
-                if pedidos.contains(where: { $0.ia == Catalogo.claude && ($0.id.hasPrefix("gancho:") || $0.id.hasPrefix("espera:local:")) && !chaveTitulo.isEmpty && Sugestoes.chave($0.conversa) == chaveTitulo }) { continue }
-                if aFrente == Catalogo.claude && Self.vendo(s.titulo, ia: Catalogo.claude, abertas: abertas["claude"] ?? []) { continue }
+                if pedidos.contains(where: { $0.ia == Catalogo.claude && ($0.id.hasPrefix("gancho:") || $0.id.hasPrefix("tela:") || $0.id.hasPrefix("espera:local:")) && !chaveTitulo.isEmpty && Sugestoes.chave($0.conversa) == chaveTitulo }) { continue }
+                if temAcessibilidade && aFrente == Catalogo.claude && Self.vendo(s.titulo, ia: Catalogo.claude, abertas: abertas["claude"] ?? [], genericoContaComoVendo: false) { continue }
                 if !pedidos.contains(where: { $0.id == pid }) { anotar(Catalogo.claude, s.titulo, "espera você", fonte: "sessão OAuth do Claude") }
                 chegou(Pedido(id: pid, ia: Catalogo.claude, conversaID: s.titulo, conversa: s.titulo, texto: texto, respostas: [], canal: .aviso, risco: Risco.ler(texto), endereco: s.endereco, app: "Claude"))
             case .concluida:
@@ -1248,7 +1267,10 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         }
     }
     func ganchos(_ destino: GanchoInstalador.Destino, ligar: Bool) -> String? {
-        do { try GanchoInstalador.aplicar(destino, ligar: ligar); conferirLigacoes(); return nil }
+        do {
+            if destino == .claude { ServicoResposta.marcarGanchoClaudeDesligadoManual(!ligar) }
+            try GanchoInstalador.aplicar(destino, ligar: ligar); conferirLigacoes(); return nil
+        }
         catch { return "Não foi possível alterar \((destino.arquivo.path as NSString).abbreviatingWithTildeInPath): \(error.localizedDescription)" }
     }
     func guardarChaveManus(_ c: String?) { Cofre.gravar("manus", c?.trimmingCharacters(in: .whitespacesAndNewlines)); manusComChave = !(c ?? "").isEmpty; situacaoManus = nil; if manusComChave { manus.ligar() } else { manus.desligar(); for k in trabalhando.keys where k.hasPrefix("manus:") { trabalhando[k] = nil; detalhes[k] = nil }; for p in pedidos where p.id.hasPrefix("manus:") { sair(p.id, nil, festa: false) } } }

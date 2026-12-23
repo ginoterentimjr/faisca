@@ -15,6 +15,10 @@ enum ServicoResposta {
     private static let origensComDecisao: Set<String> = ["codex", "claude"]
     /// Ferramentas que exigem entrada estruturada do usuário (`updatedInput`), não apenas permitir/negar.
     private static let ferramentasInterativas: Set<String> = ["AskUserQuestion", "ExitPlanMode"]
+    /// Ferramentas locais de leitura/edição de arquivo: a análise de risco olha a descrição e o caminho
+    /// (pegando `.env`, `id_rsa`, credenciais), sem falso positivo no conteúdo de código editado.
+    private static let ferramentasArquivoLocal: Set<String> = ["Read", "Glob", "Grep", "LS", "NotebookRead", "Edit", "MultiEdit", "Write", "NotebookEdit"]
+    private static let chaveGanchoClaudeDesligadoManual = "ganchoClaudeDesligadoManual"
 
     /// Define se uma IA fica restrita apenas a observação. Retorna `false` para permitir resposta e autonomia em todas.
     static func somenteObservacao(_ ia: IA) -> Bool {
@@ -77,7 +81,7 @@ enum ServicoResposta {
     }
 
     /// Verifica se um settings.json antigo do Claude Code ainda tem o PermissionRequest marcado como assíncrono.
-    static func precisaAtualizarGancho(_ raiz: [String: Any], destino d: GanchoInstalador.Destino = .claude) -> Bool {
+    static func precisaAtualizarGancho(_ raiz: [String: Any], destino d: GanchoInstalador.Destino = .claude, comandoEsperado: String? = nil) -> Bool {
         guard d == .claude,
               let g = raiz["hooks"] as? [String: Any],
               let grupos = g["PermissionRequest"] as? [[String: Any]] else { return false }
@@ -85,25 +89,64 @@ enum ServicoResposta {
         // Se algum evento obrigatório da Camada 2 (ex.: Notification, PreToolUse) ainda não foi instalado, atualiza.
         for obrigatorio in ["Notification", "PreToolUse", "PostToolUseFailure", "SubagentStart", "SubagentStop", "SessionStart"] {
             let lista = g[obrigatorio] as? [[String: Any]] ?? []
-            let tem = lista.contains { ($0["hooks"] as? [[String: Any]] ?? []).contains { ($0["command"] as? String ?? "").contains(marca) } }
+            let tem = lista.contains { ($0["hooks"] as? [[String: Any]] ?? []).contains { item in
+                guard let cmd = item["command"] as? String, cmd.contains(marca) else { return false }
+                return comandoEsperado == nil || cmd == comandoEsperado
+            } }
             if !tem { return true }
         }
         for grupo in grupos {
             for item in grupo["hooks"] as? [[String: Any]] ?? [] {
                 guard let cmd = item["command"] as? String, cmd.contains(marca) else { continue }
                 if (item["async"] as? Bool) == true || (item["timeout"] as? Int ?? 0) < 600 { return true }
+                if let esperado = comandoEsperado, cmd != esperado { return true }
             }
         }
         return false
     }
 
-    /// Atualiza automaticamente um gancho antigo do Claude Code já instalado, preservando os demais ganchos do usuário.
-    static func preparar() {
-        guard GanchoInstalador.ligado(.claude),
-              let dados = try? Data(contentsOf: GanchoInstalador.Destino.claude.arquivo),
+    /// Registra quando o usuário desligou ou religou manualmente o gancho do Claude Code nos Ajustes.
+    static func marcarGanchoClaudeDesligadoManual(_ desligado: Bool) {
+        UserDefaults.standard.set(desligado, forKey: chaveGanchoClaudeDesligadoManual)
+    }
+
+    /// Garante o gancho oficial do Claude Code neste Mac quando `~/.claude` existe (inclusive em Macs novos/secundários
+    /// ou quando `Faisca.app` mudou de pasta), preservando os demais ganchos do usuário e respeitando desativação manual.
+    @discardableResult
+    static func garantirGanchoClaudeSeInstalado(forcar: Bool = false) -> Bool {
+        guard GanchoInstalador.existe(.claude) else { return false }
+        if forcar { marcarGanchoClaudeDesligadoManual(false) }
+        if !forcar && UserDefaults.standard.bool(forKey: chaveGanchoClaudeDesligadoManual) { return false }
+        let programa = Bundle.main.executablePath ?? "/Applications/Faisca.app/Contents/MacOS/Faisca"
+        let esperado = GanchoInstalador.comando(.claude, programa: programa)
+        if !GanchoInstalador.ligado(.claude) {
+            return (try? GanchoInstalador.aplicar(.claude, ligar: true)) != nil
+        }
+        guard let dados = try? Data(contentsOf: GanchoInstalador.Destino.claude.arquivo),
               let raiz = try? JSONSerialization.jsonObject(with: dados) as? [String: Any],
-              precisaAtualizarGancho(raiz, destino: .claude) else { return }
-        try? GanchoInstalador.aplicar(.claude, ligar: true)
+              precisaAtualizarGancho(raiz, destino: .claude, comandoEsperado: esperado) else { return false }
+        return (try? GanchoInstalador.aplicar(.claude, ligar: true)) != nil
+    }
+
+    /// Atualiza ou ativa automaticamente o gancho do Claude Code, preservando os demais ganchos do usuário.
+    static func preparar() {
+        garantirGanchoClaudeSeInstalado(forcar: false)
+    }
+
+    /// Monta o texto avaliado pelo detector de risco para um `PermissionRequest`.
+    /// Em `Edit`/`Write`/`Read`/`Grep`/`Glob`, inspeciona descrição + caminho do arquivo para evitar falsos
+    /// positivos em trechos de código (como `remove`, `send`, `token`, `reply`) que travavam o modo Auto.
+    static func textoParaRisco(_ ev: [String: Any], descricao: String) -> String {
+        let ferramenta = ev["tool_name"] as? String ?? ""
+        let inp = ev["tool_input"] as? [String: Any] ?? [:]
+        if ferramentasArquivoLocal.contains(ferramenta) {
+            let caminhos = ["file_path", "path", "notebook_path", "target_file"]
+                .compactMap { inp[$0] as? String }
+                .joined(separator: " ")
+            return caminhos.isEmpty ? descricao : descricao + " " + caminhos
+        }
+        let entrada = ev["tool_input"].map { "\($0)" } ?? ""
+        return entrada.isEmpty ? descricao : descricao + " " + entrada
     }
 
     /// Descrições exibidas nos Ajustes.
@@ -165,6 +208,25 @@ enum ServicoResposta {
         let antigo: [String: Any] = ["hooks": ["PermissionRequest": [["hooks": [["type": "command", "command": "'/A/F' --gancho claude", "async": true, "timeout": 10]]]]]]
         prova("Serviço de resposta: detecta gancho antigo do Claude para atualização automática",
               precisaAtualizarGancho(antigo, destino: .claude) && !precisaAtualizarGancho(["hooks": gc], destino: .claude))
+        prova("Serviço de resposta: detecta caminho antigo do app no gancho do Claude para reparo automático",
+              precisaAtualizarGancho(["hooks": gc], destino: .claude, comandoEsperado: GanchoInstalador.comando(.claude, programa: "/Applications/Faisca.app/Contents/MacOS/Faisca")) &&
+              !precisaAtualizarGancho(["hooks": gc], destino: .claude, comandoEsperado: GanchoInstalador.comando(.claude, programa: "/A/F")))
+        let editSeguro: [String: Any] = [
+            "tool_name": "Edit",
+            "tool_input": ["file_path": "/Users/gino/faisca/Sources/Central.swift", "old_string": "send(token)", "new_string": "remove(old); reply()"]
+        ]
+        let editEnv: [String: Any] = [
+            "tool_name": "Edit",
+            "tool_input": ["file_path": "/Users/gino/projeto/.env", "old_string": "A=1", "new_string": "A=2"]
+        ]
+        let bashPerigoso: [String: Any] = [
+            "tool_name": "Bash",
+            "tool_input": ["command": "rm -rf build"]
+        ]
+        prova("Serviço de resposta: risco em Edit/Write não gera falso positivo no código e mantém proteção em .env e Bash",
+              Risco.ler(textoParaRisco(editSeguro, descricao: GanchoLeitor.descrever(editSeguro))).assuntos.isEmpty &&
+              Risco.ler(textoParaRisco(editEnv, descricao: GanchoLeitor.descrever(editEnv))).assuntos.contains(.credencial) &&
+              Risco.ler(textoParaRisco(bashPerigoso, descricao: GanchoLeitor.descrever(bashPerigoso))).assuntos.contains(.exclusao))
         prova("Serviço de resposta: Claude incluído nas IAs com autonomia total",
               iasComAutonomiaTotal.contains(claude))
     }

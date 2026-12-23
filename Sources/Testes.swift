@@ -418,6 +418,18 @@ enum Testes {
         prova("Festa: aniversário, Natal e virada do ano; fora do sorteio nos outros dias", Mural.festa(dataF(12, 3), aniversario: "12/3") == ["Parabéns,", "Gino! rawr!"] && Mural.festa(dataF(12, 3), aniversario: "") == nil && Mural.festa(dataF(25, 12), aniversario: "") == ["Feliz Natal,", "Gino!"] && Mural.festa(dataF(31, 12), aniversario: "") == ["Que venha", "2027!"] && !JanelaChita.elenco(trabalhando: false, hora: 14).contains("historia-festa"))
         let agoraA = Date()
         prova("Dante subentendido: citar o nome ou pedir algo das suas coisas aciona o Dante", ["fala com o Dante sobre a proposta", "manda um e-mail para a Thais", "remove o compromisso das 18h30", "me lembra amanhã de ligar para o cliente", "envia uma mensagem no WhatsApp", "agenda uma reunião na terça"].allSatisfy(Ordem.ehDoDante) && !Ordem.ehDoDante("escreve um poema sobre o mar") && !Ordem.ehDoDante("quanto é 15% de 320"))
+        prova("Claude Desktop: reconhece botões Yes/Sim/Run/Accept/No/Não/Skip sem falso positivo em Nova conversa ou Running",
+              Detector.ehPermitir("Yes, allow once") && Detector.ehPermitir("Sim, permitir uma vez") && Detector.ehPermitir("Run") && Detector.ehPermitir("Accept") && Detector.ehPermitir("Yes") &&
+              !Detector.ehPermitir("Running") && !Detector.ehPermitir("Simulador") &&
+              Detector.ehNegar("No") && Detector.ehNegar("Não") && Detector.ehNegar("Skip") && Detector.ehNegar("Não, cancelar") &&
+              !Detector.ehNegar("Nova conversa") && !Detector.ehNegar("Notebook"))
+        prova("Auto em tela: aprova descrição curta real e retém texto de fallback sem descrição legível",
+              d(pedido(Catalogo.claude, "Read README.md", canal: .tela(0, permite: true, nega: true)), [Autonomia(iaID: "claude", conversaID: nil, titulo: "todas", ate: nil)]) == .autorizar &&
+              d(pedido(Catalogo.claude, "Pedido de autorização sem descrição legível.", canal: .tela(0, permite: true, nega: true)), [Autonomia(iaID: "claude", conversaID: nil, titulo: "todas", ate: nil)]) != .autorizar)
+        prova("Alertas do Claude: título genérico não suprime notificação de parada/autorização quando genericoContaComoVendo é falso",
+              !Central.vendo("Claude", ia: Catalogo.claude, abertas: ["ONS EE"], genericoContaComoVendo: false) &&
+              !Central.vendo("ONS", ia: Catalogo.claude, abertas: ["Outra conversa"], genericoContaComoVendo: false) &&
+              Central.vendo("ONS EE", ia: Catalogo.claude, abertas: ["ONS EE"], genericoContaComoVendo: false))
         let appB = URL(fileURLWithPath: "/Applications/Faisca.app", isDirectory: true), outroB: [String: Any] = ["tile-data": ["file-data": ["_CFURLString": "file:///Applications/Mail.app/"]]]
         let comB = BarraDoMac.mudar([outroB], fixar: true, appB)
         prova("Barra do Mac: fixa uma vez, tira só a Faísca e mantém os outros", comB.count == 2 && BarraDoMac.mudar(comB, fixar: true, appB).count == 2 && BarraDoMac.ehDela(comB[1], appB) && { let r = BarraDoMac.mudar(comB, fixar: false, appB); return r.count == 1 && !BarraDoMac.ehDela(r[0], appB) }())

@@ -202,6 +202,29 @@ struct AjustesView: View {
                     Button("Até eu desligar") { central.darAutonomia(ia: ia, conversaID: nil, titulo: "Todas as conversas", ate: nil) } }.fixedSize().font(GT.fonte(13)) }
                 if central.temAutonomia { Button("Desligar todas") { central.tirarTodas() }.buttonStyle(BotaoClaro()) }
             }
+            if !central.temAcessibilidade || (GanchoInstalador.existe(.claude) && !central.claudeCodeLigado) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Para o Auto aprovar sozinho neste Mac:").font(GT.fonte(13, .forte)).foregroundStyle(GT.tinta)
+                    if !central.temAcessibilidade {
+                        HStack(spacing: 8) {
+                            Text("Acessibilidade desligada (necessária para clicar nos botões do Claude Desktop).").font(GT.fonte(12.5)).foregroundStyle(GT.corpo)
+                            Spacer()
+                            Button("Liberar Acessibilidade") { FonteTelas.pedirPermissao(); Self.painelSistema("Privacy_Accessibility") }.buttonStyle(BotaoClaro())
+                        }
+                    }
+                    if GanchoInstalador.existe(.claude) && !central.claudeCodeLigado {
+                        HStack(spacing: 8) {
+                            Text("Gancho oficial do Claude Code desligado neste Mac.").font(GT.fonte(12.5)).foregroundStyle(GT.corpo)
+                            Spacer()
+                            Button("Ligar gancho") { erro = central.ganchos(.claude, ligar: true) }.buttonStyle(BotaoClaro())
+                        }
+                    }
+                    if let erro { Text(erro).font(GT.fonte(12, .medio)).foregroundStyle(GT.terra) }
+                }
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 12).fill(GT.pessego))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(GT.laranja.opacity(0.45)))
+            }
             Stepper(value: $central.ajustes.horaManha, in: 5...12) { Text("O Auto da noite termina às \(central.ajustes.horaManha)h").font(GT.fonte(13.5, .medio)).foregroundStyle(GT.tinta) }
             Sobrancelha(texto: "Assuntos que sempre esperam a sua resposta")
             Text("Mesmo no Auto, a Faísca pergunta quando o pedido envolver os assuntos abaixo. A leitura é feita pelas palavras e pelo tipo do pedido, e pode deixar passar algum caso: em conversas sensíveis, prefira responder uma a uma.").font(GT.fonte(13)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
