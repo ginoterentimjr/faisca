@@ -493,6 +493,18 @@ final class MonitorSessoesLocais {
                 ? "Claude quer alterar um arquivo e espera a sua aprovação."
                 : "Claude quer alterar \(arq) e espera a sua aprovação."
         }
+        if ["read", "grep", "glob", "ls", "find", "notebookread"].contains(lower) {
+            let arq = ((input["file_path"] as? String) ?? (input["path"] as? String)).map { ($0 as NSString).lastPathComponent } ?? ""
+            return arq.isEmpty
+                ? "Claude quer ler arquivos e espera a sua aprovação."
+                : "Claude quer ler \(arq) e espera a sua aprovação."
+        }
+        if ["webfetch", "websearch", "fetch", "search"].contains(lower) {
+            let alvo = ((input["url"] as? String) ?? (input["query"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return alvo.isEmpty
+                ? "Claude quer acessar a web e espera a sua aprovação."
+                : "Claude quer acessar \(alvo.aparado(120)) e espera a sua aprovação."
+        }
         if lower.hasPrefix("mcp__") {
             let partes = nome.split(separator: "_", omittingEmptySubsequences: true).dropFirst()
             let amigavel = partes.prefix(2).joined(separator: " ")
