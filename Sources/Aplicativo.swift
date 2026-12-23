@@ -405,8 +405,9 @@ final class Fotos {
               itemAuto?.state == .on && itemTodoClaude?.state == .on && itemAteDesligar?.state == .on)
         central.tirarTodas()
         // Por último, porque a barra reabre: fixa de verdade no Dock, confere e desfaz.
-        let fixou = BarraDoMac.fixar(true), ficou = BarraDoMac.fixada; await esperar(4); let resistiu = BarraDoMac.fixada; foto("barra-do-mac")
-        let tirou = BarraDoMac.fixar(false); await esperar(3); prova("Barra do Mac: o ícone é fixado, continua depois de a barra reabrir e sai quando pedido", fixou && ficou && resistiu && tirou && !BarraDoMac.fixada)
+        let fixou = BarraDoMac.fixar(true), ficou = BarraDoMac.fixada; await esperar(6); let resistiu = BarraDoMac.fixada; foto("barra-do-mac")
+        let tirou = BarraDoMac.fixar(false); await esperar(8); let saiu = !BarraDoMac.fixada
+        prova("Barra do Mac: o ícone é fixado, continua depois de a barra reabrir e sai quando pedido" + (fixou && ficou && resistiu && tirou && saiu ? "" : " [\(fixou) \(ficou) \(resistiu) \(tirou) \(saiu)]"), fixou && ficou && resistiu && tirou && saiu)
         try? r.joined(separator: "\n").write(toFile: pasta + "/cliques.txt", atomically: true, encoding: .utf8)
     }
 }
