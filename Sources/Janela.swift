@@ -413,7 +413,7 @@ final class JanelaChita {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { [weak self] in self?.mudouLugar?() }
     }
     func soltou() {
-        pausaDoArrasto?.cancel(); caminhada = Caminhada(); palco.caminhar(nil)
+        pausaDoArrasto?.cancel(); caminhada = Caminhada(); palco.caminhar(nil); if sobre { botoes.isHidden = false; alca.isHidden = false }
         trazerParaTela()
         if !espiando { d.set(NSStringFromPoint(painel.frame.origin), forKey: "lugar") } else { painel.setFrameOrigin(NSPoint(x: painel.frame.minX, y: tela.visibleFrame.minY)) }
         if central.ajustes.tamanho != Double(painel.frame.width) { central.ajustes.tamanho = Double(painel.frame.width) }
@@ -496,6 +496,7 @@ final class JanelaChita {
         let m = NSEvent.mouseLocation; caminhada.passou(x: m.x, y: m.y, em: CACurrentMediaTime())
         guard caminhada.lado != 0 else { return }
         palco.caminhar(caminhada.ritmo.rawValue, lado: caminhada.lado)
+        if palco.perfil != nil { botoes.isHidden = true; alca.isHidden = true }      // de perfil, os botões cobririam o rosto dela
         pausaDoArrasto?.cancel()
         let w = DispatchWorkItem { [weak self] in guard let s = self, s.palco.perfil != nil else { return }; s.caminhada.parou(); s.palco.caminhar(s.caminhada.ritmo.rawValue, lado: s.caminhada.lado) }
         pausaDoArrasto = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.22, execute: w)
@@ -542,7 +543,7 @@ final class JanelaChita {
     private(set) var controlesAVista = false
     private func mostrarControles(_ sim: Bool) {
         if sim { palco.encerrarGesto(); voltarDoPasseio() }
-        pairando?(sim); sobre = sim; controlesAVista = sim; if sim { botoes.isHidden = false; alca.isHidden = false } else { recolher?.cancel(); recolher = nil }
+        pairando?(sim); sobre = sim; controlesAVista = sim; if sim { botoes.isHidden = palco.perfil != nil; alca.isHidden = botoes.isHidden } else { recolher?.cancel(); recolher = nil }
         NSAnimationContext.runAnimationGroup({ c in c.duration = 0.16; botoes.animator().alphaValue = sim ? 1 : 0; alca.animator().alphaValue = sim ? 1 : 0 }, completionHandler: { [weak self] in MainActor.assumeIsolated { guard let s = self, !s.sobre else { return }; s.botoes.isHidden = true; s.alca.isHidden = true } })
     }
     /// Centro de cada controle na tela: 0 minimizar, 1 silêncio, 2 ajustes, 3 redimensionar, 4 conversar, 5 alerta.
