@@ -13,7 +13,6 @@ struct NoAX {
 enum Detector {
     struct Achado { let permitir: Int; let negar: Int; let texto: String; let respostas: [String] }
 
-    private static let permitirUmaVez = ["permitir uma vez", "permitir desta vez", "allow once", "allow this time", "autorizar uma vez", "approve once", "run once"]
     private static let permitirUmaVez = ["permitir uma vez", "permitir desta vez", "permitir só desta vez", "permitir so desta vez", "allow once", "allow this once", "allow this time", "yes, allow once", "sim, permitir uma vez", "autorizar uma vez", "approve once", "run once"]
     private static let permitir = ["permitir", "allow", "autorizar", "aprovar", "approve", "confirmar", "confirm", "yes, allow", "yes, proceed", "sim, permitir", "sempre permitir", "sempre autorizar", "always allow", "always approve"]
     private static let permitirCurto = ["yes", "sim", "run", "executar", "accept", "aceitar", "proceed"]
