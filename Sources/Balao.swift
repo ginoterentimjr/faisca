@@ -41,8 +41,10 @@ final class JanelaBalao {
     }
     var visivelPorClique: Bool { lugar.aberto }
     func alternar() {
-        // Aberto, mas fora da vista (encoberto por outra janela ou calado pelo silêncio): o clique mostra, em vez de fechar.
-        if lugar.aberto && !central.pedidos.isEmpty && !(painel.isVisible && painel.occlusionState.contains(.visible)) { alertar(); return }
+        // Com pedidos pendentes, o clique sempre traz o modal de notificações à frente antes de permitir recolher.
+        if !central.pedidos.isEmpty {
+            if !lugar.aberto || !lugar.insistente || !(painel.isVisible && painel.occlusionState.contains(.visible)) { alertar(); return }
+        }
         lugar.aberto.toggle(); lugar.insistente = false; fechar?.cancel()
         if lugar.aberto && central.pedidos.isEmpty { let w = DispatchWorkItem { [weak self] in guard let s = self, s.central.pedidos.isEmpty else { return }; s.lugar.aberto = false; s.arrumar() }; fechar = w; DispatchQueue.main.asyncAfter(deadline: .now() + 9, execute: w) }
         arrumar()
@@ -51,9 +53,14 @@ final class JanelaBalao {
     func recolher() { lugar.aberto = false; lugar.insistente = false; arrumar() }
     /// O botão de alerta: mostra sempre o que falta responder e nunca fecha.
     func alertar() {
+        if central.pedidos.isEmpty && !central.recadosQuietos.isEmpty { central.verRecados() }
         fechar?.cancel(); lugar.aberto = true; lugar.insistente = true
         let i = central.pedidoEmFoco; if lugar.indice != i { lugar.indice = i }
         arrumar(); painel.orderFrontRegardless()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in
+            guard let self, self.lugar.aberto else { return }
+            self.arrumar(); self.painel.orderFrontRegardless()
+        }
     }
     /// O balão está com a altura do que mostra, sem texto cortado.
     var inteiro: Bool { painel.isVisible && abs(painel.frame.height - min(hospedeira.fittingSize.height, lugar.alturaMaxima)) < 3 }

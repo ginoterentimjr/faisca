@@ -225,6 +225,7 @@ struct EstatisticaDoDia: Codable, Equatable {
 
 struct PainelDeConsumo: View {
     let consumos: [Consumo], hoje: EstatisticaDoDia, andando: Int, esperando: Int
+    var aoAbrirAlertas: (() -> Void)? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !consumos.isEmpty {
@@ -235,7 +236,13 @@ struct PainelDeConsumo: View {
                 numero("\(hoje.total)", hoje.total == 1 ? "concluída hoje" : "concluídas hoje", "checkmark.circle")
                 numero(hoje.minutos >= 60 ? "\(hoje.minutos / 60)h\(String(format: "%02d", hoje.minutos % 60))" : "\(hoje.minutos) min", "de trabalho hoje", "timer")
                 numero("\(andando)", "em andamento agora", "bolt")
-                numero("\(esperando)", "à sua espera", "hand.raised")
+                if esperando > 0, let abrir = aoAbrirAlertas {
+                    Button(action: abrir) { numero("\(esperando)", "à sua espera", "hand.raised") }
+                        .buttonStyle(.plain)
+                        .help("Clique para abrir as notificações pendentes")
+                } else {
+                    numero("\(esperando)", "à sua espera", "hand.raised")
+                }
             }.padding(.horizontal, 10)
         }
     }

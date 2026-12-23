@@ -60,6 +60,8 @@ private final class BotaoAlerta: NSButton {
     }
     required init?(coder: NSCoder) { nil }
     override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true }
+    override func hitTest(_ p: NSPoint) -> NSView? { !isHidden && frame.insetBy(dx: -6, dy: -6).contains(p) ? self : nil }
+    override func mouseDown(with e: NSEvent) { acao?() }
     @objc private func tocar() { acao?() }
     func contar(_ n: Int) {
         // Um alerta: o sino. Mais de um: a quantidade, no próprio botão.
@@ -107,6 +109,7 @@ final class JanelaChita {
     let painel: PainelLivre, palco: PalcoChita
     private let central: Central, conteudo = Conteudo(), botoes = NSView(frame: NSRect(x: 0, y: 0, width: 24, height: 111)), alca = Alca(frame: NSRect(x: 0, y: 0, width: 24, height: 24)), alerta = BotaoAlerta()
     private var monitores: [Any] = [], assinaturas = Set<AnyCancellable>(), ultimoMovimento = 0.0, sobre = false, arrastando = false
+    private var relogioAlerta: Timer?, ultimoToqueAlerta = 0.0
     private(set) var espiando = false, escondida = false
     private var voltarAEspiar = false, voltarAEsconder = false
     private var origemAntes: NSPoint?
@@ -129,7 +132,7 @@ final class JanelaChita {
             BotaoRedondo("gearshape.fill", "Ajustes") { [weak self] in self?.abrirAjustes?() }]
         for b in lista { botoes.addSubview(b) }
         conteudo.addSubview(botoes); alca.alphaValue = 0; alca.isHidden = true; conteudo.addSubview(alca)
-        alerta.acao = { [weak self] in self?.alertar?() }; conteudo.addSubview(alerta)
+        alerta.acao = { [weak self] in self?.dispararAlerta() }; conteudo.addSubview(alerta)
         alca.arrastou = { [weak self] dx in self?.arrastando = true; self?.redimensionar((self?.painel.frame.width ?? 200) + dx, ancoraTopo: true) }
         alca.soltou = { [weak self] in self?.arrastando = false; self?.soltou() }
         painel.contentView = conteudo
@@ -138,12 +141,13 @@ final class JanelaChita {
         palco.frase = { [weak central] in Mural.linhas(central?.fraseDoVidro() ?? "oi, Gino. só oi.") }; palco.festa = { [weak central] in Mural.festa(Date(), aniversario: central?.ajustes.aniversario ?? "") ?? ["Parabéns,", "Gino! rawr!"] }; palco.lista = { [weak central] in central?.mural.lista() ?? [] }; palco.recado = { [weak central] in Mural.linhas(central?.recadoDoBilhete() ?? "beba água, humano") }; palco.bilhetes = { [weak central] in central?.mural.bilhetes() ?? [] }; palco.tocar = { [weak central] in central?.tocar($0, volume: 0.45) }
         agendarGesto()
 
-        central.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in self?.atualizar() }.store(in: &assinaturas)
+        central.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in DispatchQueue.main.async { self?.atualizar() } }.store(in: &assinaturas)
         central.pulsar.receive(on: RunLoop.main).sink { [weak self] in self?.aparecer() }.store(in: &assinaturas)
         central.$ajustes.receive(on: RunLoop.main).sink { [weak self] a in self?.aplicar(a) }.store(in: &assinaturas)
         let tipos: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
         if let m = NSEvent.addGlobalMonitorForEvents(matching: tipos, handler: { [weak self] _ in MainActor.assumeIsolated { self?.cursor() } }) { monitores.append(m) }
         if let m = NSEvent.addLocalMonitorForEvents(matching: tipos, handler: { [weak self] e in MainActor.assumeIsolated { self?.cursor() }; return e }) { monitores.append(m) }
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown, handler: { [weak self] _ in MainActor.assumeIsolated { self?.checarCliqueNoAlerta() } }) { monitores.append(m) }
         let n = NotificationCenter.default, w2 = NSWorkspace.shared.notificationCenter
         n.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: painel, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.descanso() } }
         n.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self?.trazerParaTela() } }
@@ -323,6 +327,27 @@ final class JanelaChita {
     private func conferirAlerta() {
         let n = max(central.pedidos.count, central.estado == "confusa" ? 1 : 0)
         alerta.contar(n); alerta.isHidden = n == 0 || espiando
+        if !alerta.isHidden && painel.isVisible {
+            if relogioAlerta == nil {
+                // Polling leve via NSEvent.mouseLocation enquanto há alerta visível: garante clique instantâneo mesmo sem Acessibilidade ou mouseMoved global.
+                relogioAlerta = Timer.scheduledTimer(withTimeInterval: 0.06, repeats: true) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.cursor(forcado: true) }
+                }
+            }
+        } else {
+            relogioAlerta?.invalidate(); relogioAlerta = nil
+        }
+    }
+    private func dispararAlerta() {
+        let agora = CACurrentMediaTime()
+        guard agora - ultimoToqueAlerta > 0.25 else { return }
+        ultimoToqueAlerta = agora
+        alertar?()
+    }
+    private func checarCliqueNoAlerta() {
+        guard !alerta.isHidden, painel.isVisible else { return }
+        let p = painel.convertPoint(fromScreen: NSEvent.mouseLocation)
+        if alerta.frame.insetBy(dx: -6, dy: -6).contains(p) { dispararAlerta() }
     }
     var alertaAVista: Bool { !alerta.isHidden && painel.isVisible }
     private func atualizar() {
@@ -423,15 +448,15 @@ final class JanelaChita {
     private func aparecer() {
         let e = espiando, s = escondida
         if e || s { restaurar(definitivo: false); voltarAEspiar = e; voltarAEsconder = s }
-        painel.orderFrontRegardless(); mudouLugar?()
+        painel.orderFrontRegardless(); conferirAlerta(); mudouLugar?()
     }
 
     // MARK: Cursor
 
     private var repasse = false, recolher: DispatchWorkItem?
-    private func cursor() {
+    private func cursor(forcado: Bool = false) {
         let agora = CACurrentMediaTime()
-        guard agora - ultimoMovimento > 0.033 else {
+        guard forcado || agora - ultimoMovimento > 0.033 else {
             // O último movimento antes de o cursor parar também conta: é ele que diz onde o cursor ficou.
             if !repasse { repasse = true; DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in self?.repasse = false; self?.cursor() } }
             return
@@ -441,7 +466,7 @@ final class JanelaChita {
         let m = NSEvent.mouseLocation, p = painel.convertPoint(fromScreen: m), dentro = painel.frame.contains(m)
         let noCorpo = dentro && palco.sobreChita(p, espiando: espiando)
         let nosControles = sobre && (botoes.frame.insetBy(dx: -8, dy: -8).contains(p) || alca.frame.insetBy(dx: -8, dy: -8).contains(p))
-        let captura = noCorpo || nosControles || (!alerta.isHidden && alerta.frame.insetBy(dx: -4, dy: -4).contains(p))
+        let captura = noCorpo || nosControles || (!alerta.isHidden && alerta.frame.insetBy(dx: -6, dy: -6).contains(p))
         if NSEvent.pressedMouseButtons == 0 {
             if painel.ignoresMouseEvents == captura { painel.ignoresMouseEvents = !captura }
             // Os botões surgem quando o cursor toca a chita e ficam enquanto ele estiver por perto.
