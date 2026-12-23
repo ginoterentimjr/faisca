@@ -76,7 +76,7 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     /// Item que executa um bloco: mantém cada opção do menu ao lado do que ela faz.
     private func faz(_ t: String, icone: String? = nil, marcado: Bool = false, _ acao: @escaping () -> Void) -> NSMenuItem { it(t, #selector(executar(_:)), icone: icone, marcado: marcado, obj: Acao(acao)) }
-    private func grupo(_ t: String, icone: String? = nil, _ itens: [NSMenuItem]) -> NSMenuItem { let i = it(t, nil, icone: icone), m = NSMenu(); itens.forEach(m.addItem); i.submenu = m; return i }
+    private func grupo(_ t: String, icone: String? = nil, marcado: Bool = false, _ itens: [NSMenuItem]) -> NSMenuItem { let i = it(t, nil, icone: icone, marcado: marcado), m = NSMenu(); itens.forEach(m.addItem); i.submenu = m; return i }
     private final class Acao { let f: () -> Void; init(_ f: @escaping () -> Void) { self.f = f } }
     @objc private func executar(_ s: NSMenuItem) { (s.representedObject as? Acao)?.f() }
 
@@ -135,13 +135,22 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
             : grupo("Colocar a Faísca para dormir", icone: "moon.zzz", [faz("Por 1 hora", calar(Date().addingTimeInterval(3600))), faz("Por 3 horas", calar(Date().addingTimeInterval(10800))), faz("Até as \(a.horaManha)h da manhã", calar(c.manha)), faz("Até eu acordá-la", calar(.distantFuture))]))
 
         var aut: [NSMenuItem] = []
-        for x in c.autonomias.filter({ $0.vale() }) { aut.append(faz("Desligar: \(Catalogo.porID(x.iaID, extras: a.extras)?.nome ?? x.iaID), \(x.titulo.aparado(34))", marcado: true) { c.tirarAutonomia(x) }) }
+        let ativas = c.autonomias.filter { $0.vale() }
+        for x in ativas { aut.append(faz("Desligar: \(Catalogo.porID(x.iaID, extras: a.extras)?.nome ?? x.iaID), \(x.titulo.aparado(34))", marcado: true) { c.tirarAutonomia(x) }) }
         if !aut.isEmpty { aut.append(faz("Desligar todas") { c.tirarTodas() }); aut.append(.separator()) }
         for ia in ServicoResposta.iasComAutonomiaTotal where a.ligada(ia) {
+            let total = ativas.first { $0.iaID == ia.id && $0.conversaID == nil }
+            let ateDesligar = total != nil && total?.ate == nil
+            let ateManha = total?.ate.map { abs($0.timeIntervalSince(c.manha)) < 120 } ?? false
+            let umaHora = total?.ate != nil && !ateManha
             func dar(_ ate: Date?) -> () -> Void { { c.darAutonomia(ia: ia, conversaID: nil, titulo: "Todas as conversas", ate: ate) } }
-            aut.append(grupo("Todo o \(ia.nome)", [faz("Por 1 hora", dar(Date().addingTimeInterval(3600))), faz("Até as \(a.horaManha)h da manhã", dar(c.manha)), faz("Até eu desligar", dar(nil))]))
+            aut.append(grupo("Todo o \(ia.nome)", marcado: total != nil, [
+                faz("Por 1 hora", marcado: umaHora, dar(Date().addingTimeInterval(3600))),
+                faz("Até as \(a.horaManha)h da manhã", marcado: ateManha, dar(c.manha)),
+                faz("Até eu desligar", marcado: ateDesligar, dar(nil)),
+            ]))
         }
-        m.addItem(grupo("Auto", icone: "bolt", aut))
+        m.addItem(grupo("Auto", icone: "bolt", marcado: !ativas.isEmpty, aut))
         m.addItem(.separator())
 
         m.addItem(grupo("Tamanho", icone: "arrow.up.left.and.arrow.down.right", [("Pequena", 120.0), ("Média", 200.0), ("Grande", 320.0), ("Muito grande", 480.0)].map { n, t in faz(n, marcado: abs(a.tamanho - t) < 12) { c.ajustes.tamanho = t } }))
@@ -373,6 +382,14 @@ final class Fotos {
         let m = menu(), nomes = m.items.map(\.title)
         prova("Menu: \(nomes.filter { !$0.isEmpty }.count) opções, com atualização, silêncio, autonomia e tamanho", ["Verificar atualizações…", "Conversar com a Faísca", "Iniciar com a sessão", "Fixar na barra do Mac", "Colocar a Faísca para dormir", "Auto", "Meus aplicativos", "Tamanho", "Animação", "Diário", "Encerrar a Faísca"].allSatisfy(nomes.contains))
         ServicoResposta.provarMenu(m, prova: prova)
+        central.darAutonomia(ia: Catalogo.claude, conversaID: nil, titulo: "Todas as conversas", ate: nil)
+        let mAuto = menu()
+        let itemAuto = mAuto.items.first { $0.title == "Auto" }
+        let itemTodoClaude = itemAuto?.submenu?.items.first { $0.title == "Todo o Claude" }
+        let itemAteDesligar = itemTodoClaude?.submenu?.items.first { $0.title == "Até eu desligar" }
+        prova("Menu: Auto marca Auto, Todo o Claude e Até eu desligar quando ativo",
+              itemAuto?.state == .on && itemTodoClaude?.state == .on && itemAteDesligar?.state == .on)
+        central.tirarTodas()
         // Por último, porque a barra reabre: fixa de verdade no Dock, confere e desfaz.
         let fixou = BarraDoMac.fixar(true), ficou = BarraDoMac.fixada; await esperar(4); let resistiu = BarraDoMac.fixada; foto("barra-do-mac")
         let tirou = BarraDoMac.fixar(false); await esperar(3); prova("Barra do Mac: o ícone é fixado, continua depois de a barra reabrir e sai quando pedido", fixou && ficou && resistiu && tirou && !BarraDoMac.fixada)

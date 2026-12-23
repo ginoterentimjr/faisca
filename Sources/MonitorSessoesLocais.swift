@@ -200,16 +200,22 @@ final class MonitorSessoesLocais {
         let arqClaudeBrutos = Self.recentes(em: projetos, extensao: "jsonl", profundidadeMax: 6, janela: 7200, limite: 48, agora: agora)
         // Identifica subagentes ativos (`<sessionId>/subagents/agent-*.jsonl`) para propagar `.trabalhando` à sessão-pai.
         var subagentesAtivos: [String: Date] = [:]
+        var subagentesEsperando: [String: (Date, String)] = [:]
         var arqClaude: [(URL, Date, UInt64)] = []
         for item in arqClaudeBrutos {
             let (u, mtime, size) = item
             if u.deletingLastPathComponent().lastPathComponent == "subagents" {
                 let paiID = u.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
-                if agora.timeIntervalSince(mtime) < 180,
+                if agora.timeIntervalSince(mtime) < 1800,
                    let txt = lerCaudaComCache(u, mtime: mtime, size: size),
-                   let subS = Self.analisarClaudeJSONL(txt, idSessao: paiID, arquivo: u, mtime: mtime, meta: nil, agora: agora),
-                   subS.estado == .trabalhando {
-                    subagentesAtivos[paiID] = subagentesAtivos[paiID].map { max($0, mtime) } ?? mtime
+                   let subS = Self.analisarClaudeJSONL(txt, idSessao: paiID, arquivo: u, mtime: mtime, meta: nil, agora: agora) {
+                    if case .esperando(let msg) = subS.estado {
+                        if subagentesEsperando[paiID] == nil || mtime > subagentesEsperando[paiID]!.0 {
+                            subagentesEsperando[paiID] = (mtime, msg)
+                        }
+                    } else if subS.estado == .trabalhando && agora.timeIntervalSince(mtime) < 180 {
+                        subagentesAtivos[paiID] = subagentesAtivos[paiID].map { max($0, mtime) } ?? mtime
+                    }
                 }
             } else {
                 arqClaude.append(item)
@@ -222,7 +228,11 @@ final class MonitorSessoesLocais {
             guard let texto = lerCaudaComCache(u, mtime: mtime, size: size) else { continue }
             let cabeca = size > 140_000 ? lerCabecaComCache(u, size: size) : nil
             guard var s = Self.analisarClaudeJSONL(texto, idSessao: cliID, arquivo: u, mtime: mtime, meta: meta, tituloIndice: tituloIndice, textoCabeca: cabeca, agora: agora) else { continue }
-            if let subData = subagentesAtivos[cliID], s.estado != .trabalhando {
+            if let subEsp = subagentesEsperando[cliID], subEsp.0 >= s.atualizada.addingTimeInterval(-30) {
+                if case .esperando = s.estado {} else {
+                    s = Sessao(id: s.id, ia: s.ia, titulo: s.titulo, estado: .esperando(subEsp.1), endereco: s.endereco, app: s.app, desde: s.desde, atualizada: max(s.atualizada, subEsp.0), cliSessionID: s.cliSessionID)
+                }
+            } else if let subData = subagentesAtivos[cliID], s.estado != .trabalhando {
                 if case .esperando = s.estado {} else {
                     s = Sessao(id: s.id, ia: s.ia, titulo: s.titulo, estado: .trabalhando, endereco: s.endereco, app: s.app, desde: s.desde, atualizada: max(s.atualizada, subData), cliSessionID: s.cliSessionID)
                 }
@@ -483,6 +493,18 @@ final class MonitorSessoesLocais {
                 ? "Claude quer alterar um arquivo e espera a sua aprovação."
                 : "Claude quer alterar \(arq) e espera a sua aprovação."
         }
+        if ["read", "grep", "glob", "ls", "find", "notebookread"].contains(lower) {
+            let arq = ((input["file_path"] as? String) ?? (input["path"] as? String)).map { ($0 as NSString).lastPathComponent } ?? ""
+            return arq.isEmpty
+                ? "Claude quer ler arquivos e espera a sua aprovação."
+                : "Claude quer ler \(arq) e espera a sua aprovação."
+        }
+        if ["webfetch", "websearch", "fetch", "search"].contains(lower) {
+            let alvo = ((input["url"] as? String) ?? (input["query"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return alvo.isEmpty
+                ? "Claude quer acessar a web e espera a sua aprovação."
+                : "Claude quer acessar \(alvo.aparado(120)) e espera a sua aprovação."
+        }
         if lower.hasPrefix("mcp__") {
             let partes = nome.split(separator: "_", omittingEmptySubsequences: true).dropFirst()
             let amigavel = partes.prefix(2).joined(separator: " ")
@@ -499,18 +521,33 @@ final class MonitorSessoesLocais {
     }
 
     /// Ferramentas autônomas ou de longa duração que executam sem parar para pedir permissão
-    /// (ex.: Agent/Task/Subagent, WebSearch, WebFetch, Read, Grep, Glob). Mantêm a conversa como `.trabalhando`.
+    /// (ex.: Agent/Task/Subagent e gestão interna de tarefas). Mantêm a conversa como `.trabalhando`.
     static func ehFerramentaAutonoma(_ nome: String) -> Bool {
         let l = nome.lowercased()
         let conhecidas: Set<String> = [
-            "read", "grep", "glob", "ls", "find",
             "agent", "task", "taskoutput", "taskstop", "subagent",
-            "websearch", "webfetch", "search", "fetch",
-            "todowrite", "todoread", "notebookread", "toolsearch", "skill", "lsp",
-            "listmcpresourcestool", "readmcpresourcetool", "sendmessage", "teamcreate",
+            "todowrite", "todoread", "toolsearch", "lsp",
+            "sendmessage", "teamcreate",
             "cronlist", "schedulewakeup", "tasklist", "taskget", "taskupdate", "taskcreate"
         ]
         return conhecidas.contains(l)
+    }
+
+    /// Tempo sem `tool_result` após o qual uma ferramenta em aberto indica parada aguardando aprovação do usuário.
+    /// Retorna `nil` apenas para ferramentas puramente internas/subagentes (que propagam espera pelo próprio log).
+    static func limiteEsperaFerramenta(_ nome: String) -> TimeInterval? {
+        if ehFerramentaAutonoma(nome) { return nil }
+        let l = nome.lowercased()
+        if ["read", "grep", "glob", "ls", "find", "notebookread", "listmcpresourcestool", "readmcpresourcetool"].contains(l) {
+            return 10
+        }
+        if ["webfetch", "websearch", "search", "fetch", "skill"].contains(l) {
+            return 20
+        }
+        if l == "bash" || l.contains("shell") {
+            return 8
+        }
+        return 4
     }
 
     /// Extrai timestamp de linhas JSONL do Claude Code (`timestamp`) ou Cowork `audit.jsonl` (`_audit_timestamp`).
@@ -579,7 +616,9 @@ final class MonitorSessoesLocais {
             extrairTituloExplicitoDeLinha(obj, tipo: tipo)
 
             // Eventos explícitos de espera / permissão gravados em transcrições ou audit.jsonl.
-            if tipo == "permission_request" || sub == "permission_prompt" || sub == "waiting_for_input" || sub == "elicitation_dialog" {
+            let subLower = sub.lowercased()
+            if tipo == "permission_request" || subLower == "permission_prompt" || subLower == "waiting_for_input" || subLower == "elicitation_dialog"
+                || (tipo == "system" && (subLower.contains("permission") || subLower.contains("approval") || subLower.contains("elicitation"))) {
                 let msgExp = ((obj["message"] as? String) ?? (obj["prompt"] as? String) ?? "O Claude parou e espera a sua confirmação.").trimmingCharacters(in: .whitespacesAndNewlines)
                 esperaExplicita = msgExp.isEmpty ? "O Claude parou e espera a sua confirmação." : msgExp.aparado(240)
                 ultimoTipo = "waiting"
@@ -721,19 +760,17 @@ final class MonitorSessoesLocais {
         } else if ultimoStop == "pause_turn" && idade < 3600 {
             estado = .esperando("Esta conversa do Claude pausou e espera a sua resposta.")
         } else if let travada = abertos.last, idade < 3600 {
-            if ehFerramentaAutonoma(travada.nome) {
-                // Ferramentas autônomas (Agent, WebSearch, WebFetch, Read, Grep, Glob…) executam em segundo plano
-                // sem pedir permissão: mantêm a conversa visível como `.trabalhando`.
-                estado = idade < 300 ? .trabalhando : .inativa
-            } else {
-                // Ferramentas que exigem aprovação (Bash, Edit, Write, MCP) sem tool_result por 6s/12s indicam espera.
-                let ehShell = travada.nome.lowercased() == "bash" || travada.nome.lowercased().contains("shell")
-                let limiteEspera: TimeInterval = ehShell ? 12 : 6
+            if let limiteEspera = limiteEsperaFerramenta(travada.nome) {
+                // Qualquer ferramenta que pode pedir permissão (Bash, Edit, Write, MCP, Read fora da pasta, WebFetch…)
+                // sem tool_result além do tempo esperado indica que o Claude parou aguardando aprovação.
                 if idade >= limiteEspera {
                     estado = .esperando(descreverFerramentaPendente(nome: travada.nome, input: travada.input))
                 } else {
                     estado = .trabalhando
                 }
+            } else {
+                // Subagentes/gestão interna mantêm a conversa visível como `.trabalhando` (e propagam `.esperando` se travarem).
+                estado = idade < 300 ? .trabalhando : .inativa
             }
         } else if (ultimoTipo == "user" || ultimoTipo == "tool_result" || ultimoTipo == "progress" || ultimoStop == "tool_use" || (ultimoTipo == "assistant" && ultimoStop.isEmpty)) && idade < 300 {
             estado = .trabalhando
@@ -790,17 +827,23 @@ final class MonitorSessoesLocais {
             // (incluindo subagentes ativos em `subagents/agent-*.jsonl`).
             var melhorTranscript: (url: URL, mtime: Date, size: UInt64)?
             var subagenteAtivoData: Date?
+            var subagenteEsperando: (Date, String)?
             if let dir = dirSessao {
                 let claudeProj = dir.appendingPathComponent(".claude/projects")
                 let trs = Self.recentes(em: claudeProj, extensao: "jsonl", profundidadeMax: 5, janela: 7200, limite: 12, agora: agora)
                 for (tu, tm, ts) in trs {
                     logsVistos.insert(tu.path)
                     if tu.deletingLastPathComponent().lastPathComponent == "subagents" {
-                        if agora.timeIntervalSince(tm) < 180,
+                        if agora.timeIntervalSince(tm) < 1800,
                            let txt = lerCaudaComCache(tu, mtime: tm, size: ts),
-                           let subS = Self.analisarClaudeJSONL(txt, idSessao: base, arquivo: tu, mtime: tm, meta: nil, agora: agora),
-                           subS.estado == .trabalhando {
-                            subagenteAtivoData = subagenteAtivoData.map { max($0, tm) } ?? tm
+                           let subS = Self.analisarClaudeJSONL(txt, idSessao: base, arquivo: tu, mtime: tm, meta: nil, agora: agora) {
+                            if case .esperando(let msg) = subS.estado {
+                                if subagenteEsperando == nil || tm > subagenteEsperando!.0 {
+                                    subagenteEsperando = (tm, msg)
+                                }
+                            } else if subS.estado == .trabalhando && agora.timeIntervalSince(tm) < 180 {
+                                subagenteAtivoData = subagenteAtivoData.map { max($0, tm) } ?? tm
+                            }
                         }
                     } else if melhorTranscript == nil || tm > melhorTranscript!.mtime {
                         melhorTranscript = (tu, tm, ts)
@@ -824,7 +867,11 @@ final class MonitorSessoesLocais {
                 logCabeca = (auditSize > 140_000) ? audit.flatMap { lerCabecaComCache($0, size: auditSize) } : nil
             }
             if var s = Self.analisarCowork(metaData: metaData, auditTexto: logTexto, desktopID: base, mtime: mFinal, textoCabeca: logCabeca, agora: agora) {
-                if let subData = subagenteAtivoData, s.estado != .trabalhando {
+                if let subEsp = subagenteEsperando, subEsp.0 >= s.atualizada.addingTimeInterval(-30) {
+                    if case .esperando = s.estado {} else {
+                        s = Sessao(id: s.id, ia: s.ia, titulo: s.titulo, estado: .esperando(subEsp.1), endereco: s.endereco, app: s.app, desde: s.desde, atualizada: max(s.atualizada, subEsp.0), cliSessionID: s.cliSessionID)
+                    }
+                } else if let subData = subagenteAtivoData, s.estado != .trabalhando {
                     if case .esperando = s.estado {} else {
                         s = Sessao(id: s.id, ia: s.ia, titulo: s.titulo, estado: .trabalhando, endereco: s.endereco, app: s.app, desde: s.desde, atualizada: max(s.atualizada, subData), cliSessionID: s.cliSessionID)
                     }
@@ -1150,5 +1197,22 @@ final class MonitorSessoesLocais {
         let s14 = analisarClaudeJSONL(agenteRodando, idSessao: "sessao-agente", arquivo: u, mtime: agora.addingTimeInterval(-25), meta: nil, agora: agora)
         prova("Monitor local: ferramenta autônoma (Agent) em execução há 25s permanece trabalhando em segundo plano",
               s14?.estado == .trabalhando)
+
+        // Read ou WebFetch parados sem tool_result além do limite indicam parada aguardando permissão.
+        let readTravado = """
+        {"type":"user","timestamp":"\(t15)","message":{"role":"user","content":"Ler arquivo externo"}}
+        {"type":"assistant","timestamp":"\(t15)","message":{"role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","id":"tu_rd","name":"Read","input":{"file_path":"/Users/gino/Desktop/contrato.pdf"}}]}}
+        """
+        let s15 = analisarClaudeJSONL(readTravado, idSessao: "sessao-read", arquivo: u, mtime: agora.addingTimeInterval(-15), meta: nil, agora: agora)
+        prova("Monitor local: Read parado há 15s sem tool_result alerta espera de aprovação em segundo plano",
+              { if case .esperando(let m) = s15?.estado { return m.contains("contrato.pdf") }; return false }())
+
+        let fetchTravado = """
+        {"type":"user","timestamp":"\(t25)","message":{"role":"user","content":"Consultar documentação"}}
+        {"type":"assistant","timestamp":"\(t25)","message":{"role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","id":"tu_wf","name":"WebFetch","input":{"url":"https://docs.anthropic.com"}}]}}
+        """
+        let s16 = analisarClaudeJSONL(fetchTravado, idSessao: "sessao-fetch", arquivo: u, mtime: agora.addingTimeInterval(-25), meta: nil, agora: agora)
+        prova("Monitor local: WebFetch parado há 25s sem tool_result alerta espera de aprovação em segundo plano",
+              { if case .esperando(let m) = s16?.estado { return m.contains("docs.anthropic.com") }; return false }())
     }
 }

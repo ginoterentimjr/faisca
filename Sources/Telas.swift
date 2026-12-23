@@ -13,18 +13,31 @@ struct NoAX {
 enum Detector {
     struct Achado { let permitir: Int; let negar: Int; let texto: String; let respostas: [String] }
 
-    private static let permitirUmaVez = ["permitir uma vez", "permitir desta vez", "allow once", "allow this time", "autorizar uma vez", "approve once", "run once"]
+    private static let permitirUmaVez = ["permitir uma vez", "permitir desta vez", "permitir só desta vez", "permitir so desta vez", "allow once", "allow this once", "allow this time", "yes, allow once", "sim, permitir uma vez", "autorizar uma vez", "approve once", "run once"]
     private static let permitir = ["permitir", "allow", "autorizar", "aprovar", "approve", "confirmar", "confirm", "yes, allow", "yes, proceed", "sim, permitir", "sempre permitir", "sempre autorizar", "always allow", "always approve"]
+    private static let permitirCurto = ["yes", "sim", "run", "executar", "accept", "aceitar", "proceed"]
     private static let amplo = ["sempre", "always", "para todos", "for all", "for this session", "nesta sessão", "don't ask again", "não perguntar"]
-    private static let negar = ["negar", "recusar", "rejeitar", "não permitir", "deny", "don't allow", "don’t allow", "reject", "decline", "cancelar", "cancel", "no, "]
+    private static let negar = ["negar", "recusar", "rejeitar", "não permitir", "nao permitir", "deny", "don't allow", "don’t allow", "reject", "decline", "cancelar", "cancel", "no, ", "não, ", "nao, "]
+    private static let negarCurto = ["no", "não", "nao", "skip", "pular", "dismiss"]
     private static let parar = ["parar", "interromper", "stop", "cancelar resposta", "cancel response"]
     private static let outroParar = ["grava", "record", "compartilh", "shar", "ditado", "dicta", "voz", "voice", "áudio", "audio", "leitura", "read", "acompanhar", "follow"]
     private static let andamento = try! NSRegularExpression(pattern: "^(running|em execução|executando|working|trabalhando|em andamento|in progress|processing|processando|generating|gerando|thinking|pensando|respondendo|responding)( a resposta| response)?[ .…]*$", options: [.caseInsensitive])
 
     private static func limpo(_ t: String) -> String { t.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) }
     static func botao(_ n: NoAX) -> Bool { n.papel == "AXButton" || n.papel == "AXMenuButton" || n.papel == "AXPopUpButton" }
-    static func ehPermitir(_ t: String) -> Bool { let l = limpo(t); return l.count <= 48 && (permitirUmaVez + permitir).contains { l.hasPrefix($0) } }
-    static func ehNegar(_ t: String) -> Bool { let l = limpo(t) + " "; return l.count <= 49 && negar.contains { l.hasPrefix($0) } }
+    private static func casaCurto(_ l: String, _ lista: [String]) -> Bool {
+        lista.contains { l == $0 || l.hasPrefix($0 + " ") || l.hasPrefix($0 + ",") }
+    }
+    static func ehPermitir(_ t: String) -> Bool {
+        let l = limpo(t)
+        return l.count <= 48 && ((permitirUmaVez + permitir).contains { l.hasPrefix($0) } || casaCurto(l, permitirCurto))
+    }
+    static func ehNegar(_ t: String) -> Bool {
+        let l = limpo(t)
+        guard l.count <= 48 else { return false }
+        let comEspaco = l + " "
+        return negar.contains { comEspaco.hasPrefix($0) } || negarCurto.contains(l)
+    }
     static func ehAmplo(_ t: String) -> Bool { let l = limpo(t); return amplo.contains { l.contains($0) } }
     /// O botão de parar a resposta só existe enquanto a IA trabalha.
     static func ehParar(_ t: String) -> Bool { let l = limpo(t); return l.count <= 40 && parar.contains { l == $0 || l.hasPrefix($0 + " ") } && !outroParar.contains { l.contains($0) } }
@@ -537,8 +550,10 @@ final class FonteTelas {
             guard AXUIElementCopyMultipleAttributeValues(e, Self.atributosLeves, AXCopyMultipleAttributeOptions(), &v) == .success, let a = v as? [Any], a.count == 5 else { continue }
             let papel = a[0] as? String ?? "", sub = a[1] as? String ?? "", desc = (a[2] as? String ?? "").lowercased(), cls = ((a[3] as? [String]) ?? []).joined(separator: " ").lowercased()
             if sub == "AXLandmarkNavigation" || papel == "AXOutline" || desc.contains("sidebar") || desc.contains("barra lateral") || cls.split(separator: " ").contains(where: { $0.contains("sidebar") }) {
-                let linhas = colher(e, limite: 1500, tempo: 0.25).filter({ $0.papel == "AXLink" || $0.papel == "AXRow" }).count
-                if linhas >= 3 { achados.append((e, linhas)); continue }
+                let itens = colher(e, limite: 1500, tempo: 0.25)
+                let linhas = itens.filter({ $0.papel == "AXLink" || $0.papel == "AXRow" }).count
+                let temConversa = itens.contains { !$0.url.isEmpty && URL(string: $0.url).map(ConversaIA.ehConversa) == true }
+                if linhas >= 3 || (linhas >= 1 && temConversa) { achados.append((e, linhas)); continue }
             }
             if nivel < 40 { for f in a[4] as? [AXUIElement] ?? [] { fila.append((f, nivel + 1)) } }
         }
@@ -621,7 +636,9 @@ final class FonteTelas {
             if t.isEmpty, papel == "AXStaticText" { t = a[3] as? String ?? "" }
             let filhos = a[4] as? [AXUIElement] ?? []
             // Botões da web costumam guardar o rótulo num texto interno.
-            if t.isEmpty, papel == "AXButton" || papel == "AXMenuButton" { t = filhos.prefix(4).compactMap { Self.texto($0, kAXValueAttribute) ?? Self.texto($0, kAXTitleAttribute) }.joined(separator: " ") }
+            if t.isEmpty, papel == "AXButton" || papel == "AXMenuButton" || papel == "AXPopUpButton" {
+                t = Self.rotuloInterno(filhos)
+            }
             let urlStr = (papel == "AXLink" || papel == "AXWebArea") ? (Self.endereco(e)?.absoluteString ?? "") : ""
             nos.append(NoAX(el: e, papel: papel, texto: String(t.prefix(1200)), pai: pai, sub: a[5] as? String ?? "", classes: ((a[6] as? [String]) ?? []).joined(separator: " ").lowercased().aparado(240), url: urlStr))
             let eu = nos.count - 1
@@ -694,14 +711,32 @@ final class FonteTelas {
 
     static func texto(_ e: AXUIElement, _ a: String) -> String? { var v: CFTypeRef?; return AXUIElementCopyAttributeValue(e, a as CFString, &v) == .success ? v as? String : nil }
     static func lista(_ e: AXUIElement, _ a: String) -> [AXUIElement] { var v: CFTypeRef?; return AXUIElementCopyAttributeValue(e, a as CFString, &v) == .success ? (v as? [AXUIElement] ?? []) : [] }
+    /// Lê texto interno de botões Electron/web mesmo quando o rótulo fica em `AXButton -> AXGroup -> AXStaticText`.
+    private static func rotuloInterno(_ filhos: [AXUIElement], nivel: Int = 0) -> String {
+        guard nivel < 3 else { return "" }
+        var partes: [String] = []
+        for f in filhos.prefix(6) {
+            for attr in [kAXTitleAttribute, kAXValueAttribute, kAXDescriptionAttribute] {
+                if let s = texto(f, attr)?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty {
+                    partes.append(s); break
+                }
+            }
+            if partes.isEmpty {
+                let sub = rotuloInterno(lista(f, kAXChildrenAttribute), nivel: nivel + 1)
+                if !sub.isEmpty { partes.append(sub) }
+            }
+        }
+        return partes.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     /// Pressiona o botão do pedido, só se ele continuar com o mesmo sentido do momento da leitura.
     static func pressionar(_ e: AXUIElement?, permitir: Bool) -> Bool {
         guard let e else { return false }
         let t = texto(e, kAXTitleAttribute).flatMap { $0.isEmpty ? nil : $0 } ?? texto(e, kAXDescriptionAttribute).flatMap { $0.isEmpty ? nil : $0 }
-            ?? lista(e, kAXChildrenAttribute).prefix(4).compactMap { texto($0, kAXValueAttribute) ?? texto($0, kAXTitleAttribute) }.joined(separator: " ")
+            ?? rotuloInterno(lista(e, kAXChildrenAttribute))
         guard permitir ? (Detector.ehPermitir(t) && !Detector.ehAmplo(t)) : Detector.ehNegar(t) else { return false }
-        return AXUIElementPerformAction(e, kAXPressAction as CFString) == .success
+        if AXUIElementPerformAction(e, kAXPressAction as CFString) == .success { return true }
+        return AXUIElementPerformAction(e, kAXConfirmAction as CFString) == .success
     }
 
     static func abrir(app nome: String?, ia: IA, titulo: String?, url: URL?) {

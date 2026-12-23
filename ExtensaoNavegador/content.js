@@ -18,8 +18,8 @@
 
   const RE_PARAR = /^(stop|stop generating|stop response|stop streaming|parar|parar resposta|parar de gerar|interromper|interromper resposta)$/i;
   const RE_AMPLO = /(always allow|allow always|sempre permitir|permitir sempre|allow for this chat|permitir nesta conversa|allow for all)/i;
-  const RE_PERMITIR = /^(allow|allow once|permitir|permitir uma vez|autorizar|aprovar|approve|confirm|confirmar|accept|aceitar|continue|continuar|yes,? allow|sim,? permitir)$/i;
-  const RE_RECUSAR = /^(deny|reject|decline|cancel|cancelar|recusar|negar|don'?t allow|não permitir|nao permitir|dismiss)$/i;
+  const RE_PERMITIR = /^(allow|allow once|allow this once|permitir|permitir uma vez|permitir desta vez|autorizar|aprovar|approve|confirm|confirmar|accept|aceitar|continue|continuar|run|executar|proceed|yes|sim|yes,? allow( once)?|sim,? permitir( uma vez)?)$/i;
+  const RE_RECUSAR = /^(deny|reject|decline|cancel|cancelar|recusar|negar|don['’]?t allow|não permitir|nao permitir|dismiss|skip|pular|no|não|nao)$/i;
 
   let ultimoEstado = "parada";
   let ultimoEnvio = "";

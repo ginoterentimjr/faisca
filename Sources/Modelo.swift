@@ -114,7 +114,7 @@ enum Autonomias {
         let obrigatorios = sempre.union(Risco.fixos)
         if let a = p.risco.assuntos.first(where: { obrigatorios.contains($0) }) { return .reter(a.nome) }
         // Janela lida sem texto suficiente: sem saber o que está sendo pedido, a resposta é sua.
-        if case .tela = p.canal, p.texto.count < 20 { return .reter("pedido sem descrição legível") }
+        if case .tela = p.canal, p.texto.count < 12 || p.texto == "Pedido de autorização sem descrição legível." { return .reter("pedido sem descrição legível") }
         return .autorizar
     }
     static func proximaHora(_ hora: Int, depoisDe agora: Date = Date(), calendario: Calendar = .current) -> Date {
