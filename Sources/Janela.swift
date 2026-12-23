@@ -489,7 +489,8 @@ final class JanelaChita {
 
     // MARK: Arrasto
 
-    private var caminhada = Caminhada(), pausaDoArrasto: DispatchWorkItem?
+    private(set) var caminhada = Caminhada()
+    private var pausaDoArrasto: DispatchWorkItem?
     /// Arrastada para um lado, ela fica de perfil e anda para lá; com pressa, galopa. Dormindo ou espiando, só muda de lugar.
     private func caminharComOArrasto() {
         guard !espiando, palco.estado != "dormindo" else { return }

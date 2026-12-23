@@ -292,7 +292,7 @@ final class Fotos {
         prova("Arrasto: ela fica de perfil e anda para o lado do movimento", chita.palco.perfil == "perfil-andando" && chita.palco.ladoDoPerfil == -1)
         await arrastar(10, 10, 0.05); foto("arrasto-2"); prova("Arrasto: mudou o lado, ela se vira", chita.palco.perfil != nil && chita.palco.ladoDoPerfil == 1)
         await esperar(0.6); prova("Arrasto: cursor parado, ela espera de perfil", chita.palco.perfil == "perfil-parada")
-        await arrastar(-60, 8, 0.03); let galopou = chita.palco.perfil == "perfil-correndo"; foto("arrasto-3"); prova("Arrasto rápido: ela galopa", galopou)
+        await arrastar(-75, 7, 0.02); let galopou = chita.palco.perfil == "perfil-correndo", v = Int(chita.caminhada.rapidez); foto("arrasto-3"); prova("Arrasto rápido: ela galopa (\(v) pontos por segundo)", galopou)
         evento(.leftMouseUp, mao); await esperar(0.6); prova("Arrasto: ao soltar, ela volta a ficar de frente", chita.palco.perfil == nil); foto("arrasto-4"); chita.painel.setFrameOrigin(casaDoArrasto); await esperar(0.3)
         central.demonstrar("tranquila"); await longe(); chita.cumprimenta = true; evento(.mouseMoved, NSPoint(x: f.midX, y: f.minY + f.height * 0.72)); await esperar(0.7); foto("carinho-1")
         prova("Mouse: ela percebe quando você chega", chita.palco.gesto?.hasPrefix("ola-") == true); chita.cumprimenta = false
