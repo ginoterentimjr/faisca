@@ -438,6 +438,9 @@ enum Testes {
         var hum = Humor(); let h0 = Date(timeIntervalSince1970: 1_800_000_000); hum.recebeu(h0); hum.recebeu(h0 + 20); let umaSo = hum.total == 1; hum.recebeu(h0 + 300)
         prova("Humor: conta por sessão, sente saudade depois de dois dias e nunca cobra", umaSo && hum.total == 2 && !hum.comSaudade(h0 + 86400) && hum.comSaudade(h0 + 3 * 86400) && !Humor().comSaudade(h0) && hum.nome(h0 + 310) == "feliz")
         prova("Carinho: todas as cenas existem no desenho", Esqueleto.carregar().map { e in (Humor.olas + ["ola-saudade"] + ["cabeca", "barriga", "cauda", "sono"].flatMap { r in (0..<12).map { Humor.cena(r, vezes: $0) } }).allSatisfy { e.estados[$0]?.duracao != nil } } ?? false)
+        func caminho(_ ps: [(Double, Double)], passo: Double) -> Caminhada { var c = Caminhada(); for (i, p) in ps.enumerated() { c.passou(x: p.0, y: p.1, em: Double(i) * passo) }; return c }
+        let idaC = (0..<12).map { (Double($0) * 10, 0.0) }
+        prova("Caminhada: segue o lado do arrasto, ignora o tremor e só galopa com pressa", caminho(idaC, passo: 0.05).lado == 1 && caminho(idaC, passo: 0.05).ritmo == .andando && caminho(idaC, passo: 0.005).ritmo == .correndo && caminho(idaC + [(104, 0)], passo: 0.05).lado == 1 && caminho(idaC + [(90, 0)], passo: 0.05).lado == -1 && caminho((0..<12).map { (0, Double($0) * 10) }, passo: 0.05).lado == 0)
         var ajD = Ajustes(); ajD.ligarDanteDireto(); let foiDante = ajD.principal == Catalogo.dante.id; ajD.principal = "gpt"; ajD.ligarDanteDireto()
         prova("Dante direto: vira o destino uma vez, e a sua escolha posterior é respeitada", foiDante && ajD.principal == "gpt")
         let trocaT = (pedido: "Adia o roteador", resposta: "Marco às 22h?", quando: agoraA)

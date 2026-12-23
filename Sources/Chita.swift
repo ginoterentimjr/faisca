@@ -124,7 +124,7 @@ final class PalcoChita: NSView {
 
     /// Toca um gesto uma vez por cima do estado e volta a ele. Devolve a duração, ou nil quando não dá para gesticular agora.
     @discardableResult func gesticular(_ nome: String, terminou: (() -> Void)? = nil) -> Double? {
-        guard gesto == nil, limiteQuadros > 0, !parada, let g = esq.estados[nome], let d = g.duracao else { return nil }
+        guard gesto == nil, perfil == nil, limiteQuadros > 0, !parada, let g = esq.estados[nome], let d = g.duracao else { return nil }
         gesto = nome; refazer()
         if let e = g.escrita { escrever(e, d) }
         if let v = g.visor { pintarVisor(v) }
@@ -132,6 +132,25 @@ final class PalcoChita: NSView {
         let w = DispatchWorkItem { [weak self] in self?.encerrarGesto(natural: true); terminou?() }
         fimDoGesto = w; DispatchQueue.main.asyncAfter(deadline: .now() + d, execute: w)
         return d
+    }
+    /// O perfil durante o arrasto: por cima do estado, até você soltar.
+    private(set) var perfil: String?, ladoDoPerfil = 1
+    /// De perfil para um lado (1 ou -1), no ritmo pedido; nil volta a ficar de frente.
+    func caminhar(_ novo: String?, lado: Int = 1) {
+        guard novo == nil || (limiteQuadros > 0 && !parada && esq.estados[novo!] != nil) else { return }
+        let entrou = (perfil == nil) != (novo == nil), virou = lado != ladoDoPerfil && novo != nil
+        if entrou {
+            if novo != nil { encerrarGesto(refazer: false) }
+            let f = CATransition(); f.type = .fade; f.duration = 0.14; desloca.add(f, forKey: "troca")
+        }
+        if novo != perfil { perfil = novo; refazer() }
+        guard let q = nos["q_lado"] else { return }
+        let d = novo == nil ? 1 : lado; ladoDoPerfil = d
+        CATransaction.begin(); CATransaction.setDisableActions(true); q.setValue(Double(d), forKeyPath: "transform.scale.x"); CATransaction.commit()
+        if virou && !entrou {
+            // A meia-volta nunca passa pelo perfil fino.
+            let a = CAKeyframeAnimation(keyPath: "transform.scale.x"), k = Double(d); a.values = [-k, -0.55 * k, 0.55 * k, k]; a.keyTimes = [0, 0.48, 0.52, 1]; a.duration = 0.2; q.add(a, forKey: "meiaVolta")
+        }
     }
     /// A travessura da cena em curso, quando ela corre pela tela.
     func viagem(_ nome: String) -> Esqueleto.Viagem? { esq.estados[nome]?.viagem }
@@ -163,7 +182,7 @@ final class PalcoChita: NSView {
     }
 
     private func refazer() {
-        guard let e = esq.estados[gesto ?? estado] else { return }
+        guard let e = esq.estados[gesto ?? perfil ?? estado] else { return }
         CATransaction.begin(); CATransaction.setDisableActions(true)
         for n in esq.nos { nos[n.id]?.removeAllAnimations(); if !n.visivel {
             let mostra = e.mostra.contains(n.id) || (n.id == "lenco" && lenco); nos[n.id]?.isHidden = !mostra

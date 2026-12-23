@@ -39,3 +39,10 @@ _mimo("afago-derrete", 6.4, ["cora2", "cora3"], [(0, "olhos_dorme"), (.9, "olhos
 # Dormindo: sorri, solta um coração e continua no sono.
 sono("carinho", 3.4, ["cora2", "cora3"], [(0, "olhos_dorme"), (.4, F), (2.8, "olhos_dorme")], {**_deitado("cora2", (.4,)), **_deitado("cora3", (1.2,)), ("cabeca", "rotacao"): [(0, 0), (.6, -5), (1.6, 4), (2.6, -3), (3.2, 0)], ("orelha_e", "rotacao"): [(0, -10), (.5, -17), (2.8, -17), (3.3, -10)], ("orelha_d", "rotacao"): [(0, 10), (.5, 17), (2.8, 17), (3.3, 10)]})
 ESTADOS["sono-carinho"]["sons"] = [[.05, "ronrom"]]
+
+# Arrastada: de perfil e de quatro, como chita de verdade. Três ritmos que se repetem enquanto o arrasto durar; o lado é do aplicativo.
+def _perfil(nome, trilhas, mostra=()):
+    ESTADOS["perfil-" + nome] = {"olhos": F, "mostra": ["quatro", *mostra], "lcd": "coracao", "segueCursor": False, "quadros": 60, "trilhas": [t("tudo", "opacidade", 1, [0, 0]), t("q_olhos_dorme", "opacidade", 1, [0, 0])] + trilhas}
+_perfil("parada", [t("q_tronco", "escalaY", 2.4, [1, 1.02, 1]), t("q_cauda", "rotacao", 1.8, [6, -8, 6]), t("q_cabeca", "y", 2.4, [0, -2, 0])])
+_perfil("andando", [t(n, "rotacao", .52, [21 * k, -21 * k, 21 * k]) for n, k in (("q_perna1", 1), ("q_perna4", 1), ("q_perna2", -1), ("q_perna3", -1))] + [t("q_tronco", "y", .26, [-4, 0, -4]), t("q_cabeca", "y", .26, [0, -4, 0]), t("q_cauda", "rotacao", 1.04, [9, -7, 9])])
+_perfil("correndo", [t(n, "rotacao", .3, [a, b, a]) for n, a, b in (("q_perna1", 46, -30), ("q_perna3", 38, -38), ("q_perna2", -46, 30), ("q_perna4", -38, 38))] + [t("q_tronco", "rotacao", .3, [-5, 5, -5]), t("quatro", "y", .3, [-20, -2, -20]), t("q_cabeca", "x", .3, [12, 0, 12]), t("q_cabeca", "rotacao", .3, [-6, 2, -6]), t("q_cauda", "rotacao", .3, [-44, -58, -44]), t("sombra", "escalaX", .3, [.86, 1, .86])])

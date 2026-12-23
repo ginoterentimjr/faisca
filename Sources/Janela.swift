@@ -406,13 +406,14 @@ final class JanelaChita {
     func moveu() {
         // Você arrastou a chita no meio de um passeio: o lugar novo é o que vale.
         if passeio != nil { passeio?.passos.forEach { $0.cancel() }; passeio = nil; vezDoPasseio += 1; palco.encerrarGesto() }
-        arrastou?(); mudouLugar?()
+        caminharComOArrasto(); arrastou?(); mudouLugar?()
     }
     func deslizar(para o: NSPoint) {
         NSAnimationContext.runAnimationGroup { c in c.duration = 0.34; c.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1); painel.animator().setFrame(NSRect(origin: o, size: painel.frame.size), display: true) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { [weak self] in self?.mudouLugar?() }
     }
     func soltou() {
+        pausaDoArrasto?.cancel(); caminhada = Caminhada(); palco.caminhar(nil)
         trazerParaTela()
         if !espiando { d.set(NSStringFromPoint(painel.frame.origin), forKey: "lugar") } else { painel.setFrameOrigin(NSPoint(x: painel.frame.minX, y: tela.visibleFrame.minY)) }
         if central.ajustes.tamanho != Double(painel.frame.width) { central.ajustes.tamanho = Double(painel.frame.width) }
@@ -484,6 +485,20 @@ final class JanelaChita {
             if afago.passou(x: p.x, y: p.y, em: agora, largura: palco.bounds.width) { afagar(r) }
         } else { afago.saiu() }
         if central.ajustes.olhosSeguem && !noCorpo && palco.limiteQuadros > 0 { palco.olharPara(p) } else { palco.olharPara(nil) }
+    }
+
+    // MARK: Arrasto
+
+    private var caminhada = Caminhada(), pausaDoArrasto: DispatchWorkItem?
+    /// Arrastada para um lado, ela fica de perfil e anda para lá; com pressa, galopa. Dormindo ou espiando, só muda de lugar.
+    private func caminharComOArrasto() {
+        guard !espiando, palco.estado != "dormindo" else { return }
+        let m = NSEvent.mouseLocation; caminhada.passou(x: m.x, y: m.y, em: CACurrentMediaTime())
+        guard caminhada.lado != 0 else { return }
+        palco.caminhar(caminhada.ritmo.rawValue, lado: caminhada.lado)
+        pausaDoArrasto?.cancel()
+        let w = DispatchWorkItem { [weak self] in guard let s = self, s.palco.perfil != nil else { return }; s.caminhada.parou(); s.palco.caminhar(s.caminhada.ritmo.rawValue, lado: s.caminhada.lado) }
+        pausaDoArrasto = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.22, execute: w)
     }
 
     // MARK: Carinho

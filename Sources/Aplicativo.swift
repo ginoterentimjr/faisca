@@ -285,6 +285,15 @@ final class Fotos {
         // Carinho: chegar perto é cumprimento; passar o cursor de um lado para o outro é afago, e cada lugar responde do seu jeito.
         func afagar(_ fx: CGFloat, _ fy: CGFloat, _ vezes: Int) async { for i in 0..<vezes { evento(.mouseMoved, NSPoint(x: f.minX + f.width * (fx + (i % 2 == 0 ? 0.07 : -0.07)), y: f.minY + f.height * fy)); await esperar(0.1) } }
         func longe() async { evento(.mouseMoved, NSPoint(x: 200, y: 400)); await esperar(0.2); evento(.mouseMoved, NSPoint(x: 205, y: 402)); await esperar(1.2); chita.palco.encerrarGesto() }
+        // Arrasto: de perfil, andando para o lado em que você a leva.
+        central.demonstrar("tranquila"); await longe(); let casa = chita.painel.frame.origin; var mao = NSPoint(x: f.midX, y: f.minY + f.height * 0.3)
+        func arrastar(_ dx: CGFloat, _ n: Int, _ s: Double) async { for _ in 0..<n { mao.x += dx; evento(.leftMouseDragged, mao); await esperar(s) } }
+        evento(.mouseMoved, mao); await esperar(0.4); evento(.leftMouseDown, mao); await arrastar(-10, 12, 0.05); foto("arrasto-1")
+        prova("Arrasto: ela fica de perfil e anda para o lado do movimento", chita.palco.perfil == "perfil-andando" && chita.palco.ladoDoPerfil == -1)
+        await arrastar(10, 10, 0.05); foto("arrasto-2"); prova("Arrasto: mudou o lado, ela se vira", chita.palco.perfil != nil && chita.palco.ladoDoPerfil == 1)
+        await esperar(0.6); prova("Arrasto: cursor parado, ela espera de perfil", chita.palco.perfil == "perfil-parada")
+        await arrastar(-60, 8, 0.03); foto("arrasto-3"); prova("Arrasto rápido: ela galopa", chita.palco.perfil == "perfil-correndo")
+        evento(.leftMouseUp, mao); await esperar(0.6); prova("Arrasto: ao soltar, ela volta a ficar de frente", chita.palco.perfil == nil); foto("arrasto-4"); chita.painel.setFrameOrigin(casa); await esperar(0.3)
         central.demonstrar("tranquila"); await longe(); chita.cumprimenta = true; evento(.mouseMoved, NSPoint(x: f.midX, y: f.minY + f.height * 0.72)); await esperar(0.7); foto("carinho-1")
         prova("Mouse: ela percebe quando você chega", chita.palco.gesto?.hasPrefix("ola-") == true); chita.cumprimenta = false
         await longe(); evento(.mouseMoved, NSPoint(x: f.midX, y: f.minY + f.height * 0.72)); await esperar(0.2); evento(.mouseMoved, NSPoint(x: f.midX + 20, y: f.minY + f.height * 0.7)); await esperar(0.3)

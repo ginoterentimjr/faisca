@@ -1,3 +1,4 @@
+- Ao ser arrastada para um lado, a Faísca fica de perfil e anda para lá, de quatro, como chita de verdade. Com pressa, galopa; se você mudar de lado, ela se vira; ao soltar, volta a ficar de frente.
 - A Faísca percebe você: ao chegar com o mouse, ela acena, pula ou inclina a cabeça, curiosa.
 - Carinho, como num bichinho virtual: passe o mouse de um lado para o outro sobre ela, sem clicar. Na cabeça, ela se encosta e ronrona; na barriga, sente cócegas; na cauda, leva um susto. Com bastante carinho, deita de felicidade. Dormindo, sorri sem acordar.
 - Humor leve: ela lembra os carinhos do dia e, depois de dois dias sem, recebe você com festa. Também no botão direito: "Fazer carinho".
