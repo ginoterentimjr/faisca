@@ -46,13 +46,16 @@ final class JanelaTrabalhos {
     private var assinatura: AnyCancellable?, pairando = false
     private(set) var ultimoAberto: String?
     var impedida: () -> Bool = { false }
+    var aoAbrirAlertas: (() -> Void)?
 
     init(central: Central, chita: JanelaChita) {
         self.central = central; self.chita = chita
         var abrir: (Trabalho) -> Void = { _ in }
-        hospedeira = HospedeiraDeToque(rootView: ListaDeTrabalhos(central: central) { abrir($0) }); hospedeira.sizingOptions = [.intrinsicContentSize]
+        var verAlertas: () -> Void = {}
+        hospedeira = HospedeiraDeToque(rootView: ListaDeTrabalhos(central: central, abrir: { abrir($0) }, aoAbrirAlertas: { verAlertas() })); hospedeira.sizingOptions = [.intrinsicContentSize]
         let v = Vidro(raio: 20); v.receber(hospedeira); painel.contentView = v; painel.hasShadow = true; painel.alphaValue = 0
         abrir = { [weak self] t in self?.ultimoAberto = t.id; self?.central.abrir(t); self?.mostrar(false) }
+        verAlertas = { [weak self] in self?.mostrar(false); self?.aoAbrirAlertas?() }
         assinatura = central.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in DispatchQueue.main.async { if self?.pairando == true { self?.arrumar() } } }
     }
     var aVista: Bool { painel.isVisible && painel.alphaValue > 0.1 }
@@ -74,6 +77,7 @@ final class JanelaTrabalhos {
 struct ListaDeTrabalhos: View {
     @ObservedObject var central: Central
     let abrir: (Trabalho) -> Void
+    var aoAbrirAlertas: (() -> Void)? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if !central.trabalhos.isEmpty { titulo("Trabalhando agora", central.trabalhos.count) }
@@ -83,7 +87,7 @@ struct ListaDeTrabalhos: View {
             ForEach(central.prontas) { t in LinhaDeTrabalho(t: t, girando: false) { abrir(t) } }
             if !central.consumos.isEmpty {
                 if !(central.trabalhos.isEmpty && central.prontas.isEmpty) { Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1).padding(.horizontal, 10).padding(.vertical, 6) }
-                PainelDeConsumo(consumos: central.consumos, hoje: central.hoje, andando: central.trabalhos.count, esperando: central.pedidos.filter(\.ehEspera).count)
+                PainelDeConsumo(consumos: central.consumos, hoje: central.hoje, andando: central.trabalhos.count, esperando: central.pedidos.count, aoAbrirAlertas: aoAbrirAlertas)
             }
         }.padding(.horizontal, 8).padding(.vertical, 12).frame(width: 340, alignment: .leading)
     }

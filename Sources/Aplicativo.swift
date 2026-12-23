@@ -24,13 +24,14 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Com pedido em aberto, o clique mostra o pedido. Sem pedido, abre os aplicativos em órbita.
         c.aoClicar = { [weak self] in
             guard let s = self, let b = s.balao else { return }
-            if !s.central.pedidos.isEmpty || s.atualizador.noBalao || s.central.estado == "confusa" { sat.fechar(); b.alternar(); return }
+            if !s.central.pedidos.isEmpty || s.atualizador.noBalao || s.central.estado == "confusa" { sat.fechar(); s.trabalhos?.mostrar(false); b.alternar(); return }
             b.recolher(); s.central.viver("carinho", por: 1.6); sat.alternar()
         }
         c.arrastou = { [weak self] in sat.largarOrigem(); self?.trabalhos?.mostrar(false) }; c.aoMinimizar = { sat.fechar() }
         let tr = JanelaTrabalhos(central: central, chita: c), pr = JanelaProsa(central: central, chita: c); trabalhos = tr; prosa = pr
         chegada = central.pulsar.sink { sat.fechar(); tr.mostrar(false); if pr.aberta { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { pr.arrumar() } } }
         tr.impedida = { [weak self] in self?.balao?.painel.isVisible == true || sat.aberta }
+        tr.aoAbrirAlertas = { [weak self] in self?.verAlerta() }
         c.pairando = { tr.mostrar($0) }; c.vizinho = { tr.aVista ? tr.painel.frame : nil }
         c.conversar = { sat.fechar(); tr.mostrar(false); pr.alternar() }
         c.alertar = { [weak self] in self?.verAlerta() }
