@@ -58,7 +58,7 @@ enum Detector {
         }
         let fim = nos.indices.prefix(240).filter { caixa.isDisjoint(with: cadeia(nos, $0)) }
         let opcoes = fim.filter { nos[$0].papel == "AXRadioButton" || nos[$0].papel == "AXCheckBox" }.count
-        return opcoes >= 2 && fim.contains { i in botao(nos[i]) && nos[i].texto.count <= 24 && fechaPergunta.contains { limpo(nos[i].texto).hasPrefix($0) } }
+        return opcoes >= 2 && fim.contains { i in botao(nos[i]) && nos[i].texto.count <= 24 && !["enviar agora", "send now"].contains(limpo(nos[i].texto)) && fechaPergunta.contains { limpo(nos[i].texto).hasPrefix($0) } }
     }
     /// A leitura começa pelo fim da conversa: um "Pensando…" entre os primeiros itens é da resposta em curso.
     /// O botão de parar que aparece numa linha da lista lateral (ao passar o mouse) é daquela conversa, e não da que está aberta.
@@ -77,6 +77,20 @@ enum Detector {
             if nos[p].papel == "AXLink" || nos[p].papel == "AXRow" || naNavegacao { return p }
         }
         return nil
+    }
+    /// Em algumas listas, o sinal de estado fica ao lado do link da conversa, e não dentro dele. Aqui cada item solto passa a pertencer
+    /// à conversa da sua linha: o grupo mais próximo (até três níveis acima) que contém um único link.
+    static func adotar(_ nos: [NoAX]) -> [NoAX] {
+        var r = nos, links: [Int: [Int]] = [:]
+        for i in nos.indices where nos[i].papel == "AXLink" && nos[i].texto.count > 2 { for p in cadeia(nos, i) { links[p, default: []].append(i) } }
+        for i in nos.indices where nos[i].papel != "AXLink" && links[i] == nil {
+            let acima = cadeia(nos, i)
+            if acima.contains(where: { nos[$0].papel == "AXLink" || nos[$0].sub == "AXLandmarkMain" }) { continue }
+            // Só o item solto mais alto muda de lugar; o que está dentro dele vai junto.
+            guard let pai = acima.first, links[pai] != nil else { continue }
+            if let g = acima.prefix(3).first(where: { links[$0] != nil }), let l = links[g], l.count == 1 { r[i].pai = l[0] }
+        }
+        return r
     }
     /// Indicador de trabalho sem texto: barra de progresso, ícone girando ou pulsando (classes da página).
     static func indicador(_ n: NoAX) -> Bool {
@@ -466,7 +480,8 @@ final class FonteTelas {
         DispatchQueue.main.async { self.leu?(visoes) }
     }
 
-    private func visao(_ nos: [NoAX], lateral: [NoAX], titulo: String, ia: IA, app: String, pid: pid_t, url: URL?, funda: Bool, janela: String) -> Visao {
+    private func visao(_ nos: [NoAX], lateral original: [NoAX], titulo: String, ia: IA, app: String, pid: pid_t, url: URL?, funda: Bool, janela: String) -> Visao {
+        let lateral = Detector.adotar(original)
         let a = Detector.achar(nos)
         // Os botões só são guardados para IAs que aceitam resposta pela Faísca. Os do Claude nunca são.
         let els = ia.soObserva ? nil : a.map { (nos[$0.permitir].el, nos[$0.negar].el) }
@@ -582,6 +597,8 @@ final class FonteTelas {
             if n.papel == "AXStaticText" && txt.isEmpty { continue }
             itens[l]!.append(n.papel.replacingOccurrences(of: "AX", with: "") + (n.sub.isEmpty ? "" : "/" + n.sub.replacingOccurrences(of: "AX", with: "")) + cls + txt)
         }
+        // Primeiro as linhas com algum sinal: são as que explicam o que a Faísca vê.
+        ordem = ordem.filter { !itens[$0]!.isEmpty } + ordem.filter { itens[$0]!.isEmpty }
         return ordem.prefix(14).enumerated().map { k, l in
             let nome = Detector.nomeDaLinha(nos[l].texto), estado = andando.contains(nome) ? " (em andamento)" : esperas.contains(nome) ? " (à sua espera)" : ""
             let raiz = nos[l].papel.replacingOccurrences(of: "AX", with: "") + (nos[l].classes.isEmpty ? "" : "[\(nos[l].classes.aparado(60))]")

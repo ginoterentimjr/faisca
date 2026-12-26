@@ -294,6 +294,14 @@ enum Testes {
         prova("Aprendizado: o que foi aprendido continua depois de fechar a Faísca", AprendizLista.carregar(guarda)["claude"] == ap && ap.resumo.contains("classe.kq-x9"))
         AprendizLista.gravar([:], guarda)
         prova("Aprendizado: esquecer apaga tudo", AprendizLista.carregar(guarda).isEmpty)
+        // Conversa fixada não é conversa à espera (o que acontecia na lista do GPT).
+        var fx = AprendizLista()
+        for _ in 0..<3 { fx.observar(["texto.chat fixado", "rotulo.desafixar chat", "classe.sr-only"], estado: .esperando, origem: .aberta, populacao: []); fx.observar(["classe.h-5", "papel.Group/ApplicationStatus"], estado: .trabalhando, origem: .aberta, populacao: []); fx.observar([], estado: .parada, origem: .aberta, populacao: []) }
+        prova("Aprendizado: conversa fixada não conta como conversa à sua espera", fx.marcas(de: .esperando).isEmpty && fx.marcas(de: .trabalhando) == ["papel.Group/ApplicationStatus"])
+        // O sinal ao lado do link, na mesma linha.
+        let aoLado = Detector.adotar([m("AXGroup", "", -1, sub: "AXLandmarkNavigation"), m("AXGroup", "", 0), m("AXLink", "Proposta da oficina", 1), m("AXGroup", "", 1, cls: "size-2 rounded-full bg-amber-500"), m("AXGroup", "", 0), m("AXLink", "Plano de aula", 4), m("AXGroup", "", 4), m("AXImage", "", 6, cls: "needs-attention"), m("AXGroup", "", 0), m("AXLink", "Agenda de janeiro", 8), m("AXImage", "", 0, cls: "animate-spin")])
+        prova("Lista lateral: o sinal ao lado do nome marca a conversa da própria linha", Detector.emAndamento(aoLado, desde: 0) == ["Proposta da oficina"] && Detector.pedindo(aoLado) == ["Plano de aula"])
+        prova("Espera: mensagem sua na fila não é pergunta do Claude", !Detector.esperando([n("AXButton", "Enviar agora", -1), n("AXCheckBox", "Item um", -1), n("AXCheckBox", "Item dois", -1)]))
         prova("Espera: cartão de pergunta com opções e botão de enviar", Detector.esperando([n("AXButton", "Enviar", -1), n("AXRadioButton", "Sim", -1), n("AXRadioButton", "Não", -1)]) && Detector.esperando([n("AXStaticText", "Needs your input", -1)]) && !Detector.esperando([n("AXButton", "Enviar", -1), n("AXStaticText", "Qual prefere?", -1)]))
         prova("Espera: a fala diz que a IA aguarda resposta, sem falar em autorização", { var p = pedido(Catalogo.claude, "x", canal: .aviso); p = Pedido(id: "espera:claude:c", ia: p.ia, conversaID: "c", conversa: "Plano de aula", texto: p.texto, respostas: [], canal: .aviso, risco: Risco(), endereco: nil, app: nil); return Fala.frase(p, inteira: true) == "Gino, o Claude espera a sua resposta, na conversa Plano de aula." }())
 

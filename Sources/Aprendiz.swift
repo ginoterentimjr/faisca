@@ -69,6 +69,19 @@ struct AprendizLista: Codable, Equatable {
         return x == y || (min(x.count, y.count) >= 8 && (x.hasPrefix(y) || y.hasPrefix(x)))
     }
 
+    /// Marcas que nunca dizem o estado de uma conversa: fixar, arquivar e outros botões da linha, e classes só de medida e posição.
+    /// Valem também para o que já foi aprendido: a Faísca deixa de usar essas marcas sem precisar esquecer o resto.
+    static func neutra(_ marca: String) -> Bool {
+        guard let p = marca.firstIndex(of: ".") else { return false }
+        let tipo = marca[..<p], v = String(marca[marca.index(after: p)...])
+        if tipo == "texto" || tipo == "rotulo" {
+            return ["fixad", "fixar", "pinned", "unpin", "pin ", "arquiv", "archive", "mais aç", "mais opç", "more ", "opções", "options", "renomear", "rename", "excluir", "delete", "compartilh", "share"].contains { v.contains($0) } || v == "pin"
+        }
+        guard tipo == "classe" || tipo == "linha" else { return false }
+        if ["sr-only", "flex", "grid", "block", "inline", "inline-flex", "hidden", "relative", "absolute", "truncate", "group", "grow", "shrink"].contains(v) { return true }
+        return ["flex-", "grid-", "items-", "justify-", "self-", "shrink-", "grow-", "min-w-", "max-w-", "min-h-", "max-h-", "h-", "w-", "p-", "px-", "py-", "pl-", "pr-", "pt-", "pb-", "m-", "mx-", "my-", "ml-", "mr-", "gap-", "size-", "icon-", "select-", "viewport-", "stopatend-", "button-", "text-text", "text-xs", "text-sm", "text-base", "overflow-", "whitespace-", "leading-", "z-"].contains { v.hasPrefix($0) }
+    }
+
     // MARK: Aprendizado
 
     mutating func observar(_ marcas: Set<String>, estado: Estado, origem: Origem, populacao: [Set<String>]) {
@@ -90,7 +103,7 @@ struct AprendizLista: Codable, Equatable {
             // A linha da conversa aberta tem também as marcas de "selecionada": só as paradas da mesma origem as separam.
             guard let cs = contagens[o.rawValue + "." + s.rawValue], cs.total >= 2,
                   let cp = contagens[o.rawValue + "." + Estado.parada.rawValue], cp.total >= (o == .aberta ? 2 : 1) else { continue }
-            for (t, n) in cs.marcas where n >= 2 && Double(n) >= Double(cs.total) * 0.6 && Double(cp.marcas[t] ?? 0) <= Double(cp.total) * 0.2 { r.insert(t) }
+            for (t, n) in cs.marcas where n >= 2 && Double(n) >= Double(cs.total) * 0.6 && Double(cp.marcas[t] ?? 0) <= Double(cp.total) * 0.2 && !Self.neutra(t) { r.insert(t) }
         }
         return r
     }
@@ -109,6 +122,8 @@ struct AprendizLista: Codable, Equatable {
             if ne >= 0.6, proprias.isEmpty ? ne > nt : !l.marcas.isDisjoint(with: proprias) { if !es.contains(l.nome) { es.append(l.nome) } }
             else if nt >= 0.6 { if !tr.contains(l.nome) { tr.append(l.nome) } }
         }
+        // Muitas conversas à espera de uma só vez é marca mal aprendida, e não um aviso.
+        if es.count > 8, Double(es.count) > Double(linhas.count) * 0.2 { es = [] }
         return (tr, es)
     }
 

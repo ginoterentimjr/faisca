@@ -1,3 +1,5 @@
+- Leitura das conversas mais fiel: conversa fixada no GPT não é mais tratada como conversa à sua espera, e a sua mensagem na fila do Claude não vira aviso de pergunta.
+- Na lista lateral, a Faísca passa a ler também o sinal que fica ao lado do nome da conversa.
 - Ao ser arrastada para um lado, a Faísca fica de perfil e anda para lá, de quatro, como chita de verdade. Com pressa, galopa; se você mudar de lado, ela se vira; ao soltar, volta a ficar de frente.
 - A Faísca percebe você: ao chegar com o mouse, ela acena, pula ou inclina a cabeça, curiosa.
 - Carinho, como num bichinho virtual: passe o mouse de um lado para o outro sobre ela, sem clicar. Na cabeça, ela se encosta e ronrona; na barriga, sente cócegas; na cauda, leva um susto. Com bastante carinho, deita de felicidade. Dormindo, sorri sem acordar.
