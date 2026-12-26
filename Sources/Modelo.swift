@@ -19,6 +19,7 @@ enum Catalogo {
     /// Dante, o agente de operações: fala com você pelo canal de avisos dele.
     static let dante = IA(id: "dante", nome: "Dante", cor: 0x7C5E25, apps: [], sites: [])
     static let outras: [IA] = [
+        IA(id: "muse", nome: "Muse", cor: 0x2A5C9A, apps: ["muse", "meta muse"], sites: ["muse.ai"]),
         IA(id: "gemini", nome: "Gemini", cor: 0x35608F, apps: ["gemini", "antigravity"], sites: ["gemini.google.com"]),
         IA(id: "perplexity", nome: "Perplexity", cor: 0x1F7A7A, apps: ["perplexity", "comet"], sites: ["perplexity.ai"]),
         IA(id: "copilot", nome: "Copilot", cor: 0x4D4E8A, apps: ["copilot", "microsoft 365 copilot"], sites: ["copilot.microsoft.com", "m365.cloud.microsoft"]),

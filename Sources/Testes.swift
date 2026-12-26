@@ -294,6 +294,11 @@ enum Testes {
         prova("Aprendizado: o que foi aprendido continua depois de fechar a Faísca", AprendizLista.carregar(guarda)["claude"] == ap && ap.resumo.contains("classe.kq-x9"))
         AprendizLista.gravar([:], guarda)
         prova("Aprendizado: esquecer apaga tudo", AprendizLista.carregar(guarda).isEmpty)
+        // Muse, o agente da Meta
+        let muse = Catalogo.porID("muse")
+        prova("Muse: reconhecido pelo aplicativo do Mac e pelo endereço", muse != nil && Catalogo.porApp("Muse") == muse && Catalogo.porSite("muse.ai") == muse && Catalogo.porSite("www.muse.ai") == muse && Catalogo.porSite("amuse.ai") == nil)
+        prova("Muse: vem ligado e pode ser desligado nos Ajustes", { var a = Ajustes(); let antes = a.ligada(muse!); a.ligadas["muse"] = false; return antes && !a.ligada(muse!) }())
+        prova("Muse: as notificações do Mac chegam com o nome dele", MonitorNotificacoesMac.ia(bundleID: "com.meta.muse") == muse && MonitorNotificacoesMac.ia(bundleID: "com.exemplo.museu") == nil)
         // Conexões que expiram
         var vg = VigiaDeConexoes(), nAvisos = 0, minutoDoAviso = 0; let v0 = Date(timeIntervalSince1970: 3_000_000)
         for k in 1...60 { if vg.ver([.claude], agora: v0 + Double(k * 60)).avisar == [.claude] { nAvisos += 1; minutoDoAviso = k } }

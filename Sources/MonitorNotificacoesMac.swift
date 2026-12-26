@@ -188,6 +188,8 @@ final class MonitorNotificacoesMac: @unchecked Sendable {
         if b.contains("gemini") { return Catalogo.porID("gemini") }
         if b.contains("perplexity") { return Catalogo.porID("perplexity") }
         if b.contains("cursor") { return Catalogo.porID("cursor") }
+        // Só a palavra inteira: "com.exemplo.museu" não é o Muse.
+        if b.split(separator: ".").contains("muse") { return Catalogo.porID("muse") }
         for nome in extras where b.contains(nome.lowercased()) { return Catalogo.extra(nome) }
         return nil
     }
