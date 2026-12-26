@@ -133,7 +133,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             UNNotificationCategory(identifier: "observa", actions: [UNNotificationAction(identifier: "abrir", title: "Abrir a conversa", options: .foreground)], intentIdentifiers: []),
         ])
         conferirLigacoes(); aplicarAjustes()
-        if !demonstracao { Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.atualizarConsumo(); self?.gravarDiagnostico(); self?.atualizarMural() } }; DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.atualizarConsumo(forcar: true) } }
+        if !demonstracao { Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.atualizarConsumo(); self?.gravarDiagnostico(); self?.atualizarMural(); self?.vigiarConexoes() } }; DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.atualizarConsumo(forcar: true) } }
         relogio = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.ciclo() } }
         relogio?.tolerance = 1.5
     }
@@ -622,6 +622,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         if case .gancho(let fd) = p.canal, let i = pedidos.firstIndex(where: { $0.id == p.id }) { ganchos.responder(fd, "nenhuma"); pedidos[i].canal = .aviso; pedidos[i].respostas = ["Responder no \(pedidos[i].app ?? pedidos[i].ia.nome)"] }
         guard !demonstracao else { return }
         voz.calar()
+        if case .dante(let r) = p.canal, r.conexao { visto(p); abrirConexoes?(); return }
         if case .dante(let r) = p.canal { if let u = r.ver { NSWorkspace.shared.open(u) } else { visto(p) }; return }
         if case .navegador(let tabId, _, _) = p.canal {
             ponte.enfileirarComando(tabId: tabId, url: p.endereco?.absoluteString ?? "", acao: "focus")
@@ -687,8 +688,8 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.conferirDante() }
     }
     private func guardar(_ r: RecadoDante) { recadosQuietos.insert(r, at: 0); if recadosQuietos.count > 30 { recadosQuietos.removeLast() } }
-    nonisolated static func pedido(_ r: RecadoDante) -> Pedido {
-        Pedido(id: "dante:" + r.id, ia: Catalogo.dante, conversaID: r.titulo, conversa: r.titulo, texto: r.texto, respostas: r.acoes.map(\.rotulo), canal: .dante(r), desde: r.quando, risco: Risco(), endereco: r.ver, app: nil)
+    nonisolated static func pedido(_ r: RecadoDante, ia: IA = Catalogo.dante) -> Pedido {
+        Pedido(id: "dante:" + r.id, ia: ia, conversaID: r.titulo, conversa: r.titulo, texto: r.texto, respostas: r.acoes.map(\.rotulo), canal: .dante(r), desde: r.quando, risco: Risco(), endereco: r.ver, app: nil)
     }
     /// Mostra no balão os informes guardados, sem som nem voz.
     func verRecados(_ r: RecadoDante? = nil) {
@@ -776,6 +777,47 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         // Só o aviso mais próximo de cada compromisso: quem abre a Faísca na hora não ouve o "daqui a 10 minutos".
         var vistos = Set<String>()
         for v in l.sorted(by: { $0.minutos < $1.minutos }) where vistos.insert(v.c.id).inserted { receber(v.c.recado(v.chave, minutos: v.minutos, agora: agora)) }
+    }
+
+    // MARK: Conexões que expiram
+
+    /// Abre Ajustes, Conexões: é lá que você reconecta. A Faísca nunca digita senha nem entra na sua conta.
+    var abrirConexoes: (() -> Void)?
+    private var vigia = VigiaDeConexoes(), religouDante = Date.distantPast
+    /// As ligações paradas neste momento, só entre as que você já tinha configurado.
+    private func conexoesCaidas(_ agora: Date) -> Set<Conexao> {
+        var r = Set<Conexao>()
+        let s = sessoesClaudeAPI.resumoDiagnostico
+        if ajustes.ligada(Catalogo.claude), s.contains("token expirado") || s.contains("(HTTP 401)") { r.insert(.claude) }
+        if manusComChave, ajustes.ligada(Catalogo.manus), situacaoManus?.hasPrefix("O Manus recusou") == true { r.insert(.manus) }
+        if ajustes.ligada(Catalogo.dante) {
+            // O canal dá sinal a cada 45 segundos: cinco minutos sem nada é conexão caída, mesmo que pareça aberta.
+            if danteComCanal, agora.timeIntervalSince(FonteDante.ultimoSinal ?? .distantPast) > 300 { r.insert(.danteCanal) }
+            if danteComChave, dante.chaveRecusada { r.insert(.danteChave) }
+        }
+        // Permissões do Mac: só avisa quem já teve e perdeu.
+        for (c, tem) in [(Conexao.acessibilidade, temAcessibilidade), (.notificacoes, notificacoesMacAtivas)] {
+            let k = "jaTeve." + c.rawValue
+            if tem { if !d.bool(forKey: k) { d.set(true, forKey: k) } } else if d.bool(forKey: k) { r.insert(c) }
+        }
+        return r
+    }
+    private func vigiarConexoes() {
+        guard !demonstracao else { return }
+        let agora = Date(), caidas = conexoesCaidas(agora)
+        if caidas.contains(.danteCanal), agora.timeIntervalSince(religouDante) > 300 { religouDante = agora; dante.ligar() }
+        vigia.avisadas = (d.dictionary(forKey: "conexoesAvisadas") as? [String: Date]) ?? [:]
+        let v = vigia.ver(caidas, agora: agora)
+        d.set(vigia.avisadas, forKey: "conexoesAvisadas")
+        for c in v.voltaram { sair("dante:" + c.recadoID, nil, festa: false); recadosQuietos.removeAll { $0.id == c.recadoID }; dizer(c.voltou) }
+        for c in v.avisar { avisarConexao(c, agora) }
+    }
+    private func avisarConexao(_ c: Conexao, _ agora: Date) {
+        let r = c.recado(agora), regra = ajustes.regra(r.aviso), p = Self.pedido(r, ia: c.ia)
+        guard !pedidos.contains(where: { $0.id == p.id }) else { return }
+        guard regra.quando != .guardar else { recadosQuietos.removeAll { $0.id == r.id }; guardar(r); return }
+        pedidos.append(p); ultimoLembrete = agora
+        if !emSilencio { anunciar(p, regra) }
     }
 
     // MARK: Conversas silenciadas
@@ -899,7 +941,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         guard ajustes.notificacao, !demonstracao else { return }
         let c = UNMutableNotificationContent()
         c.title = "\(p.ia.nome) espera a sua \(p.ehEspera ? "resposta" : "autorização")"; c.subtitle = p.conversa
-        if case .dante(let r) = p.canal { c.title = r.compromisso ? "Agenda" : "Dante · \(r.tipo.nome)" }
+        if case .dante(let r) = p.canal { c.title = r.conexao ? "Reconectar" : r.compromisso ? "Agenda" : "Dante · \(r.tipo.nome)" }
         let humano = isDante(p) || p.ehEspera ? nil : Traducao.frase(p.texto, ia: p.ia)
         c.body = (humano.map { $0 + "\n" } ?? "") + p.texto.aparado(humano == nil ? 300 : 200) + (p.risco.assuntos.isEmpty ? "" : "\n" + p.risco.frase)
         c.categoryIdentifier = p.podeAutorizar && p.podeRecusar ? "responde" : "observa"; c.threadIdentifier = p.ia.id
@@ -1414,6 +1456,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         case let c where c.hasPrefix("dante-"): pedidos = [Self.pedido(RecadoDante.exemplo(RecadoDante.Tipo(rawValue: String(c.dropFirst(6))) ?? .aviso))]; if c == "dante-erro" { momento = "brava" }
         case "traducao": pedidos = [p(Catalogo.gpt, "Organização das planilhas", "Executar no terminal: rm -rf ~/Documents/Propostas/antigas (Remove old drafts)", .gancho(9), ["Autorizar", "Recusar"], min: 1)]
         case "compromisso": let c = Compromisso(id: "c1", titulo: "Alinhamento com a equipe do cliente", inicio: Date().addingTimeInterval(600), fim: nil, local: "", link: URL(string: "https://us02web.zoom.us/j/123"), diaInteiro: false); pedidos = [Self.pedido(c.recado("c1|x|antes", minutos: 10))]
+        case "conexao": pedidos = [Self.pedido(Conexao.claude.recado(), ia: Catalogo.claude)]
         case "brava": momento = cena
         case "trabalhando", "prontas":
             for (i, (ia, t)) in [(Catalogo.claude, "Relatório do trimestre"), (Catalogo.manus, "Agenda de janeiro"), (Catalogo.gpt, "Organização das planilhas")].enumerated() { let d = Date().addingTimeInterval(Double(-260 + i * 100)); trabalhando["tela:\(i)"] = d; detalhes["tela:\(i)"] = Trabalho(id: "tela:\(i)", ia: ia, titulo: t, app: nil, endereco: nil, desde: d) }

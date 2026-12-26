@@ -294,6 +294,17 @@ enum Testes {
         prova("Aprendizado: o que foi aprendido continua depois de fechar a Faísca", AprendizLista.carregar(guarda)["claude"] == ap && ap.resumo.contains("classe.kq-x9"))
         AprendizLista.gravar([:], guarda)
         prova("Aprendizado: esquecer apaga tudo", AprendizLista.carregar(guarda).isEmpty)
+        // Conexões que expiram
+        var vg = VigiaDeConexoes(), nAvisos = 0, minutoDoAviso = 0; let v0 = Date(timeIntervalSince1970: 3_000_000)
+        for k in 1...60 { if vg.ver([.claude], agora: v0 + Double(k * 60)).avisar == [.claude] { nAvisos += 1; minutoDoAviso = k } }
+        prova("Conexões: acesso expirado avisa uma vez só, depois de dez minutos", nAvisos == 1 && minutoDoAviso == 10)
+        let volta1 = vg.ver([], agora: v0 + 61 * 60)
+        prova("Conexões: ao reconectar, o aviso sai e uma nova queda volta a avisar", volta1.voltaram == [.claude] && vg.avisadas.isEmpty && (1...10).map { vg.ver([.claude], agora: v0 + Double((61 + $0) * 60)).avisar }.last == [.claude])
+        var vd = VigiaDeConexoes(); vd.avisadas = ["manus": v0]
+        prova("Conexões: sem reconectar, o aviso se repete só no dia seguinte", (1...5).allSatisfy { vd.ver([.manus], agora: v0 + Double($0 * 60)).avisar.isEmpty } && (0..<2).map { vd.ver([.manus], agora: v0 + 25 * 3600 + Double($0 * 60)).avisar }.last == [.manus])
+        var vs = VigiaDeConexoes(); for k in 1...9 { _ = vs.ver([.claude], agora: v0 + Double(k * 60)) }
+        prova("Conexões: depois de o Mac dormir, a contagem recomeça", vs.ver([.claude], agora: v0 + 5 * 3600).avisar.isEmpty)
+        prova("Conexões: todo aviso entra em Problemas, com fala e destino próprios", Conexao.allCases.allSatisfy { let r = $0.recado(); return r.aviso == .problema && r.tipo == .aviso && r.conexao && r.fala?.hasPrefix("Gino, ") == true && !r.texto.contains("—") })
         // Conversa fixada não é conversa à espera (o que acontecia na lista do GPT).
         var fx = AprendizLista()
         for _ in 0..<3 { fx.observar(["texto.chat fixado", "rotulo.desafixar chat", "classe.sr-only"], estado: .esperando, origem: .aberta, populacao: []); fx.observar(["classe.h-5", "papel.Group/ApplicationStatus"], estado: .trabalhando, origem: .aberta, populacao: []); fx.observar([], estado: .parada, origem: .aberta, populacao: []) }

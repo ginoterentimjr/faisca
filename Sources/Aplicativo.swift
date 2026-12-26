@@ -20,6 +20,7 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let c = JanelaChita(central: central) else { NSLog("Faísca: recursos ausentes"); NSApp.terminate(nil); return }
         chita = c; c.menu = { [weak self] in self?.montarMenu() ?? NSMenu() }; c.abrirAjustes = { [weak self] in self?.abrirAjustes() }
         balao = JanelaBalao(central: central, atualizador: atualizador, chita: c) { [weak self] in self?.abrirAjustes() }
+        central.abrirConexoes = { [weak self] in self?.abrirAjustes(.ias) }
         let sat = JanelaSatelites(central: central, chita: c); satelites = sat
         // Com pedido em aberto, o clique mostra o pedido. Sem pedido, abre os aplicativos em órbita.
         c.aoClicar = { [weak self] in
@@ -84,6 +85,7 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func itensDoPedido(_ p: Pedido) -> [NSMenuItem] {
         let c = central; var l: [NSMenuItem] = []
         if case .dante(let r) = p.canal {
+            if r.conexao { return [faz("Reconectar", icone: "point.3.connected.trianglepath.dotted") { c.abrir(p) }, faz("Agora não", icone: "eye.slash") { c.visto(p) }] }
             for a in r.botoes { l.append(faz(a.rotulo, icone: "arrowshape.turn.up.left") { c.responderDante(p, a.endereco, rotulo: a.rotulo) }) }
             l.append(faz("Responder no balão", icone: "text.bubble") { [weak self] in self?.chita?.restaurar(); self?.balao?.abrir() })
             if r.ver != nil { l.append(faz("Abrir a página", icone: "arrow.up.forward.app") { c.abrir(p) }) }
@@ -225,7 +227,7 @@ final class Fotos {
             func esperar(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
             await esperar(1.5)
             for c in ["tranquila", "manus", "claude", "varios", "trabalhando", "dormindo", "comemorando", "carinho"] { central.demonstrar(c); if ["manus", "claude", "varios"].contains(c) { central.pulsar.send(); balao.abrir() }; await esperar(1.3); foto(c); if ["chamando", "manus", "comemorando", "dormindo"].contains(c) { for q in 2...4 { await esperar(0.35); foto("\(c)-\(q)") } } }
-            for c in ["brava", "espera", "compromisso", "traducao"] + RecadoDante.Tipo.allCases.map({ "dante-" + $0.rawValue }) { balao.recolher(); central.demonstrar(c); if c != "brava" { central.pulsar.send(); balao.abrir() }; await esperar(1.6); foto(c) }
+            for c in ["brava", "espera", "compromisso", "conexao", "traducao"] + RecadoDante.Tipo.allCases.map({ "dante-" + $0.rawValue }) { balao.recolher(); central.demonstrar(c); if c != "brava" { central.pulsar.send(); balao.abrir() }; await esperar(1.6); foto(c) }
             balao.recolher(); central.demonstrar("tranquila"); chita.controlesVisiveis(); await esperar(0.6); foto("controles")
             central.demonstrar("tranquila"); chita.minimizar(); await esperar(1.6); foto("espiando"); chita.restaurar(); await esperar(0.8)
 
@@ -393,6 +395,10 @@ final class Fotos {
         }
         central.demonstrar("dante-aviso"); central.pulsar.send(); balao.abrir(); await esperar(0.7); foto("dante-descartar")
         if let pd = central.pedidos.first { central.descartar(pd); await esperar(0.3); prova("Recado do Dante: Descartar tira o aviso", central.pedidos.isEmpty) }
+        // Acesso expirado: o botão abre as Conexões e o aviso sai.
+        central.demonstrar("conexao"); var foiAConexoes = false; let abrirCx = central.abrirConexoes; central.abrirConexoes = { foiAConexoes = true }
+        if let pc = central.pedidos.first { central.abrir(pc); await esperar(0.2); prova("Conexão expirada: Reconectar abre Ajustes, Conexões", foiAConexoes && central.pedidos.isEmpty) }
+        central.abrirConexoes = abrirCx
         central.demonstrar("claude"); central.ouviu("autorizar", "Relatório do trimestre"); await esperar(3.4); prova("Resposta falada: pedido do Claude é só aberto, sem resposta pela voz", central.pedidos.count == 1 && central.escolha == nil)
         central.demonstrar("tranquila"); balao.recolher(); await esperar(0.4)
         // Botão direito: o menu abre num laço próprio; a foto é tirada com ele aberto.

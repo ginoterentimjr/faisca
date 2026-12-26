@@ -252,7 +252,7 @@ struct BalaoView: View {
                 Image(systemName: r.tipo.simbolo).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).frame(width: 36, height: 36).background(Circle().fill(cor))
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
-                        Text(r.compromisso ? "AGENDA" : "DANTE · " + r.tipo.nome.uppercased()).font(GT.fonte(11, .forte)).tracking(1.1).foregroundStyle(cor).fixedSize()
+                        Text(r.conexao ? "CONEXÃO · " + p.ia.nome.uppercased() : r.compromisso ? "AGENDA" : "DANTE · " + r.tipo.nome.uppercased()).font(GT.fonte(11, .forte)).tracking(1.1).foregroundStyle(cor).fixedSize()
                         Spacer(minLength: 4)
                         TimelineView(.periodic(from: .now, by: 30)) { _ in Text(Self.ha(p.desde)).font(GT.fonte(12)).foregroundStyle(GT.suave).fixedSize() }
                     }
@@ -272,6 +272,12 @@ struct BalaoView: View {
         }
     }
     @ViewBuilder private func acoesDoRecado(_ p: Pedido, _ r: RecadoDante, _ envio: Bool) -> some View {
+        if r.conexao {
+            Button("Reconectar") { central.abrir(p) }.buttonStyle(BotaoPrincipal())
+            discreto("Agora não") { central.visto(p) }.help("A Faísca volta a avisar amanhã, se ainda for preciso")
+        } else { acoesComuns(p, r, envio) }
+    }
+    @ViewBuilder private func acoesComuns(_ p: Pedido, _ r: RecadoDante, _ envio: Bool) -> some View {
         if r.acoes.isEmpty { Button("Entendi") { central.visto(p) }.buttonStyle(BotaoPrincipal()) }
         if r.ver != nil && r.respostaLivre == nil {
             if r.botoes.isEmpty && !r.acoes.isEmpty { Button(r.compromisso ? r.acoes[0].rotulo : "Abrir a página") { central.abrir(p) }.buttonStyle(BotaoPrincipal()) } else { discreto("Abrir a página") { central.abrir(p) } }
@@ -282,7 +288,7 @@ struct BalaoView: View {
         if envio { ProgressView().controlSize(.small) }
     }
     @ViewBuilder private func redondosDoRecado(_ p: Pedido, _ r: RecadoDante) -> some View {
-        if r.respostaLivre == nil { redondo("square.and.pencil", "Escrever ao Dante sobre este aviso", cheio: central.escrevendo.contains(p.id)) { central.alternarEscrita(p) } }
+        if r.respostaLivre == nil && !r.conexao { redondo("square.and.pencil", "Escrever ao Dante sobre este aviso", cheio: central.escrevendo.contains(p.id)) { central.alternarEscrita(p) } }
         conversaPorVoz(p)
     }
     /// O campo para escrever ao Dante sobre um recado que não tem resposta própria: o texto segue como pedido, com o assunto do recado.

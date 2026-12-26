@@ -180,9 +180,14 @@ final class FonteDante {
         var r = URLRequest(url: u); r.httpMethod = metodo; r.setValue("Bearer \(k)", forHTTPHeaderField: "Authorization"); r.setValue("application/json", forHTTPHeaderField: "Accept")
         if let corpo { r.setValue("application/json", forHTTPHeaderField: "Content-Type"); r.httpBody = try? JSONSerialization.data(withJSONObject: corpo) }
         guard let (d, resp) = try? await resposta.data(for: r), let cod = (resp as? HTTPURLResponse)?.statusCode else { return nil }
+        // Só a chave guardada conta: uma chave em teste não muda a situação.
+        if chave == nil, cod == 401 || (200..<300).contains(cod) { await MainActor.run { self.chaveRecusada = cod == 401 } }
         return (cod, d)
     }
     private static func campos(_ d: Data) -> [String: Any] { (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] ?? [:] }
+
+    /// O serviço do Dante recusou a chave guardada na última consulta.
+    @MainActor private(set) var chaveRecusada = false
 
     enum Teste { case ok, recusada, semConexao }
     func testar(_ chave: String) async -> Teste {

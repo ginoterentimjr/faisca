@@ -1,3 +1,5 @@
+- Aviso de acesso expirado: quando a conta do Claude, a chave do Manus, o canal ou a chave do Dante ou uma permissão do Mac deixa de valer, a Faísca avisa qual foi, e o botão Reconectar abre o lugar certo em Ajustes. Avisa uma vez e só repete no dia seguinte, se ainda for preciso.
+- Canal do Dante: se a conexão cair em silêncio, a Faísca percebe em cinco minutos e religa sozinha.
 - Leitura das conversas mais fiel: conversa fixada no GPT não é mais tratada como conversa à sua espera, e a sua mensagem na fila do Claude não vira aviso de pergunta.
 - Na lista lateral, a Faísca passa a ler também o sinal que fica ao lado do nome da conversa.
 - Ao ser arrastada para um lado, a Faísca fica de perfil e anda para lá, de quatro, como chita de verdade. Com pressa, galopa; se você mudar de lado, ela se vira; ao soltar, volta a ficar de frente.
