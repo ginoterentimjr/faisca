@@ -619,10 +619,10 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
 
     /// Abre a conversa na própria IA. No Codex, devolve a pergunta para ele mostrar.
     func abrir(_ p: Pedido) {
+        if case .dante(let r) = p.canal, r.conexao { visto(p); abrirConexoes?(); return }
         if case .gancho(let fd) = p.canal, let i = pedidos.firstIndex(where: { $0.id == p.id }) { ganchos.responder(fd, "nenhuma"); pedidos[i].canal = .aviso; pedidos[i].respostas = ["Responder no \(pedidos[i].app ?? pedidos[i].ia.nome)"] }
         guard !demonstracao else { return }
         voz.calar()
-        if case .dante(let r) = p.canal, r.conexao { visto(p); abrirConexoes?(); return }
         if case .dante(let r) = p.canal { if let u = r.ver { NSWorkspace.shared.open(u) } else { visto(p) }; return }
         if case .navegador(let tabId, _, _) = p.canal {
             ponte.enfileirarComando(tabId: tabId, url: p.endereco?.absoluteString ?? "", acao: "focus")
