@@ -349,7 +349,10 @@ enum Testes {
 
         // Aplicativos em órbita
         prova("Órbita: satélites à mesma distância e sem sobreposição", { let r = Orbita.raio(chita: CGSize(width: 200, height: 221), quantos: 10, tela: CGSize(width: 1440, height: 870)), p = (0..<10).map { Orbita.ponto($0, de: 10, fase: 0.7, raio: r) }; return p.allSatisfy { abs(hypot($0.x, $0.y) - r) < 0.01 } && (0..<10).allSatisfy { hypot(p[$0].x - p[($0 + 1) % 10].x, p[$0].y - p[($0 + 1) % 10].y) > 70 } }())
-        prova("Órbita: todos os aplicativos cabem sem se encobrir, mesmo com um em destaque", { let n = Satelite.padrao.count, r = Orbita.raio(chita: CGSize(width: 200, height: 221), quantos: n, tela: CGSize(width: 1440, height: 870)), l = JanelaSatelites.lado; return 2 * r * sin(.pi / CGFloat(n)) > l * (1.32 + 1.08) / 2 }())
+        let quantos = Satelite.padrao.count, raioCheio = Orbita.raio(chita: CGSize(width: 200, height: 221), quantos: quantos, tela: CGSize(width: 1440, height: 870))
+        let meioAngulo = Double.pi / Double(quantos), entreVizinhos: Double = 2 * Double(raioCheio) * sin(meioAngulo)
+        let ocupado: Double = Double(JanelaSatelites.lado) * 1.2 // um em destaque (1,32) ao lado do vizinho (1,08)
+        prova("Órbita: \(quantos) aplicativos sem se encobrir, mesmo com um em destaque", entreVizinhos > ocupado)
         prova("Satélites: Links abre o painel do encurtador", { let s = Satelite.padrao.filter { $0.id == "links" }; return s.count == 1 && s[0].pacote == nil && s[0].icone == "links" && s[0].endereco.flatMap(Satelite.pagina)?.absoluteString == "https://restored-salmon-tiger-05.hostingersite.com/painel" }())
         prova("Satélites: Links chega a quem já tinha a órbita organizada", { let antes = Satelite.padrao.filter { $0.id != "links" }; return Satelite.juntar(antes, conhecidos: Set(antes.map(\.id))).map(\.id) == antes.map(\.id) + ["links"] }())
         prova("Órbita: cabe inteira na tela, mesmo com a chita no canto", { let v = CGRect(x: 0, y: 70, width: 1440, height: 800), c = Orbita.centro(CGPoint(x: 1400, y: 90), raio: 160, tela: v); return v.insetBy(dx: 219, dy: 219).contains(c) }())
