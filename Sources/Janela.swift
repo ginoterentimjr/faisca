@@ -165,15 +165,17 @@ final class JanelaChita {
     nonisolated static let historias = ["bote", "borboleta", "novelo", "chuva", "vagalumes", "bolha", "soneca", "pesca", "disco", "presente", "cafe", "balao", "sol", "neve", "pipa", "musica",
         "flor", "peixe", "cartola", "estrela", "corrida", "biscoito", "fantasma",
         "vidro", "canetao", "postits", "faxina", "lampada", "tomada", "mosca",
-        "lambe", "tedio", "lista", "bilhete", "moeda", "placa", "mba"].map { "historia-" + $0 } + cinquenta + travessuras
+        "lambe", "tedio", "lista", "bilhete", "moeda", "placa", "mba"].map { "historia-" + $0 } + cinquenta + vinte + travessuras
     /// O segundo repertório: instinto de chita, vida de robô, o escritório, aventuras, humor e afeto.
     nonisolated static let cinquenta = ["rabo", "unhas", "caixa", "laser", "copo", "espirro", "almofada", "rugido", "reflexo", "arvore", "engrenagens", "carga", "sinal", "recibo", "curto", "oleo", "aspirador", "saudade", "mini", "carimbo", "notebook", "grafico", "mudo", "papelada", "feito", "torre", "sineta", "malabarismo", "gravata", "horta", "astronauta", "paraquedas", "surfe", "detetive", "toca", "portal", "ninja", "escalada", "acampamento", "mergulho", "pipoca", "retrato", "beijo", "trofeu", "samba", "oferta", "ninho", "ioga", "campeao", "festa"].map { "historia-" + $0 }
+    /// As vinte de dezembro: esporte, música, comida, aventura e jogos.
+    nonisolated static let vinte = ["corda", "bambole", "basquete", "violao", "balanco", "boxe", "haltere", "chiclete", "sorvete", "ventania", "patinhos", "xadrez", "alvo", "telescopio", "foguete", "pizza", "aviaozinho", "tesouro", "cubo", "panqueca"].map { "historia-" + $0 }
     /// As cenas em que a janela corre com ela: atravessa a tela, ou some por um lado e espia por uma borda.
     nonisolated static let travessuras = ["disparada-dir", "disparada-esq", "susto-esq", "susto-dir", "susto-topo"].map { "historia-" + $0 }
     nonisolated static let gestos = ["gesto-sentada", "gesto-foco", "gesto-alongar", "gesto-vigia", "gesto-passeio"]
     /// O elenco do momento: vagalumes, estrela cadente e fantasma só à noite, sol só de dia; trabalhando, ela não cochila.
     nonisolated static func elenco(trabalhando: Bool, hora: Int) -> [String] {
-        let fora: Set<String> = (6..<18).contains(hora) ? ["historia-vagalumes", "historia-estrela", "historia-fantasma"] : ["historia-sol"]
+        let fora: Set<String> = (6..<18).contains(hora) ? ["historia-vagalumes", "historia-estrela", "historia-fantasma", "historia-telescopio"] : ["historia-sol"]
         // As escritas ficam fora do sorteio: elas têm a própria hora de voltar.
         return (historias + gestos).filter { !escritas.contains($0) && $0 != "historia-festa" && !fora.contains($0) && !($0 == "historia-soneca" && trabalhando) }
     }

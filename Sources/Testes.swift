@@ -298,6 +298,11 @@ enum Testes {
         let muse = Catalogo.porID("muse")
         prova("Muse: reconhecido pelo aplicativo do Mac e pelo endereço", muse != nil && Catalogo.porApp("Muse") == muse && Catalogo.porSite("muse.ai") == muse && Catalogo.porSite("www.muse.ai") == muse && Catalogo.porSite("amuse.ai") == nil)
         prova("Muse: vem ligado e pode ser desligado nos Ajustes", { var a = Ajustes(); let antes = a.ligada(muse!); a.ligadas["muse"] = false; return antes && !a.ligada(muse!) }())
+        prova("Muse: aparece no menu do automático, com pagamentos e senhas sempre à sua espera", {
+            guard ServicoResposta.iasComAutonomiaTotal.contains(muse!) else { return false }
+            let regra = [Autonomia(iaID: "muse", conversaID: nil, titulo: "Todas as conversas", ate: nil)]
+            func d(_ t: String) -> Autonomias.Decisao { Autonomias.decidir(pedido(muse!, t, canal: .tela(0, permite: true, nega: true)), lista: regra, sempre: []) }
+            if case .reter = d("Permitir a compra de dois livros por R$ 120?"), d("Permitir que o Muse organize a pasta de fotos?") == .autorizar { return true }; return false }())
         prova("Muse: as notificações do Mac chegam com o nome dele", MonitorNotificacoesMac.ia(bundleID: "com.meta.muse") == muse && MonitorNotificacoesMac.ia(bundleID: "com.exemplo.museu") == nil)
         // Conexões que expiram
         var vg = VigiaDeConexoes(), nAvisos = 0, minutoDoAviso = 0; let v0 = Date(timeIntervalSince1970: 3_000_000)

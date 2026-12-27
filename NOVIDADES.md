@@ -1,3 +1,5 @@
+- Vinte animações novas: pular corda, bambolê, basquete, violão, balanço, saco de boxe, halteres, chiclete, sorvete, ventania, patinhos, xadrez, dardos, telescópio (só à noite), foguete, pizza, aviãozinho de papel, mapa do tesouro, cubo mágico e panqueca.
+- Muse no menu do automático, com pagamentos, compras e senhas sempre à espera da sua resposta.
 - Muse, o agente pessoal da Meta: a Faísca passa a acompanhar o aplicativo do Mac e a página muse.ai, e avisa quando ele trabalha, termina ou espera por você.
 - Aviso de acesso expirado: quando a conta do Claude, a chave do Manus, o canal ou a chave do Dante ou uma permissão do Mac deixa de valer, a Faísca avisa qual foi, e o botão Reconectar abre o lugar certo em Ajustes. Avisa uma vez e só repete no dia seguinte, se ainda for preciso.
 - Canal do Dante: se a conexão cair em silêncio, a Faísca percebe em cinco minutos e religa sozinha.

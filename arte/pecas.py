@@ -352,3 +352,4 @@ def svg(nome, escala=1):
 
 import sys as _s; _s.modules.setdefault("pecas", _s.modules[__name__])
 import pecas50  # as cinquenta cenas novas
+import pecas20  # as vinte de dezembro

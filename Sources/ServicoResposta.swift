@@ -28,7 +28,7 @@ enum ServicoResposta {
 
     /// IAs principais exibidas nos menus de autonomia total ("Todo o ...").
     static var iasComAutonomiaTotal: [IA] {
-        [Catalogo.claude, Catalogo.gpt, Catalogo.manus].filter { !$0.soObserva }
+        ([Catalogo.claude, Catalogo.gpt, Catalogo.manus] + [Catalogo.porID("muse")].compactMap { $0 }).filter { !$0.soObserva }
     }
 
     /// Nome do aplicativo exibido para cada origem de gancho.
