@@ -60,7 +60,7 @@ A leitura é feita por palavras e pelo tipo do pedido. É um sinal de atenção,
 
 ## Aplicativos em órbita
 
-Meus Macs, Retrovisor, Caderno de Desenho, Dante nas reuniões, Timer, Pulso, Quiz ao vivo, Página de condução, Radar de editais e Sala de reuniões. Em Ajustes, Aplicativos, é possível ordenar, ocultar e acrescentar páginas ou aplicativos do Mac.
+Meus Macs, Retrovisor, Caderno de Desenho, Dante nas reuniões, Timer, Pulso, Quiz ao vivo, Página de condução, Radar de editais, Links e Sala de reuniões. Em Ajustes, Aplicativos, é possível ordenar, ocultar e acrescentar páginas ou aplicativos do Mac.
 
 ## Conversas em andamento
 
