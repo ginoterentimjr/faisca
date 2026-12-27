@@ -20,7 +20,7 @@ struct Satelite: Codable, Identifiable, Equatable {
         Satelite(id: "caderno", nome: "Caderno de Desenho", icone: "caderno", pacote: "com.ginoterentim.caderno", endereco: "https://ginoterentimjr.github.io/caderno-de-desenho/"),
         Satelite(id: "radar", nome: "Radar de editais", icone: "radar", endereco: "https://ginoterentimjr.github.io/conducao/radar/"),
         Satelite(id: "quiz", nome: "Quiz ao vivo", icone: "quiz", endereco: "https://ginoterentimjr.github.io/pulso/quiz/admin.html"),
-        Satelite(id: "links", nome: "Links", icone: "links", endereco: "https://link.ginoterentim.com/painel"),
+        Satelite(id: "links", nome: "Links", icone: "links", endereco: "https://restored-salmon-tiger-05.hostingersite.com/painel"),
         Satelite(id: "sala", nome: "Sala de reuniões", icone: "sala", endereco: "https://ginoterentimjr.github.io/sala-mba/reunioes/"),
     ]
     /// Junta o que a pessoa já organizou com o que versões novas trouxerem, sem devolver o que ela removeu.

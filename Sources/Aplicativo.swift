@@ -314,6 +314,12 @@ final class Fotos {
             prova("Clique num satélite abre o aplicativo certo e recolhe a órbita", satelites.ultimoAberto == "caderno" && !satelites.aberta)
             prova("Depois da órbita, a chita volta ao lugar", hypot(chita.painel.frame.minX - f.minX, chita.painel.frame.minY - f.minY) < 3)
         }
+        await clicar(barriga); await esperar(0.5)
+        if let d = satelites.posicao("links") {
+            evento(.mouseMoved, d); await esperar(0.5); evento(.mouseMoved, NSPoint(x: d.x + 1, y: d.y)); await esperar(0.4); foto("orbita-links")
+            if let e = satelites.posicao("links") { evento(.leftMouseDown, e); await esperar(0.07); evento(.leftMouseUp, e); await esperar(1) }
+        }
+        prova("Clique em Links: a órbita escolhe o encurtador", satelites.ultimoAberto == "links" && !satelites.aberta); await esperar(0.4)
         await clicar(barriga); let abriuDeNovo = satelites.aberta; await clicar(NSPoint(x: 120, y: 620)); prova("Clique fora recolhe a órbita", abriuDeNovo && !satelites.aberta); await esperar(0.5)
         central.demonstrar("manus"); central.pulsar.send(); await esperar(0.8)
         let b = balao.painel.frame
