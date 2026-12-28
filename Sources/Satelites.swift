@@ -22,6 +22,7 @@ struct Satelite: Codable, Identifiable, Equatable {
         Satelite(id: "quiz", nome: "Quiz ao vivo", icone: "quiz", endereco: "https://ginoterentimjr.github.io/pulso/quiz/admin.html"),
         Satelite(id: "links", nome: "Links", icone: "links", endereco: "https://restored-salmon-tiger-05.hostingersite.com/painel"),
         Satelite(id: "sala", nome: "Sala de reuniões", icone: "sala", endereco: "https://ginoterentimjr.github.io/sala-mba/reunioes/"),
+        Satelite(id: "certificados", nome: "Painel de certificados", icone: "certificados", endereco: "https://ginoterentim.com/certificados/painel.html"),
     ]
     /// Junta o que a pessoa já organizou com o que versões novas trouxerem, sem devolver o que ela removeu.
     static func juntar(_ guardados: [Satelite], conhecidos: Set<String>) -> [Satelite] { guardados + padrao.filter { p in !conhecidos.contains(p.id) && !guardados.contains { $0.id == p.id } } }

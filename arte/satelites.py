@@ -23,6 +23,7 @@ I = {
  "radar": ("#8688DA", "#37397B", f'<circle cx="128" cy="128" r="70" {B}/><circle cx="128" cy="128" r="34" fill="none" stroke="#fff" stroke-opacity=".65" stroke-width="10"/><path d="M128 128L178 80A70 70 0 0 1 198 128Z" fill="#fff" fill-opacity=".38"/><path d="M128 128L176 82" {B}/><circle cx="104" cy="150" r="9" fill="#FFD58A"/>'),
  "sala": ("#4CC3B4", "#14685F", f'<rect x="52" y="86" width="104" height="84" rx="18" {B}/><path d="M156 118L200 94V162L156 138Z" fill="#fff" stroke="#fff" stroke-width="11" stroke-linejoin="round"/>'),
  "links": ("#DC7C52", "#7E2F10", f'<path d="M114 142A34 34 0 0 0 165 146L188 123A34 34 0 0 0 140 75L127 88" {B}/><path d="M142 114A34 34 0 0 0 91 110L68 133A34 34 0 0 0 116 181L129 168" {B}/>'),
+ "certificados": ("#C9596F", "#6B1F33", f'<path d="M100 158L86 208L128 188L170 208L156 158" {B}/><circle cx="128" cy="108" r="58" fill="#8E3B50" stroke="#FFD58A" stroke-width="13"/><path d="M102 109L121 128L156 91" {B}/>'),
  "generico": ("#B7A48E", "#6D5A46", f'<circle cx="128" cy="128" r="62" {B}/><path d="M66 128H190M128 66C104 88 104 168 128 190M128 66C152 88 152 168 128 190" {B}/>'),
 }
 def svg(a, b, g):

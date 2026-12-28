@@ -1,3 +1,4 @@
+- Certificados na órbita: um clique abre o painel com os pedidos, as emissões e os chamados dos seus cursos.
 - Links na órbita: um clique abre o seu encurtador, para criar, copiar e acompanhar os links.
 - Vinte animações novas: pular corda, bambolê, basquete, violão, balanço, saco de boxe, halteres, chiclete, sorvete, ventania, patinhos, xadrez, dardos, telescópio (só à noite), foguete, pizza, aviãozinho de papel, mapa do tesouro, cubo mágico e panqueca.
 - Muse no menu do automático, com pagamentos, compras e senhas sempre à espera da sua resposta.
