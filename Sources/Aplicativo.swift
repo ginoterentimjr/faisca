@@ -155,9 +155,13 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ]))
         }
         aut.append(.separator())
-        aut.append(grupo("Autorização suprema", icone: "crown", marcado: c.temSuprema, ServicoResposta.iasComAutonomiaTotal.filter { a.ligada($0) && Autonomias.aceitaSuprema($0) }.map { ia in
-            func dar(_ ate: Date?) -> () -> Void { { c.darAutonomia(ia: ia, conversaID: nil, titulo: "Todas as conversas", ate: ate, suprema: true) } }
-            return grupo("Todo o \(ia.nome)", marcado: ativas.contains { $0.iaID == ia.id && $0.conversaID == nil && $0.suprema == true }, [faz("Por 1 hora", dar(Date().addingTimeInterval(3600))), faz("Até as \(a.horaManha)h da manhã", dar(c.manha)), faz("Até eu desligar", dar(nil))]) }))
+        var sup: [NSMenuItem] = []
+        for ia in ServicoResposta.iasComAutonomiaTotal where a.ligada(ia) && Autonomias.aceitaSuprema(ia) {
+            func coroar(_ ate: Date?) -> () -> Void { { c.darAutonomia(ia: ia, conversaID: nil, titulo: "Todas as conversas", ate: ate, suprema: true) } }
+            let ligada = ativas.contains { $0.iaID == ia.id && $0.conversaID == nil && $0.suprema == true }
+            sup.append(grupo("Todo o \(ia.nome)", marcado: ligada, [faz("Por 1 hora", coroar(Date().addingTimeInterval(3600))), faz("Até as \(a.horaManha)h da manhã", coroar(c.manha)), faz("Até eu desligar", coroar(nil))]))
+        }
+        aut.append(grupo("Autorização suprema", icone: "crown", marcado: c.temSuprema, sup))
         m.addItem(grupo("Auto", icone: "bolt", marcado: !ativas.isEmpty, aut))
         m.addItem(.separator())
 
