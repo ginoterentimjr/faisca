@@ -157,11 +157,11 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         aut.append(.separator())
         var sup: [NSMenuItem] = []
         for ia in ServicoResposta.iasComAutonomiaTotal where a.ligada(ia) && Autonomias.aceitaSuprema(ia) {
-            func coroar(_ ate: Date?) -> () -> Void { { c.darAutonomia(ia: ia, conversaID: nil, titulo: "Todas as conversas", ate: ate, suprema: true) } }
+            func elevar(_ ate: Date?) -> () -> Void { { c.darAutonomia(ia: ia, conversaID: nil, titulo: "Todas as conversas", ate: ate, suprema: true) } }
             let ligada = ativas.contains { $0.iaID == ia.id && $0.conversaID == nil && $0.suprema == true }
-            sup.append(grupo("Todo o \(ia.nome)", marcado: ligada, [faz("Por 1 hora", coroar(Date().addingTimeInterval(3600))), faz("Até as \(a.horaManha)h da manhã", coroar(c.manha)), faz("Até eu desligar", coroar(nil))]))
+            sup.append(grupo("Todo o \(ia.nome)", marcado: ligada, [faz("Por 1 hora", elevar(Date().addingTimeInterval(3600))), faz("Até as \(a.horaManha)h da manhã", elevar(c.manha)), faz("Até eu desligar", elevar(nil))]))
         }
-        aut.append(grupo("Autorização suprema", icone: "crown", marcado: c.temSuprema, sup))
+        aut.append(grupo("Autorização suprema", icone: "flame", marcado: c.temSuprema, sup))
         m.addItem(grupo("Auto", icone: "bolt", marcado: !ativas.isEmpty, aut))
         m.addItem(.separator())
 
@@ -435,11 +435,11 @@ final class Fotos {
         central.tirarTodas()
         prova("Suprema: no menu, só para as outras IAs", { let g = menu().items.first { $0.title == "Auto" }?.submenu?.items.first { $0.title == "Autorização suprema" }?.submenu?.items.map(\.title) ?? []; return g.contains("Todo o GPT") && !g.contains("Todo o Claude") }())
         central.demonstrar("suprema"); central.pulsar.send(); balao.abrir(); await esperar(1.2); foto("suprema-pedido")
-        prova("Suprema: o Auto comum reteve o envio", central.pedidos.count == 1 && !chita.palco.coroaAVista)
+        prova("Suprema: o Auto comum reteve o envio", central.pedidos.count == 1 && chita.palco.lencoAVista)
         central.darAutonomia(ia: Catalogo.gpt, conversaID: "Mensagem à equipe", titulo: "Mensagem à equipe", ate: nil, suprema: true); await esperar(1.2)
-        prova("Suprema: a coroa aparece", chita.palco.coroaAVista); foto("suprema-coroa")
-        chita.demonstrarGesto("historia-cartola"); await esperar(0.3); prova("Suprema: a coroa dá lugar à cartola", !chita.palco.coroaAVista); chita.palco.encerrarGesto()
-        central.tirarTodas(); await esperar(0.6); prova("Suprema: desligada, a coroa sai", !chita.palco.coroaAVista)
+        prova("Suprema: o lenço sobe do pescoço para a testa", chita.palco.faixaAVista); foto("suprema-faixa")
+        chita.demonstrarGesto("historia-cartola"); await esperar(0.3); prova("Suprema: com a cartola, a faixa volta ao pescoço", chita.palco.lencoAVista); chita.palco.encerrarGesto()
+        central.tirarTodas(); await esperar(0.6); prova("Suprema: desligada, a faixa sai", !chita.palco.faixaAVista && !chita.palco.lencoAVista)
         // Por último, porque a barra reabre: fixa de verdade no Dock, confere e desfaz.
         let fixou = BarraDoMac.fixar(true), ficou = BarraDoMac.fixada; await esperar(6); let resistiu = BarraDoMac.fixada; foto("barra-do-mac")
         let tirou = BarraDoMac.fixar(false); await esperar(8); let saiu = !BarraDoMac.fixada

@@ -46,7 +46,7 @@ final class PalcoChita: NSView {
     private var fimDoGesto: DispatchWorkItem?, sonsDaCena: [DispatchWorkItem] = [], letras: [CALayer] = []
     /// O que escrever no vidro (uma frase) ou nos post-its (um texto por bilhete), e como tocar os sons da cena.
     var frase: () -> [String] = { ["oi, Gino.", "só oi."] }, festa: () -> [String] = { ["Parabéns,", "Gino! rawr!"] }, lista: () -> [String] = { ["✓ correr", "• beber água", "• ronronar"] }, recado: () -> [String] = { ["beba água,", "humano"] }, bilhetes: () -> [String] = { ["beber água", "respirar fundo", "sorrir hoje"] }, tocar: (String) -> Void = { _ in }
-    private(set) var coroa = false
+    private(set) var faixa = false
     private var lenco = false, contagem = 0, quadros: Float = 60, parada = false
     var limiteQuadros: Float = 60 { didSet { if limiteQuadros != oldValue { refazer() } } }
 
@@ -114,10 +114,10 @@ final class PalcoChita: NSView {
         desloca.add(a, forKey: "espiar")
     }
 
-    func mudar(_ novo: String, lenco l: Bool, coroa r: Bool = false, contagem n: Int) {
-        guard novo != estado || l != lenco || r != coroa || n != contagem else { return }
+    func mudar(_ novo: String, lenco l: Bool, faixa r: Bool = false, contagem n: Int) {
+        guard novo != estado || l != lenco || r != faixa || n != contagem else { return }
         let outro = novo != estado
-        estado = novo; lenco = l; coroa = r; contagem = n
+        estado = novo; lenco = l; faixa = r; contagem = n
         // Um estado novo interrompe o gesto; o lenço e a contagem esperam o gesto terminar.
         if gesto != nil { if outro { encerrarGesto(refazer: false) } else { return } }
         refazer()
@@ -182,20 +182,23 @@ final class PalcoChita: NSView {
         }
     }
 
-    /// O que já ocupa o alto da cabeça: enquanto a cena o mostra, a coroa espera.
+    /// O que já ocupa o alto da cabeça: enquanto a cena o mostra, a faixa volta a ser lenço, no pescoço.
     static let naCabeca: Set<String> = ["cartola", "boina", "ninho", "chapeu", "capacete", "faixa", "mascara", "capelo", "montinho", "panq_testa", "testa", "tontas", "teia", "fones", "calor"]
-    /// Para as provas: a coroa está à vista?
-    var coroaAVista: Bool { nos["coroa"]?.isHidden == false && nos["coroa"]?.opacity == 1 }
+    /// Para as provas: a faixa está na testa, e o lenço, no pescoço?
+    var faixaAVista: Bool { nos["bandana"]?.isHidden == false && nos["bandana"]?.opacity == 1 && nos["lenco"]?.isHidden == true }
+    var lencoAVista: Bool { nos["lenco"]?.isHidden == false && nos["bandana"]?.isHidden == true }
     private func refazer() {
         guard let e = esq.estados[gesto ?? perfil ?? estado] else { return }
+        // Auto: lenço no pescoço. Autorização suprema: o mesmo lenço sobe para a testa.
+        let naTesta = faixa && !Self.naCabeca.contains(where: e.mostra.contains)
         CATransaction.begin(); CATransaction.setDisableActions(true)
         for n in esq.nos { nos[n.id]?.removeAllAnimations(); if !n.visivel {
-            let mostra = e.mostra.contains(n.id) || (n.id == "lenco" && lenco) || (n.id.hasPrefix("coroa") && coroa && !Self.naCabeca.contains(where: e.mostra.contains)); nos[n.id]?.isHidden = !mostra
+            let mostra = e.mostra.contains(n.id) || (n.id == "lenco" && lenco && !naTesta) || (n.id.hasPrefix("bandana") && naTesta); nos[n.id]?.isHidden = !mostra
             // Objeto de cena só existe enquanto o roteiro o mostra: fora dele é transparente, e nenhum quadro solto o faz piscar.
             nos[n.id]?.opacity = mostra && !(gesto != nil && e.mostra.contains(n.id)) ? 1 : 0
             for x in emCena[n.id] ?? [] { if mostra { x.camada.contents = imagem(x.imagem) } else if x.camada.contents != nil { x.camada.contents = nil; imagens[x.imagem] = nil } }
         } }
-        nos["gola"]?.isHidden = lenco
+        nos["gola"]?.isHidden = lenco && !naTesta
         olhos.contents = imagem(e.olhos); olhos.removeAnimation(forKey: "expressoes")
         if let x = e.expressoes, let d = e.duracao, limiteQuadros > 0 {
             let a = CAKeyframeAnimation(keyPath: "contents"); a.calculationMode = .discrete; a.duration = d; a.fillMode = .both; a.isRemovedOnCompletion = false

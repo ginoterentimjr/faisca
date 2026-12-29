@@ -137,7 +137,7 @@ final class JanelaChita {
         alca.soltou = { [weak self] in self?.arrastando = false; self?.soltou() }
         painel.contentView = conteudo
         arrumarControles(); posicionarInicial(); aplicar(central.ajustes); conferirAlerta()
-        palco.mudar(central.estado, lenco: central.temAutonomia, coroa: central.temSuprema, contagem: central.pedidos.count)
+        palco.mudar(central.estado, lenco: central.temAutonomia, faixa: central.temSuprema, contagem: central.pedidos.count)
         palco.frase = { [weak central] in Mural.linhas(central?.fraseDoVidro() ?? "oi, Gino. só oi.") }; palco.festa = { [weak central] in Mural.festa(Date(), aniversario: central?.ajustes.aniversario ?? "") ?? ["Parabéns,", "Gino! rawr!"] }; palco.lista = { [weak central] in central?.mural.lista() ?? [] }; palco.recado = { [weak central] in Mural.linhas(central?.recadoDoBilhete() ?? "beba água, humano") }; palco.bilhetes = { [weak central] in central?.mural.bilhetes() ?? [] }; palco.tocar = { [weak central] in central?.tocar($0, volume: 0.45) }
         if central.demonstracao { cumprimenta = false }
         agendarGesto()
@@ -356,7 +356,7 @@ final class JanelaChita {
     private func atualizar() {
         conferirAlerta()
         let antes = palco.estado
-        palco.mudar(central.estado, lenco: central.temAutonomia, coroa: central.temSuprema, contagem: central.pedidos.count)
+        palco.mudar(central.estado, lenco: central.temAutonomia, faixa: central.temSuprema, contagem: central.pedidos.count)
         // Deitar e acordar têm cena própria: nada de aparecer dormindo de repente.
         if antes != palco.estado, !central.demonstracao, !espiando, !escondida {
             if palco.estado == "dormindo" { proximoGesto?.cancel(); proximoGesto = nil; voltarDoPasseio(); palco.gesticular("sono-deitar") { [weak self] in self?.agendarGesto() } }

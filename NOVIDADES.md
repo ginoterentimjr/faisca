@@ -1,4 +1,4 @@
-- Autorização suprema: quando o Auto parar por causa de um envio, uma exclusão ou um comando de sistema, escolha "Autorizar sempre isto também", na conversa ou na IA inteira. Enquanto valer, a Faísca usa uma coroa. Pagamentos, compras e senhas continuam à sua espera, e o Claude segue no Auto comum.
+- Autorização suprema: quando o Auto parar por causa de um envio, uma exclusão ou um comando de sistema, escolha "Autorizar sempre isto também", na conversa ou na IA inteira. Enquanto valer, o lenço dela sobe do pescoço para a testa, como uma faixa. Pagamentos, compras e senhas continuam à sua espera, e o Claude segue no Auto comum.
 - WhatsApp com a conta à vista: cada aviso diz, no balão e na voz, se a mensagem é do corporativo (2356) ou do seu pessoal (1972).
 - Certificados na órbita: um clique abre o painel com os pedidos, as emissões e os chamados dos seus cursos.
 - Links na órbita: um clique abre o seu encurtador, para criar, copiar e acompanhar os links.

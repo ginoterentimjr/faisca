@@ -219,7 +219,7 @@ struct BalaoView: View {
             }.overlay(alignment: .trailing) { conversaPorVoz(p) }
         }
     }
-    /// Autorizar sempre também o que o Auto comum retém. É o que põe a coroa nela.
+    /// Autorizar sempre também o que o Auto comum retém. É o que põe a faixa na testa dela.
     private func suprema(_ p: Pedido) -> some View {
         func dar(_ conversa: String?, _ ate: Date?) { central.darAutonomia(ia: p.ia, conversaID: conversa, titulo: conversa == nil ? "Todas as conversas" : p.conversa, ate: ate, suprema: true) }
         return Menu {
@@ -233,8 +233,8 @@ struct BalaoView: View {
                 Button("Até as \(central.ajustes.horaManha)h da manhã") { dar(nil, central.manha) }
                 Button("Até eu desligar") { dar(nil, nil) }
             }
-        } label: { HStack(spacing: 5) { Image(systemName: "crown.fill").font(.system(size: 11)); Text("Autorizar sempre isto também").font(GT.fonte(12.5, .medio)); Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)) }.foregroundStyle(GT.tinta)
-            .padding(.horizontal, 12).padding(.vertical, 5).background(Capsule().fill(Color(hex: 0xF4DFA0))).overlay(Capsule().strokeBorder(Color(hex: 0xC9A24D))).contentShape(Capsule()) }
+        } label: { HStack(spacing: 5) { Image(systemName: "flame.fill").font(.system(size: 11)); Text("Autorizar sempre isto também").font(GT.fonte(12.5, .medio)); Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)) }.foregroundStyle(Color(hex: 0x9A2A1C))
+            .padding(.horizontal, 12).padding(.vertical, 5).background(Capsule().fill(Color(hex: 0xFBE3DB))).overlay(Capsule().strokeBorder(Color(hex: 0xC2452A))).contentShape(Capsule()) }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Autorização suprema: envio, exclusão e comandos de sistema deixam de esperar você")
     }
     /// Esta conversa deixa de chamar você, por um tempo ou até você voltar a ligar.
