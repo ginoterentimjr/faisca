@@ -116,8 +116,8 @@ enum Autonomias {
         let validas = lista.filter { $0.iaID == p.ia.id && $0.vale(em: agora) }
         return validas.first { $0.conversaID == p.conversaID } ?? validas.first { $0.conversaID == nil }
     }
-    /// A autorização suprema vale para as outras IAs. No Claude, o Auto segue exatamente as regras de sempre.
-    static func aceitaSuprema(_ ia: IA) -> Bool { ia.id != "claude" && !ia.soObserva }
+    /// Política de autorização suprema delegada ao serviço independente (Sources/ServicoResposta.swift) — vale para todas as IAs que aceitam resposta, incluindo o Claude.
+    static func aceitaSuprema(_ ia: IA) -> Bool { ServicoResposta.aceitaSuprema(ia) }
     /// Basta a conversa ou a IA inteira estar na suprema.
     static func suprema(_ p: Pedido, em lista: [Autonomia], agora: Date = Date()) -> Bool {
         aceitaSuprema(p.ia) && lista.contains { $0.suprema == true && $0.iaID == p.ia.id && $0.vale(em: agora) && ($0.conversaID == nil || $0.conversaID == p.conversaID) }

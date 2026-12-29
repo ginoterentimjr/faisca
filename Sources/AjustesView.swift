@@ -227,7 +227,7 @@ struct AjustesView: View {
                 .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(GT.laranja.opacity(0.45)))
             }
             Sobrancelha(texto: "Autorização suprema")
-            Text("Com ela, o lenço da Faísca sobe para a testa, como uma faixa, e ela autoriza também envios, publicações, exclusões e comandos de sistema, sem perguntar. Um envio ou uma exclusão pode não ter volta: prefira ligá-la por conversa e com prazo. Pagamentos, compras, senhas e pedidos sem texto legível continuam à espera da sua resposta. No Claude, vale só o Auto comum.").font(GT.fonte(13)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
+            Text("Com ela, o lenço da Faísca sobe para a testa, como uma faixa, e ela autoriza também envios, publicações, exclusões e comandos de sistema, sem perguntar. Um envio ou uma exclusão pode não ter volta: prefira ligá-la por conversa e com prazo. Pagamentos, compras, senhas e pedidos sem texto legível continuam à espera da sua resposta.").font(GT.fonte(13)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 ForEach(ServicoResposta.iasComAutonomiaTotal.filter(Autonomias.aceitaSuprema)) { ia in Menu("Todo o \(ia.nome)") {
                     Button("Por 1 hora") { central.darAutonomia(ia: ia, conversaID: nil, titulo: "Todas as conversas", ate: Date().addingTimeInterval(3600), suprema: true) }

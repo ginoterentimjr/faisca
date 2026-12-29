@@ -31,8 +31,9 @@ enum Testes {
         prova("Suprema: o Auto comum retém envio e exclusão; a suprema autoriza", d(envio, c1) != .autorizar && d(apaga, c1) != .autorizar && d(envio, comFaixa) == .autorizar && d(apaga, comFaixa) == .autorizar && d(envio, faixaGeral) == .autorizar)
         prova("Suprema: pagamento e senha continuam à sua espera", d(paga, comFaixa) == .reter(Risco.Assunto.pagamento.nome) && d(senha, comFaixa) == .reter(Risco.Assunto.credencial.nome) && envio.supremaResolve && !paga.supremaResolve && !senha.supremaResolve)
         prova("Suprema: vencido o prazo, volta a perguntar", d(envio, [Autonomia(iaID: "gpt", conversaID: "c1", titulo: "", ate: Date().addingTimeInterval(-1), suprema: true)]) == .perguntar)
-        let noClaude = pedido(Catalogo.claude, "Enviar mensagem para a equipe")
-        prova("Suprema: não se aplica ao Claude, que segue o Auto de sempre", d(noClaude, [Autonomia(iaID: "claude", conversaID: nil, titulo: "", ate: nil, suprema: true)]) == d(noClaude, [Autonomia(iaID: "claude", conversaID: nil, titulo: "", ate: nil)]) && !noClaude.supremaResolve)
+        let noClaude = pedido(Catalogo.claude, "Enviar mensagem para a equipe"), pagaClaude = pedido(Catalogo.claude, "Enviar o pagamento do boleto")
+        let supremaClaude = [Autonomia(iaID: "claude", conversaID: nil, titulo: "", ate: nil, suprema: true)]
+        prova("Suprema: também se aplica ao Claude, com a mesma regra das outras IAs", d(noClaude, supremaClaude) == .autorizar && d(pagaClaude, supremaClaude) == .reter(Risco.Assunto.pagamento.nome) && noClaude.supremaResolve && !pagaClaude.supremaResolve)
         prova("Suprema: o Auto guardado por versões anteriores continua valendo, sem a suprema", (try? JSONDecoder().decode(Autonomia.self, from: Data(#"{"iaID":"gpt","titulo":"x","criada":0}"#.utf8))).map { $0.vale() && $0.suprema == nil } == true)
         prova("Prazo vencido volta a perguntar", d(pedido(gpt, "Executar no terminal: ls"), [Autonomia(iaID: "gpt", conversaID: "c1", titulo: "", ate: Date().addingTimeInterval(-1))]) == .perguntar)
         prova("Aviso sem canal de resposta pergunta", d(pedido(gpt, "Ler arquivo", canal: .aviso), geral) == .perguntar)

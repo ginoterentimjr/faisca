@@ -433,7 +433,7 @@ final class Fotos {
         prova("Menu: Auto marca Auto, Todo o Claude e Até eu desligar quando ativo",
               itemAuto?.state == .on && itemTodoClaude?.state == .on && itemAteDesligar?.state == .on)
         central.tirarTodas()
-        prova("Suprema: no menu, só para as outras IAs", { let g = menu().items.first { $0.title == "Auto" }?.submenu?.items.first { $0.title == "Autorização suprema" }?.submenu?.items.map(\.title) ?? []; return g.contains("Todo o GPT") && !g.contains("Todo o Claude") }())
+        prova("Suprema: no menu, disponível também para o Claude", { let g = menu().items.first { $0.title == "Auto" }?.submenu?.items.first { $0.title == "Autorização suprema" }?.submenu?.items.map(\.title) ?? []; return g.contains("Todo o GPT") && g.contains("Todo o Claude") }())
         central.demonstrar("suprema"); central.pulsar.send(); balao.abrir(); await esperar(1.2); foto("suprema-pedido")
         prova("Suprema: o Auto comum reteve o envio", central.pedidos.count == 1 && chita.palco.lencoAVista)
         central.darAutonomia(ia: Catalogo.gpt, conversaID: "Mensagem à equipe", titulo: "Mensagem à equipe", ate: nil, suprema: true); await esperar(1.2)
