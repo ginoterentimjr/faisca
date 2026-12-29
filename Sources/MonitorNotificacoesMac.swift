@@ -251,11 +251,11 @@ final class MonitorNotificacoesMac: @unchecked Sendable {
         let appExibicao = e.bundleID.lowercased().contains("codex") ? "Codex" : (ia == Catalogo.gpt ? "ChatGPT" : ia.nome)
         let textos = [appChave, e.titulo, e.subtitulo, e.corpo].filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         if let det = Detector.aviso(textos, extras: extras) {
-            return FonteTelas.Aviso(ia: det.ia, titulo: det.titulo, corpo: det.corpo, tipo: det.tipo, app: appExibicao)
+            return FonteTelas.Aviso(ia: det.ia, titulo: det.titulo, corpo: det.corpo, tipo: det.tipo, app: appExibicao, url: e.url)
         }
         let titulo = e.titulo.isEmpty ? ia.nome : e.titulo
         let corpo = [e.subtitulo, e.corpo].filter { !$0.isEmpty }.joined(separator: " — ")
-        return FonteTelas.Aviso(ia: ia, titulo: titulo, corpo: corpo, tipo: .pedido, app: appExibicao)
+        return FonteTelas.Aviso(ia: ia, titulo: titulo, corpo: corpo, tipo: .pedido, app: appExibicao, url: e.url)
     }
 
     // MARK: Provas unitárias (cria um banco SQLite real temporário)

@@ -357,7 +357,18 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             let c = ConversaIA(ia: t.ia.id, titulo: t.titulo, endereco: u)
             if t.ia.id == "manus" || c.paraAbrir.scheme == "claude" || t.app == nil { NSWorkspace.shared.open(c.paraAbrir); return }
         }
-        FonteTelas.abrir(app: t.app, ia: t.ia, titulo: t.titulo, url: nil)
+        abrirPeloNome(t.titulo, ia: t.ia, app: t.app, endereco: t.endereco)
+    }
+    /// Abre a conversa certa a partir do nome: pelo endereço já conhecido, que funciona com a janela fechada, ou pela lista do aplicativo.
+    private func abrirPeloNome(_ nome: String, ia: IA, app: String?, endereco: URL?) {
+        // Conversa vista no navegador continua no navegador.
+        let noNavegador = app.map { Catalogo.porApp($0, extras: ajustes.extras) == nil } ?? false
+        let conhecida = noNavegador ? nil : caderno.pelo(nome: nome, ia: ia.id)?.paraAbrir
+        for u in [endereco, conhecida].compactMap({ $0 }) where u.scheme == "claude" || u.scheme == "codex" { NSWorkspace.shared.open(u); return }
+        guard !noNavegador, !Detector.fraseDeAviso(nome, ia: ia) else { FonteTelas.abrir(app: app, ia: ia, titulo: nome, url: endereco); return }
+        FonteTelas.abrirPelaLista(ia: ia, titulo: nome) {
+            if let u = endereco ?? conhecida { NSWorkspace.shared.open(u) } else { FonteTelas.abrir(app: app, ia: ia, titulo: nome, url: nil) }
+        }
     }
     private var aFrente: IA? { NSWorkspace.shared.frontmostApplication?.localizedName.flatMap { Catalogo.porApp($0, extras: ajustes.extras) } }
     /// A resposta terminou enquanto você estava em outro aplicativo: a conversa fica na lista das prontas até você abri-la.
@@ -412,14 +423,16 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
 
     /// As conversas abertas nas janelas de cada IA, na última leitura.
     private var abertas: [String: [String]] = [:]
-    private func receber(_ visoes: [FonteTelas.Visao]) {
+    private func receber(_ brutas: [FonteTelas.Visao]) {
+        // Avisos, conversas em andamento e cliques usam o nome sem o estado. Os pedidos com botões, abaixo, seguem com o nome da leitura: é por ele que os Autos já dados os reconhecem.
+        let visoes = brutas.map { $0.comNomesLimpos() }
         var vistos = Set<String>()
         abertas = Dictionary(grouping: visoes, by: { $0.ia.id }).mapValues { $0.map(\.titulo) }
         acompanhar(visoes)
         for v in visoes {
             // Com a conversa à frente, você já está vendo a pergunta.
             if v.esperando, v.achado == nil, aFrente != v.ia { esperar(v.ia, v.titulo, v.app, v.pagina, &vistos, fonte: "conversa aberta") }
-            for t in v.esperandoNaLista where t != v.titulo { esperar(v.ia, t, v.app, caderno.lista.first { $0.ia == v.ia.id && $0.titulo == t }?.endereco, &vistos, fonte: "lista lateral") }
+            for t in v.esperandoNaLista where t != v.titulo { esperar(v.ia, t, v.app, caderno.pelo(nome: t, ia: v.ia.id)?.endereco, &vistos, fonte: "lista lateral") }
         }
         for p in pedidos where p.ehEspera && !vistos.contains(p.id) && visoes.contains(where: { $0.ia == p.ia }) {
             // Pedidos de espera das camadas de baixo nível (sessões locais, gancho Notification e ponte web) têm ciclo próprio.
@@ -427,7 +440,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             let aberta = visoes.contains { $0.ia == p.ia && $0.titulo == p.conversaID && $0.esperando }
             faltas[p.id, default: 0] += aberta ? 0 : 1; if faltas[p.id]! >= 3 { sair(p.id, .resolvido, festa: false) }
         }
-        for v in visoes {
+        for v in brutas {
             guard let a = v.achado else { continue }
             // Codex e Claude Code já chegam pelo gancho oficial: não duplicar pela janela.
             if pedidos.contains(where: { $0.ia == v.ia && $0.id.hasPrefix("gancho:") }) { continue }
@@ -435,12 +448,12 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             vistos.insert(id); faltas[id] = 0
             if let e = v.elementos { elementos[id] = e }
             let responde = v.elementos != nil
-            if !pedidos.contains(where: { $0.id == id }) { anotar(v.ia, v.titulo, "pedido de autorização", fonte: "conversa aberta") }
-            chegou(Pedido(id: id, ia: v.ia, conversaID: v.titulo, conversa: v.titulo, texto: a.texto.isEmpty ? "Pedido de autorização sem descrição legível." : a.texto, respostas: a.respostas,
+            if !pedidos.contains(where: { $0.id == id }) { anotar(v.ia, Detector.nomeLimpo(v.titulo), "pedido de autorização", fonte: "conversa aberta") }
+            chegou(Pedido(id: id, ia: v.ia, conversaID: v.titulo, conversa: Detector.nomeLimpo(v.titulo), texto: a.texto.isEmpty ? "Pedido de autorização sem descrição legível." : a.texto, respostas: a.respostas,
                           canal: responde ? .tela(0, permite: true, nega: true) : .aviso, risco: Risco.ler(a.texto), endereco: v.endereco, app: v.app))
         }
         // A conversa continua aberta e o pedido não está mais lá: foi respondido. Se você mudou de conversa, o pedido permanece.
-        for p in pedidos where p.id.hasPrefix("tela:") && !vistos.contains(p.id) && visoes.contains(where: { $0.ia == p.ia && $0.titulo == p.conversaID }) {
+        for p in pedidos where p.id.hasPrefix("tela:") && !vistos.contains(p.id) && brutas.contains(where: { $0.ia == p.ia && $0.titulo == p.conversaID }) {
             faltas[p.id, default: 0] += 1
             if faltas[p.id]! >= 2 { sair(p.id, .resolvido) }
         }
@@ -454,7 +467,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         deteccoes.insert("\(f.string(from: Date())) \(ia.nome), \(conversa.aparado(36)): \(o), pela \(fonte)", at: 0); if deteccoes.count > 10 { deteccoes.removeLast() }
     }
     private func esperar(_ ia: IA, _ titulo: String, _ app: String, _ pagina: URL?, _ vistos: inout Set<String>, fonte: String) {
-        guard !pedidos.contains(where: { $0.ia == ia && $0.conversaID == titulo && !$0.ehEspera }) else { return }
+        guard !pedidos.contains(where: { $0.ia == ia && Detector.nomeLimpo($0.conversaID) == titulo && !$0.ehEspera }) else { return }
         let id = "espera:" + ia.id + ":" + titulo; vistos.insert(id); faltas[id] = 0
         if !pedidos.contains(where: { $0.id == id }) { anotar(ia, titulo, "espera você", fonte: fonte) }
         chegou(Pedido(id: id, ia: ia, conversaID: titulo, conversa: titulo, texto: "Esta conversa parou e espera a sua resposta.", respostas: [], canal: .aviso, risco: Risco(), endereco: pagina.map { ConversaIA(ia: ia.id, titulo: titulo, endereco: $0).paraAbrir }, app: app))
@@ -501,7 +514,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             }
             for t in v.naLista where !Detector.ehItemDeMenu(t) {
                 let k = "tela:" + v.ia.id + ":" + t
-                if vivos[k] == nil { vivos[k] = Trabalho(id: k, ia: v.ia, titulo: t, app: v.app, endereco: caderno.lista.first { $0.ia == v.ia.id && $0.titulo == t }?.endereco, desde: agora) }
+                if vivos[k] == nil { vivos[k] = Trabalho(id: k, ia: v.ia, titulo: t, app: v.app, endereco: caderno.pelo(nome: t, ia: v.ia.id)?.endereco, desde: agora) }
             }
         }
         for k in trabalhando.keys where k.hasPrefix("tela:") && vivos[k] == nil {
@@ -546,11 +559,23 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         if let ia = aFrente { prontas.removeAll { p in p.ia == ia && visoes.contains { $0.ia == ia && $0.titulo == p.titulo } } }
     }
 
+    /// O nome da conversa na notificação. Quando o título é só uma frase ("O Claude terminou a resposta"), procura o nome no texto; depois, a única conversa em andamento.
+    nonisolated static func nomeDoAviso(_ a: FonteTelas.Aviso, conhecidas: [String], andando: [String]) -> String? {
+        if !Detector.fraseDeAviso(a.titulo, ia: a.ia) { return Detector.nomeLimpo(a.titulo) }
+        let corpo = Sugestoes.chave(a.corpo)
+        if let c = conhecidas.first(where: { let k = Sugestoes.chave($0); return k.count > 3 && k == corpo }) { return c }
+        return andando.count == 1 ? andando[0] : nil
+    }
     private func receber(_ a: FonteTelas.Aviso) {
-        anotar(a.ia, a.titulo, a.tipo == .conclusao ? "concluiu" : a.tipo == .pedido ? "pede você" : "aviso", fonte: "notificação do macOS")
-        if a.tipo == .conclusao { concluiu(a.ia, conversa: a.titulo); return }
+        let nome = Self.nomeDoAviso(a, conhecidas: caderno.lista.filter { $0.ia == a.ia.id }.map(\.titulo), andando: Array(Set(detalhes.values.filter { $0.ia == a.ia }.map(\.titulo))))
+        let titulo = nome ?? "Uma conversa do \(a.ia.nome)"
+        anotar(a.ia, titulo, a.tipo == .conclusao ? "concluiu" : a.tipo == .pedido ? "pede você" : "aviso", fonte: "notificação do macOS")
+        if a.tipo == .conclusao { concluiu(a.ia, conversa: titulo); return }
         let t = a.corpo.isEmpty ? a.titulo : a.corpo
-        chegou(Pedido(id: "aviso:" + a.ia.id + ":" + a.titulo + ":" + a.corpo, ia: a.ia, conversaID: a.titulo, conversa: a.titulo, texto: t, respostas: ["Responder na conversa"], canal: .aviso, risco: Risco.ler(t), endereco: nil, app: a.app))
+        // O endereço da própria notificação, se vier; senão, o da conversa com esse nome.
+        let daNota = a.url.flatMap { $0.scheme == "claude" ? $0 : ConversaIA.ehConversa($0) ? ConversaIA(ia: a.ia.id, titulo: titulo, endereco: $0).paraAbrir : nil }
+        let endereco = daNota ?? nome.flatMap { caderno.pelo(nome: $0, ia: a.ia.id)?.paraAbrir }
+        chegou(Pedido(id: "aviso:" + a.ia.id + ":" + a.titulo + ":" + a.corpo, ia: a.ia, conversaID: nome ?? a.titulo, conversa: titulo, texto: t, respostas: ["Responder na conversa"], canal: .aviso, risco: Risco.ler(t), endereco: endereco, app: a.app))
     }
 
     /// O aviso é da conversa aberta? Sem o nome da conversa na notificação, basta estar na IA.
@@ -630,7 +655,9 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         if case .navegador(let tabId, _, _) = p.canal {
             ponte.enfileirarComando(tabId: tabId, url: p.endereco?.absoluteString ?? "", acao: "focus")
         }
-        FonteTelas.abrir(app: p.app, ia: p.ia, titulo: p.conversa, url: p.endereco)
+        // Avisos e esperas não trazem a janela da conversa: ela é achada pelo endereço ou pelo nome.
+        if p.id.hasPrefix("aviso:") || p.id.hasPrefix("espera:") || p.id.hasPrefix("tela:") { abrirPeloNome(p.conversa, ia: p.ia, app: p.app, endereco: p.endereco) }
+        else { FonteTelas.abrir(app: p.app, ia: p.ia, titulo: p.conversa, url: p.endereco) }
     }
     func dispensar(_ p: Pedido) { liberar(p); dispensados[p.id] = Date(); calados[p.id] = (Date(), p.texto); sair(p.id, .dispensado, festa: false) }
 

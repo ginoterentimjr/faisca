@@ -36,6 +36,8 @@ enum Catalogo {
     }
     static func porSite(_ host: String) -> IA? {
         let h = host.lowercased()
+        // Páginas de conta, chaves e ajuda não são conversas.
+        if ["platform.", "console.", "support.", "docs.", "status.", "help.", "api."].contains(where: h.hasPrefix) { return nil }
         return todas.first { $0.sites.contains { h == $0 || h.hasSuffix("." + $0) } }
     }
     static func porID(_ id: String, extras: [String] = []) -> IA? { id == dante.id ? dante : (todas + extras.map(extra)).first { $0.id == id } }

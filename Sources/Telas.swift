@@ -113,6 +113,28 @@ enum Detector {
         }
         return s.aparado(70)
     }
+    /// Estados que o Claude escreve logo depois do nome, sem separador: "Proposta: Grupo Tupan Em execução", "Painel Aguardando resposta".
+    private static let estadosNoNome = try! NSRegularExpression(pattern: #"^(.*\S)[\s,·]+(Em execução|Em andamento|Executando|Running|In progress|Conclu[ií]d[ao]|Não lid[ao]|Unread|Aguardando(?: (?:a|o|por|sua|seu|você|resposta|aprova|permiss|confirma|entrada)\S*(?: \S+){0,5})?|Awaiting(?: \S+){0,4}|Waiting for(?: \S+){1,4}|Needs (?:your )?(?:input|attention|approval|permission|response|reply|review)|Precisa d(?:e|a|o) (?:você|sua|seu|atenção|resposta|aprovação)(?: \S+){0,4}|Inclu(?:i|ído|ída|ídos|ídas)\b(?: \S+){0,8}|Aguar\S*…|Inclu\S*…|Em exe\S*…)$"#)
+    /// Separa o nome da conversa do estado que vem grudado nele. Sem estado, devolve o nome como está.
+    private static let pistasDeEstado = ["Em ", "Execut", "Runn", "In pro", "Conclu", "Não lid", "Unread", "Aguar", "Await", "Waiting", "Needs", "Precisa", "Inclu"]
+    static func separarEstado(_ t: String) -> (nome: String, estados: [String]) {
+        // Quase nenhum nome traz estado: a conferência completa só roda quando há uma pista.
+        guard pistasDeEstado.contains(where: t.contains) else { return (t.trimmingCharacters(in: .whitespacesAndNewlines), []) }
+        var s = t.trimmingCharacters(in: .whitespacesAndNewlines), estados: [String] = []
+        while estados.count < 4, let m = estadosNoNome.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)), let a = Range(m.range(at: 1), in: s), let b = Range(m.range(at: 2), in: s) {
+            let nome = String(s[a]).trimmingCharacters(in: CharacterSet(charactersIn: ",· "))
+            guard nome.count > 2 else { break }
+            estados.append(String(s[b])); s = nome
+        }
+        return (s, estados)
+    }
+    static func nomeLimpo(_ t: String) -> String { separarEstado(t).nome }
+    /// Frases que o Claude usa como título da notificação e que não são nome de conversa.
+    static func fraseDeAviso(_ t: String, ia: IA) -> Bool {
+        let l = limpo(t)
+        if l.isEmpty || l == limpo(ia.nome) { return true }
+        return l.range(of: "^(o |a )?" + NSRegularExpression.escapedPattern(for: limpo(ia.nome)) + " (terminou|concluiu|precisa|está|quer|respondeu|finalizou|aguarda|needs|finished|completed|is |has |wants|responded)", options: .regularExpression) != nil
+    }
     /// Conversas da lista lateral com um indicador de trabalho ou com o botão de parar à vista.
     static func girando(_ nos: [NoAX]) -> [String] {
         var r: [String] = []
@@ -372,8 +394,21 @@ enum Detector {
 
 /// Lê, pela Acessibilidade do macOS, as janelas das IAs e as notificações que elas emitem. Não captura imagem da tela.
 final class FonteTelas {
-    struct Visao { let chave: String; let titulo: String; let ia: IA; let app: String; let pid: pid_t; let achado: Detector.Achado?; let trabalhando: Bool; let certo: Bool; let naLista: [String]; let esperando: Bool; let esperandoNaLista: [String]; let listados: Set<String>; let daFaisca: Bool; let pagina: URL?; let elementos: (AXUIElement?, AXUIElement?)?; let endereco: URL? }
-    struct Aviso { let ia: IA; let titulo: String; let corpo: String; let tipo: Detector.TipoAviso; let app: String }
+    struct Visao { let chave: String; let titulo: String; let ia: IA; let app: String; let pid: pid_t; let achado: Detector.Achado?; let trabalhando: Bool; let certo: Bool; let naLista: [String]; let esperando: Bool; let esperandoNaLista: [String]; let listados: Set<String>; let daFaisca: Bool; let pagina: URL?; let elementos: (AXUIElement?, AXUIElement?)?; let endereco: URL?
+        /// A mesma leitura com os nomes sem o estado grudado; o estado escrito no nome também diz quem trabalha e quem espera você.
+        func comNomesLimpos() -> Visao {
+            func unicos(_ l: [String]) -> [String] { var r: [String] = []; for t in l where !r.contains(t) { r.append(t) }; return r }
+            var andando = naLista, esperas = esperandoNaLista
+            for t in listados.sorted() {
+                let (nome, estados) = Detector.separarEstado(t)
+                if estados.contains(where: Detector.ehEspera) { esperas.append(nome) } else if estados.contains(where: Detector.ehAndamento) { andando.append(nome) }
+            }
+            esperas = unicos(esperas.map(Detector.nomeLimpo))
+            andando = unicos(andando.map(Detector.nomeLimpo)).filter { !esperas.contains($0) }
+            return Visao(chave: chave, titulo: Detector.nomeLimpo(titulo), ia: ia, app: app, pid: pid, achado: achado, trabalhando: trabalhando, certo: certo, naLista: andando, esperando: esperando, esperandoNaLista: esperas, listados: Set(listados.map(Detector.nomeLimpo)), daFaisca: daFaisca, pagina: pagina, elementos: elementos, endereco: endereco)
+        }
+    }
+    struct Aviso { let ia: IA; let titulo: String; let corpo: String; let tipo: Detector.TipoAviso; let app: String; var url: URL? = nil }
 
     var leu: (([Visao]) -> Void)?
     var avisou: ((Aviso) -> Void)?
@@ -454,7 +489,7 @@ final class FonteTelas {
                     }
                     let t = Detector.tituloConversaAberta(nos: nos, lateral: lat, tituloBase: baseBruta, ia: ia, paginaURL: paginaStr)
                     visoes.append(visao(nos, lateral: lat, titulo: t, ia: ia, app: nome, pid: pid, url: nil, funda: funda, janela: cj))
-                    if funda && vez % 18 == 1 { colherConversas(nos, ia) }
+                    if funda && vez % 18 == 1 { colherConversas(nos, ia); if !lat.isEmpty { colherConversas(lat, ia) } }
                 }
             } else if ajustes.vigiarNavegador, let b = app.bundleIdentifier, Self.navegadores.contains(b) {
                 let raiz = preparar(pid, navegador: true)
@@ -545,7 +580,7 @@ final class FonteTelas {
 
     private func colherConversas(_ nos: [NoAX], _ ia: IA) {
         var l: [ConversaIA] = []
-        for n in nos where n.papel == "AXLink" && n.texto.count > 1 && l.count < 120 { if let e = n.el, let u = Self.endereco(e), ConversaIA.ehConversa(u), u.host.flatMap(Catalogo.porSite) == ia { l.append(ConversaIA(ia: ia.id, titulo: n.texto.aparado(90), endereco: u)) } }
+        for n in nos where n.papel == "AXLink" && n.texto.count > 1 && l.count < 120 { if let u = URL(string: n.url) ?? n.el.flatMap({ Self.endereco($0) }), ConversaIA.ehConversa(u), u.host.flatMap(Catalogo.porSite) == ia { l.append(ConversaIA(ia: ia.id, titulo: Detector.nomeLimpo(Detector.nomeDaLinha(n.texto)), endereco: u)) } }
         if !l.isEmpty { let r = l; DispatchQueue.main.async { self.viu?(r) } }
     }
     /// Você está usando este aplicativo agora: ele está à frente e houve teclado, mouse ou rolagem há menos de 3 segundos.
@@ -754,6 +789,41 @@ final class FonteTelas {
         guard permitir ? (Detector.ehPermitir(t) && !Detector.ehAmplo(t)) : Detector.ehNegar(t) else { return false }
         if AXUIElementPerformAction(e, kAXPressAction as CFString) == .success { return true }
         return AXUIElementPerformAction(e, kAXConfirmAction as CFString) == .success
+    }
+
+    /// Abre a conversa pelo nome na lista do próprio aplicativo, como um clique seu nela. Com a janela fechada, pede ao aplicativo que a reabra e espera a lista aparecer.
+    static func abrirPelaLista(ia: IA, titulo: String, senao: @escaping () -> Void) {
+        let vivos = NSWorkspace.shared.runningApplications
+        guard permitido, let alvo = vivos.first(where: { Catalogo.porApp($0.localizedName ?? "") == ia && !navegadores.contains($0.bundleIdentifier ?? "") }) else { senao(); return }
+        if let u = alvo.bundleURL { NSWorkspace.shared.openApplication(at: u, configuration: NSWorkspace.OpenConfiguration()) } else { alvo.activate() }
+        let pid = alvo.processIdentifier, procurado = Sugestoes.chave(Detector.nomeLimpo(titulo))
+        DispatchQueue.global(qos: .userInitiated).async {
+            let app = AXUIElementCreateApplication(pid); AXUIElementSetMessagingTimeout(app, 0.5)
+            AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+            for tentativa in 0..<6 {
+                if tentativa > 0 { Thread.sleep(forTimeInterval: 0.6) }
+                for j in lista(app, kAXWindowsAttribute).prefix(5) {
+                    guard let l = linhaDaConversa(j, chave: procurado) else { continue }
+                    if AXUIElementPerformAction(l, kAXPressAction as CFString) == .success { AXUIElementPerformAction(j, kAXRaiseAction as CFString); return }
+                }
+            }
+            DispatchQueue.main.async(execute: senao)
+        }
+    }
+    /// O link da conversa na janela, só com o nome igual: na dúvida, nenhum.
+    private static func linhaDaConversa(_ janela: AXUIElement, chave: String) -> AXUIElement? {
+        guard chave.count > 2 else { return nil }
+        var fila = [janela], i = 0; let fim = Date().addingTimeInterval(2)
+        while i < fila.count, i < 12000, Date() < fim {
+            let e = fila[i]; i += 1
+            if texto(e, kAXRoleAttribute) == "AXLink" {
+                let t = [texto(e, kAXTitleAttribute), texto(e, kAXDescriptionAttribute)].compactMap { $0 }.first { !$0.isEmpty } ?? ""
+                if Sugestoes.chave(Detector.nomeLimpo(Detector.nomeDaLinha(t))) == chave { return e }
+                continue
+            }
+            fila.append(contentsOf: lista(e, kAXChildrenAttribute))
+        }
+        return nil
     }
 
     static func abrir(app nome: String?, ia: IA, titulo: String?, url: URL?) {

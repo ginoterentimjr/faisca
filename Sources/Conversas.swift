@@ -47,6 +47,17 @@ final class Caderno {
     func esquecerFaisca(_ ia: String) { faisca[ia] = nil; gravar() }
     func limpar() { lista = []; faisca = [:]; gravar() }
 
+    /// A conversa com esse nome, para abrir no clique. Só nome igual (ou cortado com reticências, se houver uma só): na dúvida, nenhuma.
+    func pelo(nome: String, ia: String) -> ConversaIA? {
+        let limpo = Detector.nomeLimpo(nome), c = Sugestoes.chave(limpo); guard c.count > 2 else { return nil }
+        let dela = lista.filter { $0.ia == ia }
+        func chave(_ x: ConversaIA) -> String { Sugestoes.chave(Detector.nomeLimpo(x.titulo)) }
+        if let igual = dela.filter({ chave($0) == c }).max(by: { $0.vista < $1.vista }) { return igual }
+        func inicio(_ t: String) -> String? { t.hasSuffix("…") && t.count > 12 ? Sugestoes.chave(String(t.dropLast())) : nil }
+        let perto = dela.filter { x in inicio(limpo).map { chave(x).hasPrefix($0) } ?? false || inicio(Detector.nomeLimpo(x.titulo)).map { c.hasPrefix($0) } ?? false }
+        return Set(perto.map(\.id)).count == 1 ? perto[0] : nil
+    }
+
     /// A conversa dela nessa IA: a que foi criada para isso ou uma que já tenha esse nome.
     func daFaisca(_ ia: String) -> ConversaIA? { faisca[ia] ?? lista.filter { $0.ia == ia && ["faisca", "conversa faisca"].contains(Semelhanca.dobrar($0.titulo)) }.max { $0.vista < $1.vista } }
 }
