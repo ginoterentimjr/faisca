@@ -20,12 +20,21 @@ struct Satelite: Codable, Identifiable, Equatable {
         Satelite(id: "caderno", nome: "Caderno de Desenho", icone: "caderno", pacote: "com.ginoterentim.caderno", endereco: "https://ginoterentimjr.github.io/caderno-de-desenho/"),
         Satelite(id: "radar", nome: "Radar de editais", icone: "radar", endereco: "https://ginoterentimjr.github.io/conducao/radar/"),
         Satelite(id: "quiz", nome: "Quiz ao vivo", icone: "quiz", endereco: "https://ginoterentimjr.github.io/pulso/quiz/admin.html"),
-        Satelite(id: "links", nome: "Links", icone: "links", endereco: "https://restored-salmon-tiger-05.hostingersite.com/painel"),
+        Satelite(id: "links", nome: "Links e arquivos", icone: "links", endereco: "https://arquivos.ginoterentim.com/painel"),
         Satelite(id: "sala", nome: "Sala de reuniões", icone: "sala", endereco: "https://ginoterentimjr.github.io/sala-mba/reunioes/"),
         Satelite(id: "certificados", nome: "Painel de certificados", icone: "certificados", endereco: "https://ginoterentim.com/certificados/painel.html"),
     ]
     /// Junta o que a pessoa já organizou com o que versões novas trouxerem, sem devolver o que ela removeu.
-    static func juntar(_ guardados: [Satelite], conhecidos: Set<String>) -> [Satelite] { guardados + padrao.filter { p in !conhecidos.contains(p.id) && !guardados.contains { $0.id == p.id } } }
+    static func juntar(_ guardados: [Satelite], conhecidos: Set<String>) -> [Satelite] { guardados.map(\.atualizado) + padrao.filter { p in !conhecidos.contains(p.id) && !guardados.contains { $0.id == p.id } } }
+
+    /// O encurtador passou a enviar arquivos e mudou de endereço. Troca só o que veio de fábrica: nome ou página que a pessoa escolheu ficam como estão.
+    var atualizado: Satelite {
+        guard id == "links", let novo = Self.padrao.first(where: { $0.id == "links" }) else { return self }
+        var s = self
+        if s.nome == "Links" { s.nome = novo.nome }
+        if ["https://restored-salmon-tiger-05.hostingersite.com/painel", "https://link.ginoterentim.com/painel"].contains(s.endereco) { s.endereco = novo.endereco }
+        return s
+    }
 
     /// Só páginas da web: um satélite nunca abre outro tipo de endereço.
     static func pagina(_ t: String) -> URL? {

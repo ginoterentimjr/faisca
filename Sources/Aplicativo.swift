@@ -342,7 +342,7 @@ final class Fotos {
             evento(.mouseMoved, d); await esperar(0.5); evento(.mouseMoved, NSPoint(x: d.x + 1, y: d.y)); await esperar(0.4); foto("orbita-links")
             if let e = satelites.posicao("links") { evento(.leftMouseDown, e); await esperar(0.07); evento(.leftMouseUp, e); await esperar(1) }
         }
-        prova("Clique em Links: a órbita escolhe o encurtador", satelites.ultimoAberto == "links" && !satelites.aberta); await esperar(0.4)
+        prova("Clique em Links e arquivos: a órbita escolhe o gestor", satelites.ultimoAberto == "links" && !satelites.aberta); await esperar(0.4)
         await clicar(barriga); let abriuDeNovo = satelites.aberta; await clicar(NSPoint(x: 120, y: 620)); prova("Clique fora recolhe a órbita", abriuDeNovo && !satelites.aberta); await esperar(0.5)
         central.demonstrar("manus"); central.pulsar.send(); await esperar(0.8)
         let b = balao.painel.frame

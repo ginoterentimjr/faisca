@@ -1,3 +1,4 @@
+- Links e arquivos na órbita: o ícone agora mostra a pasta com a corrente e abre o Gestor de Links direto na tela de enviar arquivos e criar links. A troca chega sozinha aos Macs que já tinham o ícone Links.
 - Datas especiais: Ano-Novo, Natal, Halloween, Carnaval, Páscoa, São João, Dia dos Pais, Dia do Professor, Dia da Chita e o seu aniversário têm história própria, que aparece várias vezes, só naquele dia. Informe o seu aniversário nos Ajustes.
 - Dez histórias raras: a fada azul que transforma a Faísca numa chita de verdade, livre na savana, a baleia de estrelas, a fênix, o ovo dourado e outras. Chegam uma ou duas vezes por dia, sem repetir, com um arpejo próprio. As que você já viu ficam no menu.
 - Clique que abre a conversa certa: os avisos que chegam pela notificação do Mac agora abrem a conversa no Claude e no GPT, mesmo com a janela fechada quando ela já é conhecida. Os nomes aparecem sem "Em execução" ou "Aguardando" no fim, e "O Claude terminou a resposta" deixou de passar por nome de conversa.
@@ -5,7 +6,6 @@
 - Autorização suprema: quando o Auto parar por causa de um envio, uma exclusão ou um comando de sistema, escolha "Autorizar sempre isto também", na conversa ou na IA inteira. Enquanto valer, o lenço dela sobe do pescoço para a testa, como uma faixa. Pagamentos, compras e senhas continuam à sua espera.
 - WhatsApp com a conta à vista: cada aviso diz, no balão e na voz, se a mensagem é do corporativo (2356) ou do seu pessoal (1972).
 - Certificados na órbita: um clique abre o painel com os pedidos, as emissões e os chamados dos seus cursos.
-- Links na órbita: um clique abre o seu encurtador, para criar, copiar e acompanhar os links.
 - Vinte animações novas: pular corda, bambolê, basquete, violão, balanço, saco de boxe, halteres, chiclete, sorvete, ventania, patinhos, xadrez, dardos, telescópio (só à noite), foguete, pizza, aviãozinho de papel, mapa do tesouro, cubo mágico e panqueca.
 - Muse no menu do automático, com pagamentos, compras e senhas sempre à espera da sua resposta.
 - Muse, o agente pessoal da Meta: a Faísca passa a acompanhar o aplicativo do Mac e a página muse.ai, e avisa quando ele trabalha, termina ou espera por você.
