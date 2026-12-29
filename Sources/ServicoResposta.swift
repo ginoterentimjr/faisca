@@ -26,6 +26,12 @@ enum ServicoResposta {
         return false
     }
 
+    /// Define se a IA aceita autorização suprema (mesma regra das demais IAs, incluindo o Claude).
+    /// Mantido neste serviço independente para não ser sobrescrito ao evoluir o restante da Faísca.
+    static func aceitaSuprema(_ ia: IA) -> Bool {
+        !ia.soObserva
+    }
+
     /// IAs principais exibidas nos menus de autonomia total ("Todo o ...").
     static var iasComAutonomiaTotal: [IA] {
         ([Catalogo.claude, Catalogo.gpt, Catalogo.manus] + [Catalogo.porID("muse")].compactMap { $0 }).filter { !$0.soObserva }
@@ -229,6 +235,22 @@ enum ServicoResposta {
               Risco.ler(textoParaRisco(bashPerigoso, descricao: GanchoLeitor.descrever(bashPerigoso))).assuntos.contains(.exclusao))
         prova("Serviço de resposta: Claude incluído nas IAs com autonomia total",
               iasComAutonomiaTotal.contains(claude))
+        let supremaConversa = [Autonomia(iaID: "claude", conversaID: "c1", titulo: "c1", ate: nil, suprema: true)]
+        let supremaGeral = [Autonomia(iaID: "claude", conversaID: nil, titulo: "todas", ate: nil, suprema: true)]
+        let envioClaude = p("Enviar mensagem para a equipe")
+        let exclusaoClaude = p("Executar no terminal: rm -rf projeto")
+        let sistemaClaude = p("Executar no terminal: sudo launchctl unload x")
+        let pagamentoClaude = p("Enviar o pagamento do boleto")
+        let senhaClaude = p("Ler o arquivo .env")
+        prova("Serviço de resposta: autorização suprema no Claude segue a mesma lógica das demais IAs",
+              Autonomias.aceitaSuprema(claude) &&
+              envioClaude.supremaResolve && exclusaoClaude.supremaResolve && sistemaClaude.supremaResolve &&
+              !pagamentoClaude.supremaResolve && !senhaClaude.supremaResolve &&
+              Autonomias.decidir(envioClaude, lista: supremaConversa, sempre: todos) == .autorizar &&
+              Autonomias.decidir(exclusaoClaude, lista: supremaConversa, sempre: todos) == .autorizar &&
+              Autonomias.decidir(sistemaClaude, lista: supremaGeral, sempre: todos) == .autorizar &&
+              Autonomias.decidir(pagamentoClaude, lista: supremaGeral, sempre: todos) == .reter(Risco.Assunto.pagamento.nome) &&
+              Autonomias.decidir(senhaClaude, lista: supremaGeral, sempre: todos) == .reter(Risco.Assunto.credencial.nome))
     }
 
     @MainActor
@@ -238,5 +260,7 @@ enum ServicoResposta {
               claude == ["Autorizar", "Recusar", "Abrir a conversa", "Auto nesta conversa", "Dispensar"])
         let aut = menu.items.first { $0.title == "Auto" }?.submenu?.items.map(\.title) ?? []
         prova("Menu: Auto inclui Todo o Claude", aut.contains("Todo o Claude"))
+        let sup = menu.items.first { $0.title == "Auto" }?.submenu?.items.first { $0.title == "Autorização suprema" }?.submenu?.items.map(\.title) ?? []
+        prova("Menu: Autorização suprema inclui Todo o Claude", sup.contains("Todo o Claude"))
     }
 }
