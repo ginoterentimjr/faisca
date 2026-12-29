@@ -53,7 +53,7 @@ rara("fada", 40, ["mundo_t", "savana_ceu", "passaros", "savana_montes", "savana_
     # O morro, o sol e um instante só dela.
     ("clarao_m", "opacidade"): [(0, 0), (25.9, 0), (26.35, 1), (26.55, 1), (27.4, 0)], **dois("clarao_m", [(0, 1), (25.9, .8), (26.4, 1.9), (27.4, 2.1)]),
     ("savana_morro", "opacidade"): [(0, 0), (26.4, 0), (26.45, 1)], ("guep_olha", "opacidade"): [(0, 0), (26.4, 0), (26.45, 1)], **{("guep_olha", p): [(0, .66)] for p in ("escalaX", "escalaY")}, ("guep_olha", "x"): [(0, -120), (26.4, -34)], ("guep_olha", "y"): [(0, -47)], ("guep_olha", "escalaY"): [(0, .66), (27, .66)] + vaivem(27.4, 32, 1.2, .674, .66, .66),
-    ("savana_ceu", "y"): [(0, 0), (26.4, 0), (32.6, 26)]},
+    **dois("savana_ceu", [(0, 1), (26.4, 1), (26.45, 1.16), (32.6, 1.16)]), ("savana_ceu", "y"): [(0, 0), (26.4, 0), (32.6, 14)]},
   [corre("savana_montes", 26), corre("savana_arv", 4.6), corre("savana_chao", 1.25), corre("savana_frente", .8), bate("fada_asa1", .34, 7, -13), bate("fada_asa2", .34, -5, 9), bate("fada_cabelo", 2.6, -4, 7), t("fada_corpo", "rotacao", 2.6, [-2, 2, -2]), t("fada_luz", "opacidade", 1.8, [.7, 1, .7]), t("passaros", "escalaY", .5, [1, .55, 1])],
   sons=[(7.15, "encanto"), (13.7, "zum"), (32.6, "encanto")], magia="a")
 
