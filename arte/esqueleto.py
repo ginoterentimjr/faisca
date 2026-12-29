@@ -22,7 +22,7 @@ NOS = [
     no("quatro", "giro", [200, 420], None, False), no("q_lado", "quatro", [190, 420]), no("q_cauda", "q_lado", [108, 316], "q_cauda"),
     no("q_perna1", "q_lado", [136, 344], "q_perna1"), no("q_perna2", "q_lado", [256, 344], "q_perna2"), no("q_tronco", "q_lado", [190, 372], "q_tronco"),
     no("q_perna3", "q_lado", [118, 344], "q_perna3"), no("q_perna4", "q_lado", [238, 344], "q_perna4"),
-    no("q_cabeca", "q_lado", [256, 320], "q_cabeca"), no("q_olhos_dorme", "q_cabeca", [286, 264], "q_olhos_dorme"), no("q_olhos_aberto", "q_cabeca", [286, 264], "q_olhos_aberto"),
+    no("q_cabeca", "q_lado", [256, 320], "q_cabeca"), no("q_olhos_dorme", "q_cabeca", [286, 264], "q_olhos_dorme"), no("q_olhos_aberto", "q_cabeca", [286, 264], "q_olhos_aberto"), no("coroa_p", "q_cabeca", [262, 190], "coroa_p", False),
     *[no(*n, False) for n in nos20.TRAS],
     no("cauda", "tudo", [256, 374], "cauda"),
     no("pes", "tudo", [200, 420], "pes"),

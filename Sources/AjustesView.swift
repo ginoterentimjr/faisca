@@ -192,6 +192,7 @@ struct AjustesView: View {
                 HStack(spacing: 10) {
                     if let ia = Catalogo.porID(a.iaID, extras: central.ajustes.extras) { SeloIA(ia: ia) }
                     Text(a.titulo).font(GT.fonte(13.5, .medio)).foregroundStyle(GT.tinta).lineLimit(1)
+                    if a.suprema == true { Label("Suprema", systemImage: "crown.fill").font(GT.fonte(12, .medio)).foregroundStyle(GT.terra).fixedSize() }
                     Spacer(); Text(a.ate.map(Self.prazo) ?? "até desligar").font(GT.fonte(12.5)).foregroundStyle(GT.corpo)
                     Button("Desligar") { central.tirarAutonomia(a) }.buttonStyle(BotaoClaro())
                 }.padding(12).background(RoundedRectangle(cornerRadius: 12).fill(GT.cartao)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(GT.fio)) }
@@ -224,6 +225,14 @@ struct AjustesView: View {
                 .padding(12)
                 .background(RoundedRectangle(cornerRadius: 12).fill(GT.pessego))
                 .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(GT.laranja.opacity(0.45)))
+            }
+            Sobrancelha(texto: "Autorização suprema")
+            Text("Com ela, a Faísca usa uma coroa e autoriza também envios, publicações, exclusões e comandos de sistema, sem perguntar. Um envio ou uma exclusão pode não ter volta: prefira ligá-la por conversa e com prazo. Pagamentos, compras, senhas e pedidos sem texto legível continuam à espera da sua resposta. No Claude, vale só o Auto comum.").font(GT.fonte(13)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                ForEach(ServicoResposta.iasComAutonomiaTotal.filter(Autonomias.aceitaSuprema)) { ia in Menu("Todo o \(ia.nome)") {
+                    Button("Por 1 hora") { central.darAutonomia(ia: ia, conversaID: nil, titulo: "Todas as conversas", ate: Date().addingTimeInterval(3600), suprema: true) }
+                    Button("Até as \(central.ajustes.horaManha)h da manhã") { central.darAutonomia(ia: ia, conversaID: nil, titulo: "Todas as conversas", ate: central.manha, suprema: true) }
+                    Button("Até eu desligar") { central.darAutonomia(ia: ia, conversaID: nil, titulo: "Todas as conversas", ate: nil, suprema: true) } }.fixedSize().font(GT.fonte(13)) }
             }
             Stepper(value: $central.ajustes.horaManha, in: 5...12) { Text("O Auto da noite termina às \(central.ajustes.horaManha)h").font(GT.fonte(13.5, .medio)).foregroundStyle(GT.tinta) }
             Sobrancelha(texto: "Assuntos que sempre esperam a sua resposta")
@@ -380,7 +389,7 @@ chave("Mais vida: micro-histórias e passeios", "De tempos em tempos, uma cena c
                         HStack(spacing: 8) { if let ia = (Catalogo.todas + [Catalogo.dante] + central.ajustes.extras.map(Catalogo.extra)).first(where: { $0.nome == r.ia }) { SeloIA(ia: ia) }; Text(r.conversa).font(GT.fonte(13, .forte)).foregroundStyle(GT.tinta).lineLimit(1) }
                         Text(r.texto).font(GT.fonte(13)).foregroundStyle(GT.corpo).lineLimit(3).textSelection(.enabled)
                     }
-                    Spacer(); Text(r.desfecho.nome).font(GT.fonte(12, .medio)).foregroundStyle(r.desfecho == .autonomia ? GT.terra : GT.corpo).fixedSize()
+                    Spacer(); Text(r.desfecho.nome).font(GT.fonte(12, .medio)).foregroundStyle([.autonomia, .suprema].contains(r.desfecho) ? GT.terra : GT.corpo).fixedSize()
                 }.padding(12).background(RoundedRectangle(cornerRadius: 12).fill(GT.cartao)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(GT.fio)) } }
         }
     }

@@ -142,6 +142,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
 
     var emSilencio: Bool { silencioAte.map { $0 > Date() } ?? false }
     var temAutonomia: Bool { autonomias.contains { $0.vale() } }
+    var temSuprema: Bool { autonomias.contains { $0.suprema == true && $0.vale() } }
     var estado: String {
         if let momento { return momento }
         if let p = pedidos.last(where: { !quietos.contains($0.id) }) {
@@ -584,12 +585,14 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
 
     func responder(_ p: Pedido, aceitar: Bool, porAutonomia: Bool = false) {
         guard !p.ia.soObserva, aceitar ? p.podeAutorizar : p.podeRecusar else { abrir(p); return }
-        let fim: Registro.Desfecho = porAutonomia ? .autonomia : aceitar ? .autorizado : .recusado
+        // Só leva o nome de suprema o que o Auto comum teria retido.
+        let real = porAutonomia && Autonomias.suprema(p, em: autonomias) && p.risco.assuntos.contains(where: ajustes.sempre.contains)
+        let fim: Registro.Desfecho = real ? .suprema : porAutonomia ? .autonomia : aceitar ? .autorizado : .recusado
         func concluir() {
             if porAutonomia {
-                if pedidos.contains(where: { $0.id == p.id }) { sair(p.id, .autonomia, festa: false) }
-                else { anotar(p, .autonomia) }
-                dizer("Autorizado no Auto: \(p.ia.nome), \(p.conversa.aparado(36))")
+                if pedidos.contains(where: { $0.id == p.id }) { sair(p.id, fim, festa: false) }
+                else { anotar(p, fim) }
+                dizer("\(real ? "Autorização suprema" : "Autorizado no Auto"): \(p.ia.nome), \(p.conversa.aparado(36))")
             } else { sair(p.id, fim) }
         }
         func falhar() {
@@ -899,9 +902,9 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
 
     // MARK: Autonomia
 
-    func darAutonomia(ia: IA, conversaID: String?, titulo: String, ate: Date?) {
-        guard !ia.soObserva else { return }
-        let a = Autonomia(iaID: ia.id, conversaID: conversaID, titulo: titulo, ate: ate)
+    func darAutonomia(ia: IA, conversaID: String?, titulo: String, ate: Date?, suprema: Bool = false) {
+        guard !ia.soObserva, !suprema || Autonomias.aceitaSuprema(ia) else { return }
+        let a = Autonomia(iaID: ia.id, conversaID: conversaID, titulo: titulo, ate: ate, suprema: suprema ? true : nil)
         autonomias.removeAll { $0.id == a.id }; autonomias.append(a); gravarAutonomiaEPreparar(ia)
         for p in pedidos where p.ia == ia {
             switch Autonomias.decidir(p, lista: autonomias, sempre: ajustes.sempre) {
@@ -911,7 +914,8 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             }
         }
         let escopo = conversaID == nil ? "todas as conversas" : titulo.aparado(36)
-        if ia == Catalogo.claude && !temAcessibilidade && !claudeCodeLigado {
+        if suprema { dizer("Autorização suprema: \(ia.nome), \(escopo). Só pagamentos, senhas e pedidos ilegíveis esperam você.", por: 10) }
+        else if ia == Catalogo.claude && !temAcessibilidade && !claudeCodeLigado {
             dizer("Auto ligado no Claude (\(escopo)), mas falta liberar a Acessibilidade ou o gancho do Claude Code em Ajustes neste Mac.", por: 11)
         } else if ia == Catalogo.claude && !temAcessibilidade {
             dizer("Auto ligado no Claude (\(escopo)). Para aprovar sozinho também no app Claude Desktop, libere a Acessibilidade em Ajustes.", por: 10)
@@ -1455,6 +1459,9 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         case "varios": pedidos = [g, m, k]
         case let c where c.hasPrefix("dante-"): pedidos = [Self.pedido(RecadoDante.exemplo(RecadoDante.Tipo(rawValue: String(c.dropFirst(6))) ?? .aviso))]; if c == "dante-erro" { momento = "brava" }
         case "traducao": pedidos = [p(Catalogo.gpt, "Organização das planilhas", "Executar no terminal: rm -rf ~/Documents/Propostas/antigas (Remove old drafts)", .gancho(9), ["Autorizar", "Recusar"], min: 1)]
+        case "suprema":
+            var r = p(Catalogo.gpt, "Mensagem à equipe", "Enviar mensagem para a equipe com a pauta da reunião.", .gancho(9), ["Autorizar", "Recusar"], min: 1); r.retidoPor = Risco.Assunto.envio.nome
+            pedidos = [r]; autonomias = [Autonomia(iaID: "gpt", conversaID: r.conversaID, titulo: r.conversa, ate: nil)]
         case "compromisso": let c = Compromisso(id: "c1", titulo: "Alinhamento com a equipe do cliente", inicio: Date().addingTimeInterval(600), fim: nil, local: "", link: URL(string: "https://us02web.zoom.us/j/123"), diaInteiro: false); pedidos = [Self.pedido(c.recado("c1|x|antes", minutos: 10))]
         case "conexao": pedidos = [Self.pedido(Conexao.claude.recado(), ia: Catalogo.claude)]
         case "brava": momento = cena

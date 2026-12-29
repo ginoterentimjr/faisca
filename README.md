@@ -47,6 +47,8 @@ Mesmo no Auto, a Faísca espera a sua resposta quando o pedido envolver:
 - senhas e credenciais (sempre);
 - exclusão de dados, envio e publicação em seu nome, e comandos de sistema (ligados de fábrica, com opção de desligar).
 
+A **autorização suprema** dispensa também a parada por envio, exclusão e comando de sistema, por conversa ou por IA, com prazo ou até desligar. Enquanto vale, a Faísca usa uma coroa. Pagamentos, compras, senhas e pedidos sem texto legível continuam à espera da sua resposta. Ela vale para GPT, Manus e Muse; no Claude, vale só o Auto comum.
+
 A leitura é feita por palavras e pelo tipo do pedido. É um sinal de atenção, sem garantia: em conversas sensíveis, responda uma a uma.
 
 ## A janela

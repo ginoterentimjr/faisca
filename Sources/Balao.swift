@@ -183,7 +183,10 @@ struct BalaoView: View {
                 Image(systemName: p.risco.assuntos.isEmpty ? "info.circle" : "exclamationmark.triangle.fill").font(.system(size: 12)).foregroundStyle(p.risco.assuntos.isEmpty ? GT.suave : GT.terra).padding(.top, 2)
                 Text(p.risco.frase).font(GT.fonte(12.5, p.risco.assuntos.isEmpty ? .regular : .medio)).foregroundStyle(p.risco.assuntos.isEmpty ? GT.corpo : GT.terra).fixedSize(horizontal: false, vertical: true)
             } }
-            if let m = p.retidoPor { Text("O Auto está ligado, mas este pedido envolve \(m) e espera a sua resposta.").font(GT.fonte(12.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true) }
+            if let m = p.retidoPor {
+                Text("O Auto está ligado, mas este pedido envolve \(m) e espera a sua resposta.").font(GT.fonte(12.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
+                if p.podeAutorizar, p.supremaResolve { suprema(p) }
+            }
             if p.podeAutorizar { responde(p) } else { observa(p) }
         }
     }
@@ -215,6 +218,24 @@ struct BalaoView: View {
                 Spacer(minLength: 0)
             }.overlay(alignment: .trailing) { conversaPorVoz(p) }
         }
+    }
+    /// Autorizar sempre também o que o Auto comum retém. É o que põe a coroa nela.
+    private func suprema(_ p: Pedido) -> some View {
+        func dar(_ conversa: String?, _ ate: Date?) { central.darAutonomia(ia: p.ia, conversaID: conversa, titulo: conversa == nil ? "Todas as conversas" : p.conversa, ate: ate, suprema: true) }
+        return Menu {
+            Section("Autorização suprema nesta conversa") {
+                Button("Por 1 hora") { dar(p.conversaID, Date().addingTimeInterval(3600)) }
+                Button("Até as \(central.ajustes.horaManha)h da manhã") { dar(p.conversaID, central.manha) }
+                Button("Até eu desligar") { dar(p.conversaID, nil) }
+            }
+            Section("Em todas as conversas do \(p.ia.nome)") {
+                Button("Por 1 hora") { dar(nil, Date().addingTimeInterval(3600)) }
+                Button("Até as \(central.ajustes.horaManha)h da manhã") { dar(nil, central.manha) }
+                Button("Até eu desligar") { dar(nil, nil) }
+            }
+        } label: { HStack(spacing: 5) { Image(systemName: "crown.fill").font(.system(size: 11)); Text("Autorizar sempre isto também").font(GT.fonte(12.5, .medio)); Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)) }.foregroundStyle(GT.tinta)
+            .padding(.horizontal, 12).padding(.vertical, 5).background(Capsule().fill(Color(hex: 0xF4DFA0))).overlay(Capsule().strokeBorder(Color(hex: 0xC9A24D))).contentShape(Capsule()) }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Autorização suprema: envio, exclusão e comandos de sistema deixam de esperar você")
     }
     /// Esta conversa deixa de chamar você, por um tempo ou até você voltar a ligar.
     private func silenciar(_ p: Pedido) -> some View {

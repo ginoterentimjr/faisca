@@ -4,7 +4,7 @@ ATRAS = [_r("balanco", None, [200, -60]), _r("tabela", None, [330, 100]), _r("al
 TRAS = [_r("corda_t", "tudo", [200, 239], "pulacorda"), _r("bamb_t", "tudo", [200, 336])]                       # por trás do corpo
 CORPO = [_r("violao", "corpo", [200, 320]), _r("haltere", "corpo", [200, 332])]                                  # entre o tronco e os braços
 MAO = [_r("luva_d", "braco_d", [283, 332]), _r("luva_e", "braco_e", [117, 332]), _r("guarda", "braco_d", [283, 332]), _r("guarda2", "braco_d", [283, 332]), _r("frigideira", "braco_d", [283, 332])]
-CABECA = [_r("chiclete", "cabeca", [200, 220]), _r("grude", "cabeca", [200, 190]), _r("panq_testa", "cabeca", [200, 74])]
+CABECA = [_r("chiclete", "cabeca", [200, 220]), _r("grude", "cabeca", [200, 190]), _r("panq_testa", "cabeca", [200, 74]), _r("coroa", "cabeca", [200, 70])]
 FRENTE = [_r("corda_f", "tudo", [200, 239], "pulacorda"), _r("bamb_f", "tudo", [200, 336]), _r("casquinha", "tudo", [283, 332]), _r("sorv1", "casquinha", [283, 290]), _r("sorv2", "casquinha", [283, 262]), _r("sorv3", "casquinha", [283, 236]), _r("rede", None, [330, 118]), _r("basq", None, [200, 200]), _r("saco", None, [306, -60]), _r("poft", None, [250, 220]),
           _r("vento", None, [200, 160]), _r("melado", None, [200, 436]), *[_r(f"pato{i}", None, [200, 436], "pata_mae" if i == 0 else "patinho") for i in range(4)], _r("quac", None, [200, 340]),
           _r("tabuleiro", None, [200, 438]), _r("peca_e", None, [166, 338]), _r("peca_d", None, [234, 338]), _r("rei", None, [214, 330]), _r("mate", None, [312, 60]),

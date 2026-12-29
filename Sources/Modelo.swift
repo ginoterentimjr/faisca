@@ -92,12 +92,19 @@ struct Pedido: Identifiable, Equatable {
     }
 }
 
+extension Pedido {
+    /// Retido só por assuntos que a autorização suprema libera: nem dinheiro, nem senha, nem pedido ilegível.
+    var supremaResolve: Bool { Autonomias.aceitaSuprema(ia) && !risco.assuntos.isEmpty && !risco.assuntos.contains(where: Risco.fixos.contains) }
+}
+
 struct Autonomia: Codable, Identifiable, Equatable {
     var iaID: String
     var conversaID: String?          // vazio: vale para toda a IA
     var titulo: String
     var ate: Date?                   // vazio: até desligar
     var criada = Date()
+    /// Autorização suprema: dispensa também a parada por envio, exclusão ou comando de sistema.
+    var suprema: Bool?
     var id: String { iaID + "|" + (conversaID ?? "*") }
     func vale(em agora: Date = Date()) -> Bool { ate.map { $0 > agora } ?? true }
 }
@@ -109,10 +116,16 @@ enum Autonomias {
         let validas = lista.filter { $0.iaID == p.ia.id && $0.vale(em: agora) }
         return validas.first { $0.conversaID == p.conversaID } ?? validas.first { $0.conversaID == nil }
     }
+    /// A autorização suprema vale para as outras IAs. No Claude, o Auto segue exatamente as regras de sempre.
+    static func aceitaSuprema(_ ia: IA) -> Bool { ia.id != "claude" && !ia.soObserva }
+    /// Basta a conversa ou a IA inteira estar na suprema.
+    static func suprema(_ p: Pedido, em lista: [Autonomia], agora: Date = Date()) -> Bool {
+        aceitaSuprema(p.ia) && lista.contains { $0.suprema == true && $0.iaID == p.ia.id && $0.vale(em: agora) && ($0.conversaID == nil || $0.conversaID == p.conversaID) }
+    }
     enum Decisao: Equatable { case perguntar, reter(String), autorizar }
     static func decidir(_ p: Pedido, lista: [Autonomia], sempre: Set<Risco.Assunto>, agora: Date = Date()) -> Decisao {
         guard p.podeAutorizar, regra(para: p, em: lista, agora: agora) != nil else { return .perguntar }
-        let obrigatorios = sempre.union(Risco.fixos)
+        let obrigatorios = suprema(p, em: lista, agora: agora) ? Risco.fixos : sempre.union(Risco.fixos)
         if let a = p.risco.assuntos.first(where: { obrigatorios.contains($0) }) { return .reter(a.nome) }
         // Janela lida sem texto suficiente: sem saber o que está sendo pedido, a resposta é sua.
         if case .tela = p.canal, p.texto.count < 12 || p.texto == "Pedido de autorização sem descrição legível." { return .reter("pedido sem descrição legível") }
@@ -191,10 +204,11 @@ struct Risco: Equatable {
 
 struct Registro: Codable, Identifiable {
     enum Desfecho: String, Codable {
-        case autonomia, autorizado, recusado, resolvido, dispensado, terminou, respondido, visto, silenciado
+        case autonomia, suprema, autorizado, recusado, resolvido, dispensado, terminou, respondido, visto, silenciado
         var nome: String {
             switch self {
             case .autonomia: return "Autorizado no Auto"
+            case .suprema: return "Autorização suprema"
             case .autorizado: return "Autorizado por você"
             case .recusado: return "Recusado por você"
             case .resolvido: return "Respondido na própria IA"

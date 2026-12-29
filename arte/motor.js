@@ -20,7 +20,7 @@ export function criarFaisca(alvo, R, img, tam) {
   const P = { x: v => ({ translate: `${v}px 0`, composite: 'add' }), rotacao: v => ({ rotate: `${v}deg` }), opacidade: v => ({ opacity: v }) };
   f.mudar = (nome) => {
     const E = R.estados[nome]; f.estado = nome; anims.forEach(a => a.cancel()); anims = []; clearInterval(tmr);
-    for (const n of R.nos) if (!n.visivel) el[n.id].style.display = (E.mostra.includes(n.id) || (n.id === 'lenco' && f.lenco)) ? 'block' : 'none';
+    for (const n of R.nos) if (!n.visivel) el[n.id].style.display = (E.mostra.includes(n.id) || (n.id === 'lenco' && f.lenco) || (n.id.startsWith('coroa') && f.coroa)) ? 'block' : 'none';
     el.gola.style.display = f.lenco ? 'none' : 'block';
     el.olhos.img.src = img(E.olhos);
     const porNo = {};

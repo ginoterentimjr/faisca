@@ -140,10 +140,10 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         var aut: [NSMenuItem] = []
         let ativas = c.autonomias.filter { $0.vale() }
-        for x in ativas { aut.append(faz("Desligar: \(Catalogo.porID(x.iaID, extras: a.extras)?.nome ?? x.iaID), \(x.titulo.aparado(34))", marcado: true) { c.tirarAutonomia(x) }) }
+        for x in ativas { aut.append(faz("Desligar\(x.suprema == true ? " a suprema" : ""): \(Catalogo.porID(x.iaID, extras: a.extras)?.nome ?? x.iaID), \(x.titulo.aparado(34))", marcado: true) { c.tirarAutonomia(x) }) }
         if !aut.isEmpty { aut.append(faz("Desligar todas") { c.tirarTodas() }); aut.append(.separator()) }
         for ia in ServicoResposta.iasComAutonomiaTotal where a.ligada(ia) {
-            let total = ativas.first { $0.iaID == ia.id && $0.conversaID == nil }
+            let total = ativas.first { $0.iaID == ia.id && $0.conversaID == nil && $0.suprema != true }
             let ateDesligar = total != nil && total?.ate == nil
             let ateManha = total?.ate.map { abs($0.timeIntervalSince(c.manha)) < 120 } ?? false
             let umaHora = total?.ate != nil && !ateManha
@@ -154,6 +154,10 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 faz("Até eu desligar", marcado: ateDesligar, dar(nil)),
             ]))
         }
+        aut.append(.separator())
+        aut.append(grupo("Autorização suprema", icone: "crown", marcado: c.temSuprema, ServicoResposta.iasComAutonomiaTotal.filter { a.ligada($0) && Autonomias.aceitaSuprema($0) }.map { ia in
+            func dar(_ ate: Date?) -> () -> Void { { c.darAutonomia(ia: ia, conversaID: nil, titulo: "Todas as conversas", ate: ate, suprema: true) } }
+            return grupo("Todo o \(ia.nome)", marcado: ativas.contains { $0.iaID == ia.id && $0.conversaID == nil && $0.suprema == true }, [faz("Por 1 hora", dar(Date().addingTimeInterval(3600))), faz("Até as \(a.horaManha)h da manhã", dar(c.manha)), faz("Até eu desligar", dar(nil))]) }))
         m.addItem(grupo("Auto", icone: "bolt", marcado: !ativas.isEmpty, aut))
         m.addItem(.separator())
 
@@ -425,6 +429,13 @@ final class Fotos {
         prova("Menu: Auto marca Auto, Todo o Claude e Até eu desligar quando ativo",
               itemAuto?.state == .on && itemTodoClaude?.state == .on && itemAteDesligar?.state == .on)
         central.tirarTodas()
+        prova("Suprema: no menu, só para as outras IAs", { let g = menu().items.first { $0.title == "Auto" }?.submenu?.items.first { $0.title == "Autorização suprema" }?.submenu?.items.map(\.title) ?? []; return g.contains("Todo o GPT") && !g.contains("Todo o Claude") }())
+        central.demonstrar("suprema"); central.pulsar.send(); balao.abrir(); await esperar(1.2); foto("suprema-pedido")
+        prova("Suprema: o Auto comum reteve o envio", central.pedidos.count == 1 && !chita.palco.coroaAVista)
+        central.darAutonomia(ia: Catalogo.gpt, conversaID: "Mensagem à equipe", titulo: "Mensagem à equipe", ate: nil, suprema: true); await esperar(1.2)
+        prova("Suprema: a coroa aparece", chita.palco.coroaAVista); foto("suprema-coroa")
+        chita.demonstrarGesto("historia-cartola"); await esperar(0.3); prova("Suprema: a coroa dá lugar à cartola", !chita.palco.coroaAVista); chita.palco.encerrarGesto()
+        central.tirarTodas(); await esperar(0.6); prova("Suprema: desligada, a coroa sai", !chita.palco.coroaAVista)
         // Por último, porque a barra reabre: fixa de verdade no Dock, confere e desfaz.
         let fixou = BarraDoMac.fixar(true), ficou = BarraDoMac.fixada; await esperar(6); let resistiu = BarraDoMac.fixada; foto("barra-do-mac")
         let tirou = BarraDoMac.fixar(false); await esperar(8); let saiu = !BarraDoMac.fixada
