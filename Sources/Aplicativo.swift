@@ -130,6 +130,15 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let caladas = a.silenciadas.filter { $0.vale() }
         if !caladas.isEmpty { m.addItem(grupo("Conversas silenciadas (\(caladas.count))", icone: "bell.slash", caladas.map { x in faz("Voltar a avisar: \(Catalogo.porID(x.iaID, extras: a.extras)?.nome ?? x.iaID), \(x.titulo.aparado(40))", icone: "bell") { c.voltarAAvisar(x) } })) }
         if !c.recadosQuietos.isEmpty { m.addItem(grupo("Recados do Dante (\(c.recadosQuietos.count))", icone: "tray", c.recadosQuietos.prefix(12).map { r in faz("\(r.tipo.nome)\(r.conta.map { " · " + $0.selo } ?? ""): \(r.titulo.aparado(48))", icone: r.tipo.simbolo) { [weak self] in self?.chita?.restaurar(); c.verRecados(r) } } + [.separator(), faz("Ver todos") { [weak self] in self?.chita?.restaurar(); c.verRecados() }])) }
+        if a.gestos, let ch = chita {
+            let vistas = JanelaChita.raras.filter { ch.rarasVistas.contains($0.id) }, faltam = JanelaChita.raras.count - vistas.count
+            let hoje = Mural.data(Date(), aniversario: a.aniversario).flatMap { d in JanelaChita.datas.first { $0.id == d } }
+            var h: [NSMenuItem] = []
+            if let d = hoje { h += [faz("Hoje: \(d.nome)", icone: "party.popper") { ch.rever("historia-data-" + d.id) }, .separator()] }
+            for r in vistas { h.append(faz(r.nome, icone: "sparkles") { ch.rever("historia-" + r.id) }) }
+            if faltam > 0 { h.append(it(faltam == 1 ? "Falta descobrir uma" : "Faltam descobrir \(faltam)", nil, icone: "lock")) }
+            m.addItem(grupo("Histórias raras (\(vistas.count) de \(JanelaChita.raras.count))", icone: "sparkles", h))
+        }
         m.addItem(faz("Situação das IAs", icone: "waveform.path.ecg") { [weak self] in self?.chita?.restaurar(); self?.balao?.abrirSituacao() })
         m.addItem(.separator())
 
@@ -268,6 +277,12 @@ final class Fotos {
             var ja = 0.0
             for (k, t) in ts.enumerated() { await esperar(t - ja); ja = t; foto("vida-\(g)-\(k + 1)") }
         }
+        for (g, ts) in [("historia-fada", [7.6, 12.2, 17.0, 29.0]), ("historia-constelacao", [17.0]), ("historia-baleia", [13.0]), ("historia-fenix", [9.4]), ("historia-data-ano-novo", [11.0]), ("historia-data-natal", [16.0]), ("historia-data-chita", [12.0])] {
+            prova("História grande: \(g) começa", await withCheckedContinuation { r in chita.palco.preparar(g) { r.resume(returning: chita.demonstrarGesto(g) != nil) } })
+            var ja = 0.0; for (k, t) in ts.enumerated() { await esperar(t - ja); ja = t; foto("rara-\(g)-\(k + 1)") }
+        }
+        var grandes = true; for g in JanelaChita.raras.map({ "historia-" + $0.id }) + JanelaChita.datas.map({ "historia-data-" + $0.id }) { if chita.demonstrarGesto(g) == nil { grandes = false }; await esperar(0.3) }
+        prova("Histórias grandes: as dez raras e as dez datas tocam no aplicativo", grandes)
         var todas = true; for g in JanelaChita.historias { if chita.demonstrarGesto(g) == nil { todas = false }; await esperar(0.25) }
         prova("Cenas: as \(JanelaChita.historias.count) micro-histórias tocam no aplicativo", todas && JanelaChita.historias.count >= 112)
         let casa = chita.painel.frame.origin, telaDela = NSScreen.screens[0].frame

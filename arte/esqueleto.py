@@ -2,18 +2,23 @@
 import json
 from pathlib import Path
 from pecas import P
-import nos50, nos20
+import nos50, nos20, nos_raras
 RAIZ = Path(__file__).resolve().parent.parent
 
-def no(id, pai, pivo, imagem=None, visivel=True):
+def no(id, pai, pivo, imagem=None, visivel=True, mais=None):
     d = {"id": id, "pai": pai, "pivo": pivo, "visivel": visivel}
+    for k, v in (mais or {}).items():
+        d[k] = v                                           # "filme" e "ritmo": quadros em sequência; "mascara": a borda macia do cenário
+        if k == "mascara": d["mascaraCaixa"] = P[v][0]
     if imagem: d["imagem"] = imagem; d["caixa"] = P[imagem][0]
     return d
+
+def _raros(l): return [no(*n[:4], False, n[4]) for n in getattr(nos_raras, l)]
 
 NOS = [
     no("sombra", None, [200, 420], "sombra"),
     no("feixe", None, [200, 26], "feixe", False), no("fantasma", None, [300, 160], "fantasma", False),
-    *[no(*n, False) for n in nos50.ATRAS + nos20.ATRAS],
+    *[no(*n, False) for n in nos50.ATRAS + nos20.ATRAS], *_raros("ATRAS"),
     # O giro espelha a chita inteira: é a volta no mesmo lugar e a virada de lado durante o sono.
     no("giro", None, [200, 420]), no("travesseiro", "giro", [120, 440], "travesseiro", False),
     no("riscos", "giro", [180, 240], "riscos", False), no("poeirada", "giro", [170, 432], "poeirada", False),
@@ -31,9 +36,9 @@ NOS = [
     no("corpo", "tudo", [200, 402]),
     no("tronco", "corpo", [200, 402], "tronco"),
     no("tronco_liso", "corpo", [200, 402], "tronco_liso", False),
-    no("lcd", "corpo", [200, 323]), *[no(*n, False) for n in nos50.CORPO + nos20.CORPO],
+    no("lcd", "corpo", [200, 323]), *[no(*n, False) for n in nos50.CORPO + nos20.CORPO], *_raros("CORPO"),
     no("braco_e", "corpo", [140, 270], "braco_e"),
-    no("braco_d", "corpo", [260, 270], "braco_d"), *[no(*n, False) for n in nos50.MAO + nos20.MAO],
+    no("braco_d", "corpo", [260, 270], "braco_d"), *[no(*n, False) for n in nos50.MAO + nos20.MAO], *_raros("MAO"),
     no("gola", "corpo", [200, 250], "gola"),
     no("lenco", "corpo", [226, 256], "lenco", False),
     no("cabeca", "corpo", [200, 236]),
@@ -48,7 +53,7 @@ NOS = [
     no("olhos", "olhar", [200, 144], "olhos_aberto"),
     no("focinho", "cabeca", [200, 204], "focinho"),
     no("boca_brava", "cabeca", [200, 204], "boca_brava", False),
-    *[no(*n, False) for n in nos50.CABECA + nos20.CABECA],
+    *[no(*n, False) for n in nos50.CABECA + nos20.CABECA], *_raros("CABECA"),
     # Os objetos dos recados giram no mesmo eixo do braço: a chita os segura de verdade.
     no("obj_zap", "corpo", [260, 270], None, False), no("fone", "obj_zap", [337, 205], "fone"), no("bolha", "obj_zap", [350, 124], "bolha"),
     no("obj_email", "corpo", [260, 270], None, False), no("env_tras", "obj_email", [349, 198], "env_tras"), no("env_carta", "obj_email", [349, 190], "env_carta"), no("env_frente", "obj_email", [349, 198], "env_frente"),
@@ -91,7 +96,7 @@ NOS = [
     no("bandeira", None, [348, 434], "bandeira", False), no("caracol", None, [200, 434], "caracol", False),
     no("biscoito", None, [322, 258], None, False), no("bisc3", "biscoito", [322, 258], "bisc3", False), no("bisc2", "biscoito", [322, 258], "bisc2", False), no("bisc1", "biscoito", [322, 258], "bisc1", False),
     no("mato", None, [200, 444], "mato", False), no("folhas", None, [200, 300], "folhas", False),
-    *[no(*n, False) for n in nos50.FRENTE + nos20.FRENTE],
+    *[no(*n, False) for n in nos50.FRENTE + nos20.FRENTE], *_raros("FRENTE"),
     # O vidro: a letra é desenhada pelo aplicativo, e a pata a acompanha.
     no("escrita", None, [200, 40], None, False), no("pata", None, [200, 200], None, False), no("canetao", "pata", [200, 200], "canetao", False), no("pata_perto", "pata", [200, 200], "pata"),
 ]
@@ -804,6 +809,7 @@ sono("acorda", 11, ["desperta"], [(0, "olhos_dorme"), (.9, "olhos_alerta"), (2.6
     ("cauda", "rotacao"): [(0, 64), (.8, 64), (1.05, -36), (2.4, -20), (3, 0)] + vaivem(7, 10.2, .3, 12, -6), ("luz", "opacidade"): [(0, .1), (.8, .1), (.95, 1)]})
 exec(compile((Path(__file__).parent / "cenas50.py").read_text(), "cenas50.py", "exec"))
 exec(compile((Path(__file__).parent / "cenas20.py").read_text(), "cenas20.py", "exec"))
+exec(compile((Path(__file__).parent / "cenas_raras.py").read_text(), "cenas_raras.py", "exec"))
 exec(compile((Path(__file__).parent / "carinho.py").read_text(), "carinho.py", "exec"))
 exec(compile((Path(__file__).parent / "maos.py").read_text(), "maos.py", "exec"))
 ESTADOS["sono-acorda"]["sons"] = [[.15, "despertar"]]; del ESTADOS["sono-acorda"]["visor"]

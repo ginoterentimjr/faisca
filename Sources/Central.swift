@@ -967,8 +967,11 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     func silenciar(ate: Date?) { silencioAte = ate; if ate != nil { voz.calar() }; if ate == nil, !pedidos.isEmpty { pulsar.send() } }
     func tocar(_ nome: String, volume v: Double = 1) {
         guard ajustes.som, !demonstracao, !emSilencio, let u = Bundle.main.url(forResource: nome, withExtension: "wav"), let s = NSSound(contentsOf: u, byReference: true) else { return }
-        s.volume = Float(ajustes.volume * v); s.play()
+        s.volume = Float(ajustes.volume * v); s.play(); if ["caixinha", "fogos"].contains(nome) { musica = s }
     }
+    /// A música longa de uma cena, para calar junto com ela.
+    private var musica: NSSound?
+    func calarCena() { musica?.stop(); musica = nil }
     private func notificar(_ p: Pedido) {
         guard ajustes.notificacao, !demonstracao else { return }
         let c = UNMutableNotificationContent()

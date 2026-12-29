@@ -2,7 +2,9 @@ import AppKit
 
 /// O esqueleto gerado em arte/esqueleto.py: as mesmas peças e tabelas de movimento da prévia.
 struct Esqueleto: Decodable {
-    struct No: Decodable { let id: String; let pai: String?; let pivo: [CGFloat]; let visivel: Bool; let imagem: String?; let caixa: [CGFloat]? }
+    struct No: Decodable { let id: String; let pai: String?; let pivo: [CGFloat]; let visivel: Bool; let imagem: String?; let caixa: [CGFloat]?
+        /// Quadros em sequência, como a chita que galopa, e a borda macia por onde um cenário aparece.
+        let filme: [String]?, ritmo: Double?, mascara: String?, mascaraCaixa: [CGFloat]? }
     struct Trilha: Decodable { let no, prop: String; let dur: Double; let valores: [Double]; let tempos: [Double]; let atraso: Double; let curva: String }
     struct Estado: Decodable { let olhos: String; let mostra: [String]; let lcd: String; let segueCursor: Bool; let quadros: Float; let trilhas: [Trilha]; let duracao: Double?; let expressoes: [Expressao]?; let escrita: Escrita?; let sons: [Som]?; let visor: String?; let viagem: Viagem? }
     /// Travessura pela tela: a janela corre junto com a chita. O lado é 1 à direita e -1 à esquerda.
@@ -45,7 +47,7 @@ final class PalcoChita: NSView {
     private(set) var gesto: String?
     private var fimDoGesto: DispatchWorkItem?, sonsDaCena: [DispatchWorkItem] = [], letras: [CALayer] = []
     /// O que escrever no vidro (uma frase) ou nos post-its (um texto por bilhete), e como tocar os sons da cena.
-    var frase: () -> [String] = { ["oi, Gino.", "só oi."] }, festa: () -> [String] = { ["Parabéns,", "Gino! rawr!"] }, lista: () -> [String] = { ["✓ correr", "• beber água", "• ronronar"] }, recado: () -> [String] = { ["beba água,", "humano"] }, bilhetes: () -> [String] = { ["beber água", "respirar fundo", "sorrir hoje"] }, tocar: (String) -> Void = { _ in }
+    var frase: () -> [String] = { ["oi, Gino.", "só oi."] }, festa: () -> [String] = { ["Parabéns,", "Gino! rawr!"] }, lista: () -> [String] = { ["✓ correr", "• beber água", "• ronronar"] }, recado: () -> [String] = { ["beba água,", "humano"] }, bilhetes: () -> [String] = { ["beber água", "respirar fundo", "sorrir hoje"] }, tocar: (String) -> Void = { _ in }, calar: () -> Void = {}
     private(set) var faixa = false
     private var lenco = false, contagem = 0, quadros: Float = 60, parada = false
     var limiteQuadros: Float = 60 { didSet { if limiteQuadros != oldValue { refazer() } } }
@@ -65,11 +67,26 @@ final class PalcoChita: NSView {
 
     private func imagem(_ n: String) -> CGImage? {
         if let i = imagens[n] { return i }
-        guard let u = Bundle.main.url(forResource: n, withExtension: "png", subdirectory: "pecas"), let s = CGImageSourceCreateWithURL(u as CFURL, nil), let i = CGImageSourceCreateImageAtIndex(s, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else { return nil }
+        guard let i = Self.ler(n) else { return nil }
         imagens[n] = i; return i
+    }
+    nonisolated private static func ler(_ n: String) -> CGImage? {
+        guard let u = Bundle.main.url(forResource: n, withExtension: "png", subdirectory: "pecas"), let s = CGImageSourceCreateWithURL(u as CFURL, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(s, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+    }
+    /// Abre as imagens de uma cena grande fora do fio principal, para ela começar sem engasgo.
+    func preparar(_ nome: String, pronto: @escaping () -> Void) {
+        guard let e = esq.estados[nome] else { return pronto() }
+        let mostra = Set(e.mostra), nomes = esq.nos.filter { mostra.contains($0.id) }.flatMap { ($0.filme ?? [$0.imagem].compactMap { $0 }) + [$0.mascara].compactMap { $0 } }.filter { imagens[$0] == nil }
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            var lidas: [String: CGImage] = [:]; for n in Set(nomes) { lidas[n] = Self.ler(n) }
+            DispatchQueue.main.async { guard let self else { return }; self.imagens.merge(lidas) { a, _ in a }; pronto(); if self.gesto != nome { for n in lidas.keys { self.imagens[n] = nil } } }
+        }
     }
     /// Imagens que só aparecem em alguns estados, pelo nó que as mostra e esconde.
     private var emCena: [String: [(camada: CALayer, imagem: String)]] = [:]
+    /// Nós com quadros em sequência: a camada, os quadros e quantos por segundo.
+    private var filmes: [String: (camada: CALayer, quadros: [String], ritmo: Double)] = [:]
     private func camadaImagem(_ n: String, _ c: [CGFloat], vazia: Bool = false) -> CALayer {
         let l = CALayer(); l.frame = CGRect(x: c[0], y: c[1], width: c[2], height: c[3]); l.contents = vazia ? nil : imagem(n); l.minificationFilter = .trilinear; l.magnificationFilter = .linear; l.actions = ["contents": NSNull()]
         return l
@@ -84,7 +101,8 @@ final class PalcoChita: NSView {
             // Objetos e cenários só ocupam memória enquanto aparecem: a imagem entra e sai junto com a cena.
             var dona: Esqueleto.No? = n
             while let x = dona, x.visivel { dona = x.pai.flatMap { p in esq.nos.first { $0.id == p } } }
-            if let i = n.imagem, let c = n.caixa { let f = camadaImagem(i, c, vazia: dona != nil); l.addSublayer(f); if n.id == "olhos" { olhos = f }; if let x = dona { emCena[x.id, default: []].append((f, i)) } }
+            if let i = n.imagem, let c = n.caixa { let f = camadaImagem(i, c, vazia: dona != nil); l.addSublayer(f); if n.id == "olhos" { olhos = f }; if let x = dona { emCena[x.id, default: []].append((f, i)) }; if let q = n.filme { filmes[n.id] = (f, q, n.ritmo ?? 12) } }
+            if let m = n.mascara, let c = n.mascaraCaixa { let f = camadaImagem(m, c, vazia: true); l.mask = f; emCena[n.id, default: []].append((f, m)) }
             (n.pai.flatMap { nos[$0] } ?? desloca).addSublayer(l); nos[n.id] = l
         }
         let c = esq.lcdCaixa; visor.frame = CGRect(x: c[0], y: c[1], width: c[2], height: c[3]); visor.magnificationFilter = .nearest; visor.minificationFilter = .trilinear; visor.actions = ["contents": NSNull()]
@@ -162,7 +180,8 @@ final class PalcoChita: NSView {
         gesto = nil
         // No fim do roteiro, ela já está na pose neutra e o cenário já saiu: a troca é direta, só com os balanços soltos se acomodando.
         if natural { let soltos = balancos(); if r { refazer() }; acomodar(soltos); return }
-        // Interrompida no meio, a cena se desfaz num instante, sem salto.
+        // Interrompida no meio, a cena se desfaz num instante, sem salto, e a música para com ela.
+        calar()
         let f = CATransition(); f.type = .fade; f.duration = 0.22; desloca.add(f, forKey: "troca")
         if r { refazer() }
     }
@@ -183,7 +202,8 @@ final class PalcoChita: NSView {
     }
 
     /// O que já ocupa o alto da cabeça: enquanto a cena o mostra, a faixa volta a ser lenço, no pescoço.
-    static let naCabeca: Set<String> = ["cartola", "boina", "ninho", "chapeu", "capacete", "faixa", "mascara", "capelo", "montinho", "panq_testa", "testa", "tontas", "teia", "fones", "calor"]
+    static let naCabeca: Set<String> = ["cartola", "boina", "ninho", "chapeu", "capacete", "faixa", "mascara", "capelo", "montinho", "panq_testa", "testa", "tontas", "teia", "fones", "calor",
+        "tiara", "fl_bruxa", "nt_gorro", "cv_plumas", "cv_mascara", "pr_orelhas", "sj_chapeu"]
     /// Para as provas: a faixa está na testa, e o lenço, no pescoço?
     var faixaAVista: Bool { nos["bandana"]?.isHidden == false && nos["bandana"]?.opacity == 1 && nos["lenco"]?.isHidden == true }
     var lencoAVista: Bool { nos["lenco"]?.isHidden == false && nos["bandana"]?.isHidden == true }
@@ -197,6 +217,12 @@ final class PalcoChita: NSView {
             // Objeto de cena só existe enquanto o roteiro o mostra: fora dele é transparente, e nenhum quadro solto o faz piscar.
             nos[n.id]?.opacity = mostra && !(gesto != nil && e.mostra.contains(n.id)) ? 1 : 0
             for x in emCena[n.id] ?? [] { if mostra { x.camada.contents = imagem(x.imagem) } else if x.camada.contents != nil { x.camada.contents = nil; imagens[x.imagem] = nil } }
+            if let f = filmes[n.id] {
+                f.camada.removeAnimation(forKey: "filme")
+                if mostra, limiteQuadros > 0 {
+                    let a = CAKeyframeAnimation(keyPath: "contents"); a.calculationMode = .discrete; a.values = f.quadros.compactMap { imagem($0) }; a.duration = Double(f.quadros.count) / f.ritmo; a.repeatCount = .infinity; a.isRemovedOnCompletion = false; f.camada.add(a, forKey: "filme")
+                } else { for q in f.quadros { imagens[q] = nil } }
+            }
         } }
         nos["gola"]?.isHidden = lenco && !naTesta
         olhos.contents = imagem(e.olhos); olhos.removeAnimation(forKey: "expressoes")

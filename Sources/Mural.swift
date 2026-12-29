@@ -116,6 +116,31 @@ struct Mural {
         }
     }
 
+    /// A história do dia, só nas datas dela: aniversário, Natal, virada do ano, Carnaval, Páscoa, São João, Dia dos Pais, do Professor, da Chita e Halloween.
+    static func data(_ d: Date, aniversario: String, calendario cal: Calendar = .current) -> String? {
+        let c = cal.dateComponents([.year, .month, .day, .weekday], from: d), dia = c.day ?? 0, mes = c.month ?? 0, ano = c.year ?? 0
+        let n = aniversario.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+        if n.count >= 2, n[0] == dia, n[1] == mes { return "aniversario" }
+        switch (dia, mes) {
+        case (31, 10): return "halloween"
+        case (24, 12), (25, 12): return "natal"
+        case (31, 12), (1, 1): return "ano-novo"
+        case (23, 6), (24, 6): return "sao-joao"
+        case (15, 10): return "professor"
+        case (4, 12): return "chita"
+        case (8...14, 8) where c.weekday == 1: return "pais"
+        default: break
+        }
+        guard let p = pascoa(ano, cal), let faltam = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: p).day else { return nil }
+        return faltam == 0 ? "pascoa" : (47...50).contains(faltam) ? "carnaval" : nil      // do sábado à terça
+    }
+    /// O domingo de Páscoa, pelo cálculo gregoriano.
+    static func pascoa(_ ano: Int, _ cal: Calendar = .current) -> Date? {
+        let a = ano % 19, b = ano / 100, c = ano % 100, e = b % 4, g = (8 * b + 13) / 25, h = (19 * a + b - b / 4 - g + 15) % 30
+        let l = (32 + 2 * e + 2 * (c / 4) - h - c % 4) % 7, m = (a + 11 * h + 22 * l) / 451, s = h + l - 7 * m + 114
+        return cal.date(from: DateComponents(year: ano, month: s / 31, day: s % 31 + 1))
+    }
+
     // MARK: Novidades do Dante
 
     /// Os bons momentos para pedir novidades: começo do dia, depois do almoço e fim da tarde nos dias úteis; uma vez no fim de semana.

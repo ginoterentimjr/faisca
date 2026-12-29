@@ -138,7 +138,7 @@ final class JanelaChita {
         painel.contentView = conteudo
         arrumarControles(); posicionarInicial(); aplicar(central.ajustes); conferirAlerta()
         palco.mudar(central.estado, lenco: central.temAutonomia, faixa: central.temSuprema, contagem: central.pedidos.count)
-        palco.frase = { [weak central] in Mural.linhas(central?.fraseDoVidro() ?? "oi, Gino. só oi.") }; palco.festa = { [weak central] in Mural.festa(Date(), aniversario: central?.ajustes.aniversario ?? "") ?? ["Parabéns,", "Gino! rawr!"] }; palco.lista = { [weak central] in central?.mural.lista() ?? [] }; palco.recado = { [weak central] in Mural.linhas(central?.recadoDoBilhete() ?? "beba água, humano") }; palco.bilhetes = { [weak central] in central?.mural.bilhetes() ?? [] }; palco.tocar = { [weak central] in central?.tocar($0, volume: 0.45) }
+        palco.frase = { [weak central] in Mural.linhas(central?.fraseDoVidro() ?? "oi, Gino. só oi.") }; palco.calar = { [weak central] in central?.calarCena() }; palco.festa = { [weak central] in Mural.festa(Date(), aniversario: central?.ajustes.aniversario ?? "") ?? ["Parabéns,", "Gino! rawr!"] }; palco.lista = { [weak central] in central?.mural.lista() ?? [] }; palco.recado = { [weak central] in Mural.linhas(central?.recadoDoBilhete() ?? "beba água, humano") }; palco.bilhetes = { [weak central] in central?.mural.bilhetes() ?? [] }; palco.tocar = { [weak central] in central?.tocar($0, volume: 0.45) }
         if central.demonstracao { cumprimenta = false }
         agendarGesto()
 
@@ -172,6 +172,26 @@ final class JanelaChita {
     nonisolated static let vinte = ["corda", "bambole", "basquete", "violao", "balanco", "boxe", "haltere", "chiclete", "sorvete", "ventania", "patinhos", "xadrez", "alvo", "telescopio", "foguete", "pizza", "aviaozinho", "tesouro", "cubo", "panqueca"].map { "historia-" + $0 }
     /// As cenas em que a janela corre com ela: atravessa a tela, ou some por um lado e espia por uma borda.
     nonisolated static let travessuras = ["disparada-dir", "disparada-esq", "susto-esq", "susto-dir", "susto-topo"].map { "historia-" + $0 }
+    /// As histórias raras: uma ou duas por dia, sem repetir nenhuma antes de todas passarem. A primeira é a da fada azul.
+    nonisolated static let raras: [(id: String, nome: String)] = [("fada", "A fada azul"), ("constelacao", "O céu das chitas"), ("baleia", "A baleia de estrelas"), ("dragao", "O ovo dourado"), ("ipe", "O ipê-amarelo"), ("caixinha", "A caixinha de música"), ("fenix", "A fênix"), ("balao-ar", "O passeio de balão"), ("estrelinha", "A estrelinha perdida"), ("genio", "A gata da lâmpada")]
+    /// As datas especiais: cada uma só no seu dia.
+    nonisolated static let datas: [(id: String, nome: String)] = [("halloween", "Halloween"), ("natal", "Natal"), ("ano-novo", "Ano-Novo"), ("aniversario", "Seu aniversário"), ("carnaval", "Carnaval"), ("pascoa", "Páscoa"), ("sao-joao", "São João"), ("professor", "Dia do Professor"), ("chita", "Dia da Chita"), ("pais", "Dia dos Pais")]
+    private(set) var rarasVistas: [String] = UserDefaults.standard.stringArray(forKey: "rarasVistas") ?? []
+    private var ultimaRara = Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: "ultimaRara")), rodada: [String] = UserDefaults.standard.stringArray(forKey: "rarasRodada") ?? [], ultimaData = Date.distantPast, vezDaData = 0
+    /// Rara de verdade: seis horas de intervalo e, depois disso, só de vez em quando. A primeira de todas não espera.
+    nonisolated static func horaDaRara(_ agora: Date, ultima: Date, vistas: Int, sorte: Double) -> Bool { vistas == 0 && ultima.timeIntervalSince1970 < 1 || agora.timeIntervalSince(ultima) >= 6 * 3600 && sorte < 0.03 }
+    nonisolated static func proximaRara(rodada: [String], vistas: [String]) -> String { if vistas.isEmpty, !rodada.contains("fada") { return "fada" }; return raras.map(\.id).filter { !rodada.contains($0) }.randomElement() ?? raras.randomElement()!.id }
+    /// Nas datas especiais, a história do dia volta a cada doze minutos, mais ou menos.
+    nonisolated static func horaDaData(_ agora: Date, ultima: Date) -> Bool { agora.timeIntervalSince(ultima) >= 12 * 60 }
+    /// Conta a história grande: as imagens abrem antes, e só depois ela começa.
+    private func contar(_ nome: String, fim: @escaping () -> Void) {
+        palco.preparar(nome) { [weak self] in
+            guard let self else { return }
+            guard self.livreParaGesto, self.palco.gesticular(nome, terminou: { [weak self] in fim(); self?.agendarGesto() }) != nil else { return self.agendarGesto(em: 20) }
+        }
+    }
+    /// Pelo menu: rever uma rara que você já viu, ou a história da data de hoje.
+    func rever(_ nome: String) { restaurar(); palco.encerrarGesto(); proximoGesto?.cancel(); palco.preparar(nome) { [weak self] in guard let self else { return }; if self.palco.gesticular(nome, terminou: { [weak self] in self?.agendarGesto() }) == nil { self.agendarGesto() } } }
     nonisolated static let gestos = ["gesto-sentada", "gesto-foco", "gesto-alongar", "gesto-vigia", "gesto-passeio"]
     /// O elenco do momento: vagalumes, estrela cadente e fantasma só à noite, sol só de dia; trabalhando, ela não cochila.
     nonisolated static func elenco(trabalhando: Bool, hora: Int) -> [String] {
@@ -181,7 +201,7 @@ final class JanelaChita {
     }
     /// O vidro, os bilhetes e os post-its falam da sua agenda e das suas conquistas: voltam a cada dez minutos, mais ou menos, sempre em outra forma.
     nonisolated static let escritas = ["vidro", "postits", "lista", "canetao", "bilhete"].map { "historia-" + $0 }
-    private var vezDaEscrita = Int.random(in: 0..<5), escreveu = Date().addingTimeInterval(-7 * 60), festejou = Date.distantPast
+    private var vezDaEscrita = Int.random(in: 0..<5), escreveu = Date().addingTimeInterval(-7 * 60)
     nonisolated static func horaDeEscrever(_ agora: Date, ultima: Date) -> Bool { agora.timeIntervalSince(ultima) >= 9 * 60 }
     /// Durante o sono: vira de lado e se cobre, abre um olho, ou levanta para se coçar e deita de novo.
     nonisolated static let sonhos = ["sono-vira", "sono-espia", "sono-coca"]
@@ -211,11 +231,26 @@ final class JanelaChita {
         let elenco = Self.elenco(trabalhando: palco.estado == "trabalhando", hora: Calendar.current.component(.hour, from: Date())).filter { central.ajustes.travessuras || !Self.travessuras.contains($0) }
         if !baralho.contains(where: elenco.contains) { baralho = elenco.shuffled() }
         guard let k = baralho.firstIndex(where: elenco.contains) else { return agendarGesto() }
-        let agora = Date(), escreve = Self.horaDeEscrever(agora, ultima: escreveu)
+        let agora = Date()
+        if let d = Mural.data(agora, aniversario: central.ajustes.aniversario), Self.horaDaData(agora, ultima: ultimaData) {
+            ultimaData = agora; vezDaData += 1
+            // No aniversário, no Natal e na virada, a cada três vezes entra também a festa com a frase escrita.
+            if vezDaData % 3 != 0 || Mural.festa(agora, aniversario: central.ajustes.aniversario) == nil { return contar("historia-data-" + d) {} }
+            return contar("historia-festa") {}
+        }
+        if Self.horaDaRara(agora, ultima: ultimaRara, vistas: rarasVistas.count, sorte: .random(in: 0..<1)) {
+            let r = Self.proximaRara(rodada: rodada, vistas: rarasVistas), u = UserDefaults.standard
+            return contar("historia-" + r) { [weak self] in
+                // Só conta como vista a que chegou ao fim.
+                guard let self else { return }
+                self.ultimaRara = Date(); u.set(self.ultimaRara.timeIntervalSince1970, forKey: "ultimaRara")
+                if !self.rarasVistas.contains(r) { self.rarasVistas.append(r); u.set(self.rarasVistas, forKey: "rarasVistas") }
+                self.rodada = self.rodada.count + 1 >= Self.raras.count ? [] : self.rodada + [r]; u.set(self.rodada, forKey: "rarasRodada")
+            }
+        }
+        let escreve = Self.horaDeEscrever(agora, ultima: escreveu)
         if escreve { escreveu = agora; vezDaEscrita += 1 }
         var nome = escreve ? Self.escritas[vezDaEscrita % Self.escritas.count] : baralho.remove(at: k), dx: CGFloat = 0
-        // Dia de festa: ela comemora assim que pode, e de novo a cada duas horas.
-        if Mural.festa(agora, aniversario: central.ajustes.aniversario) != nil, agora.timeIntervalSince(festejou) > 7200 { if !escreve { baralho.append(nome) }; festejou = agora; nome = "historia-festa" }
         if nome == "gesto-passeio" {
             let passo = min(max(painel.frame.width * 0.4, 50), 110)
             if let d = Self.rumoDoPasseio(painel.frame, tela: (painel.screen ?? NSScreen.main)?.visibleFrame, distancia: passo) { dx = d; nome = d > 0 ? "gesto-passeio-dir" : "gesto-passeio-esq" }

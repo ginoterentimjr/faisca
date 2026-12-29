@@ -9,8 +9,10 @@ export function criarFaisca(alvo, R, img, tam) {
   for (const n of R.nos) {
     const d = document.createElement('div');
     d.style.cssText = `position:absolute;left:0;top:0;width:${W}px;height:${H}px;transform-origin:${n.pivo[0]}px ${n.pivo[1]}px;display:${n.visivel ? 'block' : 'none'}`;
-    if (n.imagem) { const i = new Image(); i.src = img(n.imagem); const [x, y, w, h] = n.caixa; i.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px`; i.draggable = false; d.appendChild(i); d.img = i; }
-    (n.pai ? el[n.pai] : palco).appendChild(d); el[n.id] = d;
+    if (n.imagem) { const i = new Image(); i.src = img(n.imagem); const [x, y, w, h] = n.caixa; i.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px`; i.draggable = false; d.appendChild(i); d.img = i; if (n.filme) { d.filme = n.filme.map(q => { const z = new Image(); z.src = img(q); return z.src; }); d.ritmo = n.ritmo; } }
+    if (n.mascara) { const [x, y, w, h] = n.mascaraCaixa, z = document.createElement('div'); d.style.left = '-30px'; d.style.top = '-50px'; d.style.width = '460px'; d.style.height = '500px'; d.style.transformOrigin = `${n.pivo[0] + 30}px ${n.pivo[1] + 50}px`;
+      d.style.webkitMask = `url(${img(n.mascara)}) ${x + 30}px ${y + 50}px / ${w}px ${h}px no-repeat`; z.style.cssText = `position:absolute;left:30px;top:50px;width:${W}px;height:${H}px`; d.appendChild(z); d.dentro = z; }
+    (n.pai ? el[n.pai].dentro || el[n.pai] : palco).appendChild(d); el[n.id] = d;
   }
   const c = document.createElement('canvas'), [lx, ly, lw, lh] = R.lcdCaixa, [px, py] = R.lcdPontos;
   c.width = lw * 4; c.height = lh * 4; c.style.cssText = `position:absolute;left:${lx}px;top:${ly}px;width:${lw}px;height:${lh}px`; el.lcd.appendChild(c);
@@ -41,6 +43,6 @@ export function criarFaisca(alvo, R, img, tam) {
     if (q.length > 1) tmr = setInterval(() => { i++; pinta(E.lcd === "contagem" ? q[i % 4 === 3 ? 1 : 0] : q[i % q.length]); }, E.lcd === "contagem" ? 280 : 650);
   };
   f.olharPara = (dx, dy) => { el.olhar.style.transition = 'translate .18s ease-out'; el.olhar.style.translate = `${dx}px ${dy}px`; };
-  f.congelar = (seg) => { anims.forEach(a => { a.pause(); a.currentTime = seg * 1000; }); for (const [i, o] of R.estados[f.estado].expressoes || []) if (seg >= i) el.olhos.img.src = img(o); };
+  f.congelar = (seg) => { for (const n of R.nos) if (n.filme) el[n.id].img.src = el[n.id].filme[Math.floor(seg * n.ritmo) % n.filme.length]; anims.forEach(a => { a.pause(); a.currentTime = seg * 1000; }); for (const [i, o] of R.estados[f.estado].expressoes || []) if (seg >= i) el.olhos.img.src = img(o); };
   f.mudar('tranquila'); return f;
 }
