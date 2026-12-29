@@ -278,7 +278,7 @@ final class Fotos {
             for (k, t) in ts.enumerated() { await esperar(t - ja); ja = t; foto("vida-\(g)-\(k + 1)") }
         }
         for (g, ts) in [("historia-fada", [7.6, 12.2, 17.0, 29.0]), ("historia-constelacao", [17.0]), ("historia-baleia", [13.0]), ("historia-fenix", [9.4]), ("historia-data-ano-novo", [11.0]), ("historia-data-natal", [16.0]), ("historia-data-chita", [12.0])] {
-            prova("História grande: \(g) começa", await withCheckedContinuation { r in chita.palco.preparar(g) { r.resume(returning: chita.demonstrarGesto(g) != nil) } })
+            prova("História grande: \(g) começa", await withCheckedContinuation { r in self.chita.palco.preparar(g) { r.resume(returning: self.chita.demonstrarGesto(g) != nil) } })
             var ja = 0.0; for (k, t) in ts.enumerated() { await esperar(t - ja); ja = t; foto("rara-\(g)-\(k + 1)") }
         }
         var grandes = true; for g in JanelaChita.raras.map({ "historia-" + $0.id }) + JanelaChita.datas.map({ "historia-data-" + $0.id }) { if chita.demonstrarGesto(g) == nil { grandes = false }; await esperar(0.3) }
