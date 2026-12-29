@@ -18,6 +18,7 @@ enum Testes {
         MonitorSessoesLocais.provar(prova)
         MonitorSessoesClaudeAPI.provar(prova)
         MonitorNotificacoesMac.provar(prova)
+        ConversasGPT.provar(prova)
         PonteNavegador.provar(prova)
         ServicoConsumo.provar(prova)
 

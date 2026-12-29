@@ -803,7 +803,7 @@ final class FonteTelas {
             for tentativa in 0..<6 {
                 if tentativa > 0 { Thread.sleep(forTimeInterval: 0.6) }
                 for j in lista(app, kAXWindowsAttribute).prefix(5) {
-                    guard let l = linhaDaConversa(j, chave: procurado) else { continue }
+                    guard let l = linhaDaConversa(j, chave: procurado, botoes: ia != Catalogo.claude) else { continue }
                     if AXUIElementPerformAction(l, kAXPressAction as CFString) == .success { AXUIElementPerformAction(j, kAXRaiseAction as CFString); return }
                 }
             }
@@ -811,15 +811,16 @@ final class FonteTelas {
         }
     }
     /// O link da conversa na janela, só com o nome igual: na dúvida, nenhum.
-    private static func linhaDaConversa(_ janela: AXUIElement, chave: String) -> AXUIElement? {
+    private static func linhaDaConversa(_ janela: AXUIElement, chave: String, botoes: Bool) -> AXUIElement? {
         guard chave.count > 2 else { return nil }
         var fila = [janela], i = 0; let fim = Date().addingTimeInterval(2)
         while i < fila.count, i < 12000, Date() < fim {
             let e = fila[i]; i += 1
-            if texto(e, kAXRoleAttribute) == "AXLink" {
+            let papel = texto(e, kAXRoleAttribute) ?? ""
+            if papel == "AXLink" || (botoes && (papel == "AXButton" || papel == "AXRow")) {
                 let t = [texto(e, kAXTitleAttribute), texto(e, kAXDescriptionAttribute)].compactMap { $0 }.first { !$0.isEmpty } ?? ""
                 if Sugestoes.chave(Detector.nomeLimpo(Detector.nomeDaLinha(t))) == chave { return e }
-                continue
+                if papel != "AXRow" { continue }
             }
             fila.append(contentsOf: lista(e, kAXChildrenAttribute))
         }

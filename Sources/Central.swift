@@ -363,10 +363,11 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     private func abrirPeloNome(_ nome: String, ia: IA, app: String?, endereco: URL?) {
         // Conversa vista no navegador continua no navegador.
         let noNavegador = app.map { Catalogo.porApp($0, extras: ajustes.extras) == nil } ?? false
-        let conhecida = noNavegador ? nil : caderno.pelo(nome: nome, ia: ia.id)?.paraAbrir
-        for u in [endereco, conhecida].compactMap({ $0 }) where u.scheme == "claude" || u.scheme == "codex" { NSWorkspace.shared.open(u); return }
+        let conhecida = noNavegador ? nil : (ia == Catalogo.gpt ? ConversasGPT.endereco(nome: nome) : nil) ?? caderno.pelo(nome: nome, ia: ia.id)?.paraAbrir
+        for u in [endereco, conhecida].compactMap({ $0 }) where u.scheme == "claude" || u.scheme == "codex" { anotar(ia, nome, "clique abriu", fonte: "endereço da conversa"); NSWorkspace.shared.open(u); return }
         guard !noNavegador, !Detector.fraseDeAviso(nome, ia: ia) else { FonteTelas.abrir(app: app, ia: ia, titulo: nome, url: endereco); return }
-        FonteTelas.abrirPelaLista(ia: ia, titulo: nome) {
+        FonteTelas.abrirPelaLista(ia: ia, titulo: nome) { [weak self] in
+            self?.anotar(ia, nome, "clique sem a conversa na lista, abriu", fonte: endereco ?? conhecida == nil ? "janela do aplicativo" : "página dela")
             if let u = endereco ?? conhecida { NSWorkspace.shared.open(u) } else { FonteTelas.abrir(app: app, ia: ia, titulo: nome, url: nil) }
         }
     }
