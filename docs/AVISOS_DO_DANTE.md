@@ -55,6 +55,8 @@ O Dante publica em JSON (`POST https://ntfy.sh/`, com o token da conta Supporter
 | `warning`, `x`, `rotating_light` | Problema ou aviso sério (abuso, falha) |
 | `hammer_and_wrench` | Trabalho em produção na sessão completa |
 | `bell` | Aviso geral (o teste usa esta) |
+| `conta_empresa` | Marca extra: a mensagem é do WhatsApp corporativo (2356). O título traz "Corporativo (2356) · " |
+| `conta_pessoal` | Marca extra: a mensagem é do WhatsApp pessoal do Gino (1972). O título traz "Pessoal (1972) · " |
 | `importante` | Marca extra: o próprio Dante julgou que o assunto importa ao Gino |
 
 **Botões (`actions`)**
@@ -90,6 +92,7 @@ Se ele aparece no app do ntfy do celular e não na Faísca, o problema está do 
 
 - **Animação de cada aviso.** Todo recado do Dante tem animação própria: a chita ergue o objeto do assunto na pata direita. WhatsApp, telefone e balão; e-mail, envelope com a carta subindo; pergunta, placa com o ponto de interrogação; agenda, calendário; lembrete, despertador tocando; pronto, medalha com o visto; aviso geral, `hammer_and_wrench` e problema (`bell`, `warning`, `x`, `rotating_light`), sino dourado balançando com as ondas do toque. Na falha, a chita fica brava por alguns segundos antes do sino.
 - **Regras do Gino.** Em **Ajustes › Avisos**, cada assunto tem a sua regra (avisa sempre, só os importantes ou só guarda). Na configuração inicial: resposta do Dante, pergunta, agenda, lembrete e problema avisam sempre; e-mail e WhatsApp só quando importantes (prioridade 4 ou 5, ou a etiqueta `importante`); informativo só guarda.
+- **Conta do WhatsApp.** Com `conta_empresa` ou `conta_pessoal`, o balão mostra o selo da conta (cor e ícone próprios), a voz diz "no WhatsApp corporativo" ou "no seu WhatsApp pessoal", e a notificação e a lista de recados trazem o mesmo nome. Sem a etiqueta, a Faísca não supõe a conta. A fila com mensagens das duas contas vem sem etiqueta, com a divisão no título e a conta em cada linha.
 - **Exceção.** "Caixa do Dante…" com `white_check_mark` e prioridade 3 é tratado como informativo, porque não responde a um pedido do Gino. O ideal é o Dante publicar esse aviso com prioridade 2.
 - **Queda do canal.** A Faísca anota o último sinal do canal (abertura, presença a cada 45 segundos ou recado) e, ao reconectar, pede ao ntfy tudo o que chegou desde esse momento. Nada se perde quando o Mac dorme ou troca de rede.
 - **Diagnóstico.** No botão direito da Faísca, **Diagnóstico das IAs** mostra se o canal está informado e ligado, a hora do último sinal e os últimos recados, com o que a Faísca fez com cada um (mostrado e falado, mostrado em silêncio ou guardado, e por qual regra).

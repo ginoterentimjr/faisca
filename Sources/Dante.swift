@@ -35,6 +35,14 @@ struct RecadoDante: Equatable, Identifiable {
         /// Todo recado do Dante tem a sua animação: o objeto do assunto, e o sino para avisos gerais e problemas.
         var estado: String { self == .erro || self == .aviso ? "recado-aviso" : "recado-" + rawValue }
     }
+    /// Em qual WhatsApp a mensagem chegou ou saiu, pela etiqueta do Dante: o corporativo (2356) ou o pessoal (1972). Sem etiqueta, nada é suposto.
+    enum Conta: String { case pessoal = "conta_pessoal", empresa = "conta_empresa"
+        var selo: String { self == .pessoal ? "Pessoal (1972)" : "Corporativo (2356)" }
+        var falada: String { self == .pessoal ? "no seu WhatsApp pessoal" : "no WhatsApp corporativo" }
+        var simbolo: String { self == .pessoal ? "person.fill" : "building.2.fill" }
+        var cor: UInt32 { self == .pessoal ? 0x35608F : 0xB04A1C }
+    }
+    var conta: Conta? { let c = etiquetas.compactMap(Conta.init(rawValue:)); return c.count == 1 ? c[0] : nil }
     var tipo: Tipo {
         let t = titulo.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil), e = Set(etiquetas)
         if e.contains("warning") || e.contains("x") || e.contains("rotating_light") { return ["nao concluido", "nao consegui", "sem entrega", "erro", "falh"].contains(where: t.contains) ? .erro : t.contains("whatsapp") ? .whatsapp : .aviso }
@@ -71,6 +79,8 @@ struct RecadoDante: Equatable, Identifiable {
     /// O título sem os sinais do celular: o selo do balão já diz que é o Dante.
     static func arrumar(_ t: String) -> String {
         var s = String(t.drop { !$0.isLetter && !$0.isNumber })
+        // O selo da conta sai do título: a Faísca o mostra à parte e o diz em voz alta.
+        for c in [Conta.pessoal, .empresa] where s.hasPrefix(c.selo + " · ") { s = String(s.dropFirst(c.selo.count + 3)) }
         for p in ["Dante: ", "Dante · ", "Dante pede ", "Dante não concluiu: "] where s.hasPrefix(p) {
             let resto = s.dropFirst(p.count); s = p.hasPrefix("Dante pede") ? "Pede " + resto : p.hasPrefix("Dante não") ? "Não concluído: " + resto : String(resto); break }
         return s.isEmpty ? "Recado" : s.prefix(1).uppercased() + s.dropFirst()
@@ -84,7 +94,7 @@ extension RecadoDante {
     /// Exemplos fictícios, usados nas capturas da compilação.
     static func exemplo(_ t: Tipo) -> RecadoDante {
         func casa(_ p: String) -> URL { URL(string: "https://\(FonteDante.casa)/api/dante/\(p)")! }
-        func r(_ titulo: String, _ texto: String, _ p: Int, _ e: String, _ a: [Acao] = []) -> RecadoDante { RecadoDante(id: "exemplo-" + t.rawValue, titulo: titulo, texto: texto, prioridade: p, etiquetas: [e], acoes: a, pagina: nil, quando: Date().addingTimeInterval(-60)) }
+        func r(_ titulo: String, _ texto: String, _ p: Int, _ e: String, _ a: [Acao] = []) -> RecadoDante { RecadoDante(id: "exemplo-" + t.rawValue, titulo: titulo, texto: texto, prioridade: p, etiquetas: t == .whatsapp ? [e, Conta.empresa.rawValue] : [e], acoes: a, pagina: nil, quando: Date().addingTimeInterval(-60)) }
         let aprovar = [Acao(rotulo: "Enviar", endereco: casa("acao?id=1&k=x&f=enviar"), envia: true), Acao(rotulo: "Ver", endereco: casa("acao?id=1&k=x"), envia: false), Acao(rotulo: "Descartar", endereco: casa("acao?id=1&k=x&f=descartar"), envia: true)]
         switch t {
         case .whatsapp: return r("Pede sua aprovação (WhatsApp)", "Marina Exemplo escreveu: Consigo a proposta até sexta?\n\nPosso responder assim?\nMarina, consigo, sim. A proposta chega até quinta-feira, às 18h.", 4, "speech_balloon", aprovar)

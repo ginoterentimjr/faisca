@@ -257,6 +257,10 @@ struct BalaoView: View {
                         TimelineView(.periodic(from: .now, by: 30)) { _ in Text(Self.ha(p.desde)).font(GT.fonte(12)).foregroundStyle(GT.suave).fixedSize() }
                     }
                     Text(p.conversa).font(GT.fonte(14, .forte)).foregroundStyle(GT.tinta).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    if let c = r.conta {
+                        HStack(spacing: 5) { Image(systemName: c.simbolo).font(.system(size: 10, weight: .semibold)); Text("WhatsApp " + c.selo).font(GT.fonte(12, .forte)) }
+                            .foregroundStyle(.white).padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(Color(hex: c.cor))).fixedSize().padding(.top, 4)
+                    }
                 }
             }
             if !p.texto.isEmpty { Text(p.texto).font(GT.fonte(13.5)).foregroundStyle(GT.tinta).lineLimit(11).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }

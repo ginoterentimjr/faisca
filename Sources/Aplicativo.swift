@@ -129,7 +129,7 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let i = faz(s.rotulo) { s.abrir() }; let im = s.imagem.copy() as? NSImage; im?.size = NSSize(width: 18, height: 18); i.image = im; return i } + [.separator(), faz("Organizar…") { [weak self] in self?.abrirAjustes(.satelites) }]))
         let caladas = a.silenciadas.filter { $0.vale() }
         if !caladas.isEmpty { m.addItem(grupo("Conversas silenciadas (\(caladas.count))", icone: "bell.slash", caladas.map { x in faz("Voltar a avisar: \(Catalogo.porID(x.iaID, extras: a.extras)?.nome ?? x.iaID), \(x.titulo.aparado(40))", icone: "bell") { c.voltarAAvisar(x) } })) }
-        if !c.recadosQuietos.isEmpty { m.addItem(grupo("Recados do Dante (\(c.recadosQuietos.count))", icone: "tray", c.recadosQuietos.prefix(12).map { r in faz("\(r.tipo.nome): \(r.titulo.aparado(48))", icone: r.tipo.simbolo) { [weak self] in self?.chita?.restaurar(); c.verRecados(r) } } + [.separator(), faz("Ver todos") { [weak self] in self?.chita?.restaurar(); c.verRecados() }])) }
+        if !c.recadosQuietos.isEmpty { m.addItem(grupo("Recados do Dante (\(c.recadosQuietos.count))", icone: "tray", c.recadosQuietos.prefix(12).map { r in faz("\(r.tipo.nome)\(r.conta.map { " · " + $0.selo } ?? ""): \(r.titulo.aparado(48))", icone: r.tipo.simbolo) { [weak self] in self?.chita?.restaurar(); c.verRecados(r) } } + [.separator(), faz("Ver todos") { [weak self] in self?.chita?.restaurar(); c.verRecados() }])) }
         m.addItem(faz("Situação das IAs", icone: "waveform.path.ecg") { [weak self] in self?.chita?.restaurar(); self?.balao?.abrirSituacao() })
         m.addItem(.separator())
 

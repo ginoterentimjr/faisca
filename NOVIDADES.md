@@ -1,3 +1,4 @@
+- WhatsApp com a conta à vista: cada aviso diz, no balão e na voz, se a mensagem é do corporativo (2356) ou do seu pessoal (1972).
 - Certificados na órbita: um clique abre o painel com os pedidos, as emissões e os chamados dos seus cursos.
 - Links na órbita: um clique abre o seu encurtador, para criar, copiar e acompanhar os links.
 - Vinte animações novas: pular corda, bambolê, basquete, violão, balanço, saco de boxe, halteres, chiclete, sorvete, ventania, patinhos, xadrez, dardos, telescópio (só à noite), foguete, pizza, aviãozinho de papel, mapa do tesouro, cubo mágico e panqueca.

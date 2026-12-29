@@ -40,6 +40,8 @@ enum Fala {
     static func frase(_ p: Pedido, inteira: Bool) -> String {
         if case .dante(let r) = p.canal {
             if let f = r.fala { return f }
+            // Mensagem de WhatsApp: antes de tudo, em qual conta (corporativo ou pessoal).
+            if let c = r.conta, r.aviso != .danteRetorno { return "Gino, \(r.aviso == .problema ? "aviso" : "mensagem") \(c.falada). " + (inteira ? limpar(p.conversa, 90) + ". " + limpar(p.texto, 300) : "") }
             switch r.aviso {
             case .danteRetorno: return "Gino, o Dante respondeu. " + (inteira ? limpar(p.conversa, 90) + ". " + limpar(p.texto, 260) : "")
             case .email: return "Gino, chegou um e-mail importante. " + (inteira ? limpar(p.conversa, 90) + ". " + limpar(p.texto, 220) : "")

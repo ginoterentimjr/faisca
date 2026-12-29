@@ -678,7 +678,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         if !demonstracao, Descartes.descartado(r.titulo, r.texto) {
             historicoDante.insert("\(h) \(r.titulo.aparado(44)): descartado por você, sem aviso", at: 0); if historicoDante.count > 8 { historicoDante.removeLast() }; return
         }
-        historicoDante.insert("\(h) \(r.titulo.aparado(44)): " + (velho ? "guardado, chegou com mais de 12 horas" : chama ? (emSilencio ? "mostrado em silêncio (modo silêncio)" : "mostrado e falado") : "guardado em Recados do Dante (\(r.aviso.nome.lowercased()): \(regra.quando == .importantes ? "só os importantes" : "guardar"))"), at: 0)
+        historicoDante.insert("\(h) \(r.conta.map { $0.selo + ", " } ?? "")\(r.titulo.aparado(44)): " + (velho ? "guardado, chegou com mais de 12 horas" : chama ? (emSilencio ? "mostrado em silêncio (modo silêncio)" : "mostrado e falado") : "guardado em Recados do Dante (\(r.aviso.nome.lowercased()): \(regra.quando == .importantes ? "só os importantes" : "guardar"))"), at: 0)
         if historicoDante.count > 8 { historicoDante.removeLast() }
         guard chama, !velho else { guardar(r); return }
         // O aviso da hora substitui o aviso de antes do mesmo compromisso.
@@ -941,7 +941,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         guard ajustes.notificacao, !demonstracao else { return }
         let c = UNMutableNotificationContent()
         c.title = "\(p.ia.nome) espera a sua \(p.ehEspera ? "resposta" : "autorização")"; c.subtitle = p.conversa
-        if case .dante(let r) = p.canal { c.title = r.conexao ? "Reconectar" : r.compromisso ? "Agenda" : "Dante · \(r.tipo.nome)" }
+        if case .dante(let r) = p.canal { c.title = r.conexao ? "Reconectar" : r.compromisso ? "Agenda" : "Dante · \(r.tipo.nome)" + (r.conta.map { " · " + $0.selo } ?? "") }
         let humano = isDante(p) || p.ehEspera ? nil : Traducao.frase(p.texto, ia: p.ia)
         c.body = (humano.map { $0 + "\n" } ?? "") + p.texto.aparado(humano == nil ? 300 : 200) + (p.risco.assuntos.isEmpty ? "" : "\n" + p.risco.frase)
         c.categoryIdentifier = p.podeAutorizar && p.podeRecusar ? "responde" : "observa"; c.threadIdentifier = p.ia.id
