@@ -200,7 +200,7 @@ struct ProsaView: View {
     @ObservedObject var prosa: Prosa
     @ObservedObject var central: Central
     let fechar: () -> Void
-    @FocusState private var foco: Bool
+    @State private var foco = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -305,7 +305,7 @@ struct ProsaView: View {
             if let c = prosa.contagem { HStack(spacing: 8) { ProgressView().controlSize(.small); Text(c).font(GT.fonte(13, .medio)).foregroundStyle(GT.tinta).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading); Button("Desfazer") { prosa.desfazer(); foco = true }.buttonStyle(BotaoClaro()) } }
             else if prosa.escuta.ouvindo { HStack(spacing: 8) { Image(systemName: "waveform").foregroundStyle(GT.laranja); Text(prosa.escuta.texto.isEmpty ? "Pode falar…" : prosa.escuta.texto).font(GT.fonte(13, .medio)).foregroundStyle(GT.tinta).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading) } }
             HStack(alignment: .bottom, spacing: 8) {
-                TextField("", text: $prosa.rascunho, prompt: Text("Peça algo à Faísca").foregroundColor(GT.suave), axis: .vertical).textFieldStyle(.plain).lineLimit(1...5).font(GT.fonte(13.5)).foregroundStyle(GT.tinta).focused($foco).onSubmit { prosa.enviar() }.padding(.vertical, 7)
+                CampoDeEscrita(texto: $prosa.rascunho, dica: "Peça algo à Faísca", foco: $foco) { prosa.enviar() }.padding(.vertical, 5)
                 let vazio = prosa.rascunho.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 Button { vazio ? prosa.ouvir() : prosa.enviar() } label: { Image(systemName: vazio ? (prosa.escuta.ouvindo ? "stop.fill" : "mic.fill") : "arrow.up").font(.system(size: 13.5, weight: .bold)).foregroundStyle(.white).frame(width: 32, height: 32).background(Circle().fill(GT.laranja)).contentShape(Circle()) }.buttonStyle(.plain).help(vazio ? "Falar" : "Enviar")
             }.padding(.leading, 14).padding(.trailing, 5).padding(.vertical, 4)

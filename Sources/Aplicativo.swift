@@ -401,6 +401,16 @@ final class Fotos {
         prova("Dante direto: o texto é entregue sem abrir o Claude nem pedir Enter", prosa.prosa.linhas.last?.texto.contains("entregue ao Dante") == true && NSWorkspace.shared.frontmostApplication?.bundleIdentifier == frenteAntes)
         prosa.prosa.limpar(); prosa.prosa.ditado("me lembra amanhã às dez"); await esperar(3.6)
         prova("Dante direto: o que é ditado também vai a ele", prosa.prosa.linhas.last?.texto.contains("entregue ao Dante") == true); prosa.prosa.escolherPrincipal(Catalogo.claude)
+        // Digitação real, letra por letra: em nenhum momento parte do texto pode ficar escondida.
+        func digitar(_ r: CampoDeEscrita.Rolagem?, _ t: String) async -> Int {
+            guard let r, let e = r.documentView as? NSTextView else { return -1 }
+            var escondeu = 0
+            for (i, c) in t.enumerated() { e.insertText(String(c), replacementRange: e.selectedRange()); await esperar(0.012); if i % 3 == 0 || i > t.count - 3 { await esperar(0.16); if !r.mostraTudo { escondeu += 1 } } }
+            return escondeu
+        }
+        let longo = ": pode confirmar a reunião de alinhamento, com responsabilidade compartilhada e acompanhamento extraordinariamente cuidadoso das próximas entregas; depois me avise por aqui quando a equipe responder."
+        let campoP = CampoDeEscrita.achar(em: prosa.painel.contentView), escondeuP = await digitar(campoP, "Dante" + longo); await esperar(0.3); foto("conversa-longa")
+        prova("Conversa: o campo cresce e mostra tudo durante a digitação (\(escondeuP) falhas)", escondeuP == 0 && prosa.prosa.rascunho == "Dante" + longo); prosa.prosa.rascunho = ""; await esperar(0.3)
         prosa.prosa.limpar(); central.demonstrar("prontas"); await esperar(0.6); foto("conversa-5")
         prova("Conversa: sugere abrir a conversa que ficou pronta e os pedidos frequentes", prosa.prosa.sugestoesAgora.first?.texto == "Abre a conversa Proposta da oficina no Claude" && prosa.prosa.sugestoesFrequentes.count == 3)
         central.demonstrar("tranquila"); prosa.fechar(); evento(.mouseMoved, NSPoint(x: 200, y: 400)); await esperar(1.3)
@@ -413,6 +423,10 @@ final class Fotos {
         for k in [CGKeyCode(31), 40] { CGEvent(keyboardEventSource: nil, virtualKey: k, keyDown: true)?.post(tap: .cghidEventTap); await esperar(0.05); CGEvent(keyboardEventSource: nil, virtualKey: k, keyDown: false)?.post(tap: .cghidEventTap); await esperar(0.15) }
         await esperar(0.4); foto("dante-escrevendo")
         prova("Recado do Dante: o campo aceita texto sem tirar o outro aplicativo da frente", central.rascunhos["dante:exemplo-pergunta"] == "ok" && NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder")
+        let campoD = CampoDeEscrita.achar(em: balao.painel.contentView), altoAntes = balao.painel.frame.height, escondeu = await digitar(campoD, longo); await esperar(0.3); foto("dante-longo")
+        prova("Recado do Dante: o campo cresce e mostra tudo durante a digitação (\(escondeu) falhas, balão de \(Int(altoAntes)) para \(Int(balao.painel.frame.height)))", escondeu == 0 && balao.inteiro && balao.painel.frame.height > altoAntes + 60)
+        prova("Recado do Dante: o texto digitado chega inteiro", central.rascunhos["dante:exemplo-pergunta"] == "ok" + longo)
+        central.rascunhos["dante:exemplo-pergunta"] = nil; await esperar(0.4); prova("Recado do Dante: vazio, o campo volta ao tamanho de uma linha", balao.inteiro && balao.painel.frame.height < altoAntes + 2)
         central.ouviu("manter trinta", "dante:exemplo-pergunta"); central.ouviu("manter 30", "dante:exemplo-pergunta"); await esperar(0.5); foto("dante-entendi")
         prova("Resposta falada: mostra o que entendeu e espera antes de enviar", central.escolha?.texto == "Manter 30" && !central.pedidos.isEmpty)
         central.desfazerEscolha(); await esperar(3.4); prova("Resposta falada: Desfazer cancela o envio", !central.pedidos.isEmpty)

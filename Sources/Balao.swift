@@ -34,6 +34,8 @@ final class JanelaBalao {
         lugar.$indice.receive(on: RunLoop.main).sink { [weak self] _ in DispatchQueue.main.async { self?.arrumar() } }.store(in: &assinaturas)
         // Ao abrir, o conteúdo muda um instante depois: medir de novo evita o balão cortado.
         lugar.$aberto.combineLatest(lugar.$insistente).dropFirst().receive(on: RunLoop.main).sink { [weak self] _ in for s in [0.03, 0.15] { DispatchQueue.main.asyncAfter(deadline: .now() + s) { self?.arrumar() } } }.store(in: &assinaturas)
+        // O campo de escrita cresceu ou encolheu: o balão acompanha na mesma hora.
+        central.$rascunhos.map { _ in () }.merge(with: central.$escrevendo.map { _ in () }).dropFirst(2).receive(on: RunLoop.main).sink { [weak self] in for s in [0.02, 0.1] { DispatchQueue.main.asyncAfter(deadline: .now() + s) { self?.arrumar() } } }.store(in: &assinaturas)
         central.pulsar.sink { [weak self] in self?.lugar.aberto = true; if let n = self?.central.pedidos.count { self?.lugar.indice = max(0, n - 1) } }.store(in: &assinaturas)
         central.recolher.sink { [weak self] in self?.recolher() }.store(in: &assinaturas)
         if !central.pedidos.isEmpty { lugar.aberto = true }
@@ -319,21 +321,21 @@ struct BalaoView: View {
     /// O campo para escrever ao Dante sobre um recado que não tem resposta própria: o texto segue como pedido, com o assunto do recado.
     private func campoLivre(_ p: Pedido, _ envio: Bool) -> some View {
         let texto = Binding<String>(get: { central.rascunhos[p.id] ?? "" }, set: { central.rascunhos[p.id] = $0 }), limpo = texto.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        return HStack(alignment: .bottom, spacing: 8) {
-            TextField("Escreva para o Dante sobre este aviso", text: texto, axis: .vertical).textFieldStyle(.plain).lineLimit(1...5).font(GT.fonte(13.5)).foregroundStyle(GT.tinta)
-                .padding(.horizontal, 11).padding(.vertical, 8).background(RoundedRectangle(cornerRadius: 12).fill(.white)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(limpo.isEmpty ? GT.fio : GT.laranja))
-                .onSubmit { if !limpo.isEmpty { central.escreverAoDante(p, limpo) } }
-            if !limpo.isEmpty { Button("Enviar") { central.escreverAoDante(p, limpo) }.buttonStyle(BotaoPrincipal()).disabled(envio).padding(.bottom, 3) }
+        return escrita(texto, "Escreva para o Dante sobre este aviso", envio, enter: true) { if !limpo.isEmpty { central.escreverAoDante(p, limpo) } }
+    }
+    /// O campo ocupa toda a largura e o botão fica embaixo: o texto nunca é estreitado enquanto você escreve.
+    private func escrita(_ texto: Binding<String>, _ dica: String, _ envio: Bool, enter: Bool, _ enviar: @escaping () -> Void) -> some View {
+        let vazio = texto.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return VStack(alignment: .trailing, spacing: 8) {
+            CampoDeEscrita(texto: texto, dica: dica, enviar: enter ? enviar : nil)
+                .padding(.horizontal, 10).padding(.vertical, 7).background(RoundedRectangle(cornerRadius: 12).fill(.white)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(vazio ? GT.fio : GT.laranja))
+            if !vazio { Button("Enviar", action: enviar).buttonStyle(BotaoPrincipal()).disabled(envio) }
         }
     }
     private func discreto(_ t: String, _ acao: @escaping () -> Void) -> some View { Button(action: acao) { Text(t).font(GT.fonte(12.5, .medio)).foregroundStyle(GT.corpo).fixedSize().contentShape(Rectangle()) }.buttonStyle(.plain) }
     private func campo(_ p: Pedido, _ u: URL, _ envio: Bool) -> some View {
         let texto = Binding<String>(get: { central.rascunhos[p.id] ?? "" }, set: { central.rascunhos[p.id] = $0 }), limpo = texto.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        return HStack(alignment: .bottom, spacing: 8) {
-            TextField("Escreva ou dite a sua resposta", text: texto, axis: .vertical).textFieldStyle(.plain).lineLimit(1...5).font(GT.fonte(13.5)).foregroundStyle(GT.tinta)
-                .padding(.horizontal, 11).padding(.vertical, 8).background(RoundedRectangle(cornerRadius: 12).fill(.white)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(limpo.isEmpty ? GT.fio : GT.laranja))
-            if !limpo.isEmpty { Button("Enviar") { central.responderDante(p, u, texto: limpo, rotulo: limpo) }.buttonStyle(BotaoPrincipal()).disabled(envio).padding(.bottom, 3) }
-        }
+        return escrita(texto, "Escreva ou dite a sua resposta", envio, enter: false) { central.responderDante(p, u, texto: limpo, rotulo: limpo) }
     }
     @ViewBuilder private func opcoes(_ p: Pedido, _ r: RecadoDante) -> some View {
         ForEach(Array(r.botoes.enumerated()), id: \.offset) { i, a in

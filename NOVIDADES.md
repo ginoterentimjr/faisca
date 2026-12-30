@@ -1,3 +1,4 @@
+- Campo para escrever ao Dante e à Faísca: agora cresce com o texto e mostra tudo o que você digita, sem esconder palavras. Shift+Enter muda de linha.
 - Histórico de notificações: no botão direito e em Ajustes, tudo o que a Faísca avisou ou guardou, com busca e filtros por data, tipo, origem e situação. Um clique abre a notificação inteira ou a conversa, e a lista pode ser exportada. O antigo Diário foi incorporado.
 - História da fada azul: o céu da savana ficou contínuo na cena do morro.
 - Links e arquivos na órbita: o ícone agora mostra a pasta com a corrente e abre o Gestor de Links direto na tela de enviar arquivos e criar links. A troca chega sozinha aos Macs que já tinham o ícone Links.
