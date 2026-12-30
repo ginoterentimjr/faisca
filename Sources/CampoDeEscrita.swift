@@ -78,7 +78,10 @@ struct CampoDeEscrita: NSViewRepresentable {
         override func layout() {
             super.layout()
             guard let t = documentView as? NSTextView, let l = t.layoutManager, let c = t.textContainer else { return }
+            // O texto tem sempre a largura que se vê: sem isso, o começo das linhas sairia para fora do campo.
+            if abs(t.frame.width - contentSize.width) > 0.5 { t.setFrameSize(NSSize(width: contentSize.width, height: t.frame.height)) }
             l.ensureLayout(for: c)
+            if contentView.bounds.origin.x != 0 { contentView.scroll(to: NSPoint(x: 0, y: contentView.bounds.origin.y)); reflectScrolledClipView(contentView) }
             if Self.cabe(t, em: self) { if contentView.bounds.origin.y != 0 { contentView.scroll(to: .zero); reflectScrolledClipView(contentView) } }
             else if t.window?.firstResponder === t { t.scrollRangeToVisible(t.selectedRange()) }
         }
@@ -87,7 +90,7 @@ struct CampoDeEscrita: NSViewRepresentable {
             return max(l.usedRect(for: c).maxY, l.extraLineFragmentRect.maxY) + t.textContainerInset.height <= r.contentSize.height + 1
         }
         /// Usado nas provas em tela: o texto inteiro está à vista?
-        var mostraTudo: Bool { (documentView as? NSTextView).map { Self.cabe($0, em: self) && contentView.bounds.origin.y < 1 } ?? false }
+        var mostraTudo: Bool { (documentView as? NSTextView).map { Self.cabe($0, em: self) && abs(contentView.bounds.origin.y) < 1 && abs(contentView.bounds.origin.x) < 1 && $0.frame.width <= contentSize.width + 1 && $0.convert(NSPoint.zero, to: self).x >= -1 } ?? false }
     }
     @MainActor static func achar(em v: NSView?) -> Rolagem? {
         guard let v else { return nil }
