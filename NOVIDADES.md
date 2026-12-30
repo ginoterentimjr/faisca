@@ -1,3 +1,4 @@
+- Histórico de notificações: no botão direito e em Ajustes, tudo o que a Faísca avisou ou guardou, com busca e filtros por data, tipo, origem e situação. Um clique abre a notificação inteira ou a conversa, e a lista pode ser exportada. O antigo Diário foi incorporado.
 - História da fada azul: o céu da savana ficou contínuo na cena do morro.
 - Links e arquivos na órbita: o ícone agora mostra a pasta com a corrente e abre o Gestor de Links direto na tela de enviar arquivos e criar links. A troca chega sozinha aos Macs que já tinham o ícone Links.
 - Datas especiais: Ano-Novo, Natal, Halloween, Carnaval, Páscoa, São João, Dia dos Pais, Dia do Professor, Dia da Chita e o seu aniversário têm história própria, que aparece várias vezes, só naquele dia. Informe o seu aniversário nos Ajustes.

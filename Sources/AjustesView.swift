@@ -4,7 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct AjustesView: View {
-    enum Aba: String, CaseIterable { case ias = "Conexões", autonomia = "Auto", avisos = "Avisos", voz = "Voz", aparencia = "Aparência", satelites = "Aplicativos", diario = "Diário" }
+    enum Aba: String, CaseIterable { case ias = "Conexões", autonomia = "Auto", avisos = "Avisos", voz = "Voz", aparencia = "Aparência", satelites = "Aplicativos", historico = "Histórico" }
     @ObservedObject var central: Central
     @ObservedObject var atualizador: Atualizador
     @State var aba = Aba.ias
@@ -30,7 +30,7 @@ struct AjustesView: View {
                     .padding(.horizontal, 12).padding(.vertical, 9).overlay(alignment: .bottom) { Rectangle().fill(aba == a ? GT.laranja : .clear).frame(height: 2) } }
                 Spacer() }.padding(.horizontal, 18).background(GT.cartao).overlay(alignment: .bottom) { Rectangle().fill(GT.fio).frame(height: 1) }
             ScrollView { VStack(alignment: .leading, spacing: 18) {
-                switch aba { case .ias: ias; case .autonomia: autonomia; case .avisos: avisos; case .voz: voz; case .aparencia: aparencia; case .satelites: satelites; case .diario: diario }
+                switch aba { case .ias: ias; case .autonomia: autonomia; case .avisos: avisos; case .voz: voz; case .aparencia: aparencia; case .satelites: satelites; case .historico: HistoricoView(central: central) }
             }.padding(24).frame(maxWidth: .infinity, alignment: .leading) }
         }
         .background(GT.papel).frame(minWidth: 700, minHeight: 560).environment(\.colorScheme, .light).tint(GT.laranja).ignoresSafeArea(.container, edges: .top)
@@ -185,7 +185,7 @@ struct AjustesView: View {
 
     private var autonomia: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Com o Auto ligado, a Faísca autoriza os pedidos daquela conversa sem interromper você e registra cada um no Diário. Vale para todas as IAs que aceitam resposta pela Faísca.").font(GT.fonte(13.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
+            Text("Com o Auto ligado, a Faísca autoriza os pedidos daquela conversa sem interromper você e registra cada um no Histórico. Vale para todas as IAs que aceitam resposta pela Faísca.").font(GT.fonte(13.5)).foregroundStyle(GT.corpo).fixedSize(horizontal: false, vertical: true)
             Sobrancelha(texto: "Conversas no Auto")
             if central.autonomias.isEmpty { Text("Nenhuma conversa no Auto. Para ligar, use o botão Auto no balão de um pedido, ou escolha uma IA inteira abaixo.").font(GT.fonte(13)).foregroundStyle(GT.suave).fixedSize(horizontal: false, vertical: true) }
             ForEach(central.autonomias) { a in
@@ -374,26 +374,6 @@ chave("Mais vida: micro-histórias e passeios", "De tempos em tempos, uma cena c
         guard p.runModal() == .OK, let u = p.url, let b = Bundle(url: u)?.bundleIdentifier else { return }
         central.ajustes.satelites.append(Satelite(id: UUID().uuidString, nome: FileManager.default.displayName(atPath: u.path).replacingOccurrences(of: ".app", with: ""), icone: "app", pacote: b))
     }
-
-    // MARK: Diário
-
-    private var diario: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack { Text("Os últimos pedidos e o que foi respondido. Fica só neste Mac.").font(GT.fonte(13.5)).foregroundStyle(GT.corpo); Spacer()
-                Button("Exportar") { exportar() }.buttonStyle(BotaoClaro()).disabled(central.diario.isEmpty); Button("Limpar") { central.limparDiario() }.buttonStyle(BotaoClaro()).disabled(central.diario.isEmpty) }
-            if central.diario.isEmpty { Text("Nenhum registro ainda.").font(GT.fonte(13)).foregroundStyle(GT.suave) }
-            LazyVStack(alignment: .leading, spacing: 8) { ForEach(central.diario) { r in
-                HStack(alignment: .top, spacing: 10) {
-                    Text(Self.dia(r.quando)).font(GT.fonte(12)).foregroundStyle(GT.suave).frame(width: 92, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 8) { if let ia = (Catalogo.todas + [Catalogo.dante] + central.ajustes.extras.map(Catalogo.extra)).first(where: { $0.nome == r.ia }) { SeloIA(ia: ia) }; Text(r.conversa).font(GT.fonte(13, .forte)).foregroundStyle(GT.tinta).lineLimit(1) }
-                        Text(r.texto).font(GT.fonte(13)).foregroundStyle(GT.corpo).lineLimit(3).textSelection(.enabled)
-                    }
-                    Spacer(); Text(r.desfecho.nome).font(GT.fonte(12, .medio)).foregroundStyle([.autonomia, .suprema].contains(r.desfecho) ? GT.terra : GT.corpo).fixedSize()
-                }.padding(12).background(RoundedRectangle(cornerRadius: 12).fill(GT.cartao)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(GT.fio)) } }
-        }
-    }
-    private func exportar() { let p = NSSavePanel(); p.nameFieldStringValue = "Diario da Faisca.csv"; p.allowedContentTypes = [.commaSeparatedText]; if p.runModal() == .OK, let u = p.url { try? central.diarioCSV().write(to: u, atomically: true, encoding: .utf8) } }
 
     // MARK: Peças
 

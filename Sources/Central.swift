@@ -2,13 +2,14 @@ import AppKit
 import Combine
 import UserNotifications
 
-/// O cérebro: recebe os pedidos de todas as fontes, aplica a autonomia, avisa e guarda o diário.
+/// O cérebro: recebe os pedidos de todas as fontes, aplica a autonomia, avisa e guarda o histórico.
 @MainActor
 final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
-    @Published private(set) var pedidos: [Pedido] = []
+    @Published private(set) var pedidos: [Pedido] = [] { didSet { historico.acompanhar(antes: oldValue, agora: pedidos, silencio: emSilencio) } }
+    /// Toda notificação que chegou, com o que aconteceu com ela.
+    let historico: Historico
     @Published var ajustes: Ajustes { didSet { if ajustes != oldValue { gravarAjustes(); aplicarAjustes() } } }
     @Published private(set) var autonomias: [Autonomia] = []
-    @Published private(set) var diario: [Registro] = []
     @Published private(set) var trabalhando: [String: Date] = [:]          // conversa em andamento, por fonte
     @Published private(set) var prontas: [Trabalho] = []                   // terminaram e esperam você
     private var detalhes: [String: Trabalho] = [:], certos = Set<String>(), ausencias: [String: Int] = [:], vezes: [String: Int] = [:], ultimoSinalTela: [String: Date] = [:]
@@ -89,12 +90,12 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     init(demonstracao: Bool) {
         self.demonstracao = demonstracao
         caderno = Caderno(arquivo: demonstracao ? nil : Pastas.apoio.appendingPathComponent("conversas.json"))
+        historico = Historico(arquivo: demonstracao ? nil : Pastas.apoio.appendingPathComponent("historico.json"), diario: Pastas.diario)
         ajustes = demonstracao ? Ajustes() : (d.data(forKey: "ajustes").flatMap { try? JSONDecoder().decode(Ajustes.self, from: $0) } ?? Ajustes())
         super.init()
         for m in [voz.objectWillChange, escuta.objectWillChange] { m.sink { [weak self] in self?.objectWillChange.send() }.store(in: &repasses) }
         guard !demonstracao else { return }
         autonomias = (d.data(forKey: "autonomias").flatMap { try? JSONDecoder().decode([Autonomia].self, from: $0) } ?? []).filter { $0.vale() }
-        diario = (try? JSONDecoder().decode([Registro].self, from: Data(contentsOf: Pastas.diario))) ?? []
         let guardados = d.dictionary(forKey: "titulos") as? [String: String] ?? [:]
         titulos = guardados.filter { k, v in
             !k.hasSuffix(":sem-sessao") && !Detector.ehItemDeMenu(v)
@@ -191,10 +192,13 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         }
         // O mesmo pedido pode chegar pela janela e pela notificação: fica o que traz mais informação.
         if p.canal == .aviso, p.id.hasPrefix("aviso:"), pedidos.contains(where: { $0.ia == p.ia && !$0.id.hasPrefix("aviso:") && Date().timeIntervalSince($0.desde) < 30 }) { return }
-        if !p.id.hasPrefix("aviso:") { pedidos.removeAll { $0.ia == p.ia && $0.id.hasPrefix("aviso:") && Date().timeIntervalSince($0.desde) < 30 } }
+        if !p.id.hasPrefix("aviso:") {
+            let repetidos = Set(pedidos.filter { $0.ia == p.ia && $0.id.hasPrefix("aviso:") && Date().timeIntervalSince($0.desde) < 30 }.map(\.id))
+            pedidos.removeAll { $0.ia == p.ia && $0.id.hasPrefix("aviso:") && Date().timeIntervalSince($0.desde) < 30 }; historico.retirar(repetidos)
+        }
         pedidos.append(p); ultimoLembrete = Date()
         let regra = ajustes.regra(tipoDe(p))
-        if regra.quando == .guardar, !isDante(p) { quietos.insert(p.id); return }
+        if regra.quando == .guardar, !isDante(p) { quietos.insert(p.id); historico.guardou(p.id); return }
         guard !emSilencio else { return }
         anunciar(p, regra)
     }
@@ -601,7 +605,9 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         ultimaConclusao[k] = Date()
         hoje.concluiu(ia, duracao: duracao)
         if !demonstracao, let d = try? JSONEncoder().encode(hoje) { UserDefaults.standard.set(d, forKey: "estatisticaDoDia") }
-        guard ajustes.regra(.conclusao).quando != .guardar, !emSilencio, !ajustes.silenciadas.contains(where: { $0.cobre(ia: ia, conversa: conversa) }) else { return }
+        let chama = ajustes.regra(.conclusao).quando != .guardar && !emSilencio && !ajustes.silenciadas.contains(where: { $0.cobre(ia: ia, conversa: conversa) }), agora = Date()
+        historico.registrar(Notificacao(chave: "conclusao:\(k):\(Int(agora.timeIntervalSince1970))", quando: agora, tipo: .conclusao, iaID: ia.id, ia: ia.nome, conversa: conversa.aparado(200), texto: duracao.map { "Resposta concluída em " + ($0 < 60 ? "menos de um minuto." : $0 < 120 ? "um minuto." : "\(Int($0 / 60)) minutos.") } ?? "Resposta concluída.", modo: chama ? .avisou : .guardou, desfecho: .terminou, fim: agora))
+        guard chama else { return }
         dizer("\(ia.nome) concluiu: \(conversa.aparado(60))", por: 6)
         falar("O \(ia.nome) concluiu" + (ajustes.falaInteira && !conversa.isEmpty ? ": " + Fala.limpar(conversa, 70) : "") + ".", tipo: .conclusao)
         if pedidos.isEmpty { viver("comemorando", por: 2.2) }
@@ -718,7 +724,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         if r.tipo == .erro, !emSilencio { viver("brava", por: 8) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.conferirDante() }
     }
-    private func guardar(_ r: RecadoDante) { recadosQuietos.insert(r, at: 0); if recadosQuietos.count > 30 { recadosQuietos.removeLast() } }
+    private func guardar(_ r: RecadoDante, ia: IA = Catalogo.dante) { historico.registrar(Historico.de(Self.pedido(r, ia: ia), modo: .guardou)); recadosQuietos.insert(r, at: 0); if recadosQuietos.count > 30 { recadosQuietos.removeLast() } }
     nonisolated static func pedido(_ r: RecadoDante, ia: IA = Catalogo.dante) -> Pedido {
         Pedido(id: "dante:" + r.id, ia: ia, conversaID: r.titulo, conversa: r.titulo, texto: r.texto, respostas: r.acoes.map(\.rotulo), canal: .dante(r), desde: r.quando, risco: Risco(), endereco: r.ver, app: nil)
     }
@@ -846,7 +852,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     private func avisarConexao(_ c: Conexao, _ agora: Date) {
         let r = c.recado(agora), regra = ajustes.regra(r.aviso), p = Self.pedido(r, ia: c.ia)
         guard !pedidos.contains(where: { $0.id == p.id }) else { return }
-        guard regra.quando != .guardar else { recadosQuietos.removeAll { $0.id == r.id }; guardar(r); return }
+        guard regra.quando != .guardar else { recadosQuietos.removeAll { $0.id == r.id }; guardar(r, ia: c.ia); return }
         pedidos.append(p); ultimoLembrete = agora
         if !emSilencio { anunciar(p, regra) }
     }
@@ -983,6 +989,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: p.id, content: c, trigger: nil))
     }
     func notificarAtualizacao(_ v: String) {
+        if !historico.lista.contains(where: { $0.chave == "atualizacao:" + v }) { historico.registrar(Notificacao(chave: "atualizacao:" + v, quando: Date(), tipo: .andamento, iaID: "faisca", ia: "Faísca", conversa: "Versão \(v) disponível", texto: "As novidades aparecem no balão da Faísca.", desfecho: .visto, fim: Date())) }
         guard ajustes.notificacao, !demonstracao else { return }
         let c = UNMutableNotificationContent(); c.title = "Versão \(v) da Faísca disponível"; c.body = "Veja as novidades no balão da Faísca."
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "atualizacao", content: c, trigger: nil))
@@ -1457,22 +1464,18 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             falandoDe = p.id; falar("Gino, o \(p.ia.nome) ainda espera a sua resposta" + (ajustes.falaInteira && !p.conversa.isEmpty ? ", em \(Fala.limpar(p.conversa, 70))." : "."), tipo: tipoDe(p), depoisDoSom: true) }
     }
 
-    // MARK: Diário
+    // MARK: Histórico
 
-    private func anotar(_ p: Pedido, _ f: Registro.Desfecho) {
-        diario.insert(Registro(ia: p.ia.nome, conversa: p.conversa, texto: p.texto, desfecho: f), at: 0)
-        if diario.count > 500 { diario.removeLast(diario.count - 500) }
-        gravarDiario()
+    private func anotar(_ p: Pedido, _ f: Registro.Desfecho) { historico.anotar(p, f) }
+    /// Só conversas de IAs e páginas do Dante: abrir pelo histórico nunca responde nem altera um pedido.
+    func abreDoHistorico(_ n: Notificacao) -> Bool { n.endereco != nil || (!n.conversa.isEmpty && n.iaID != Catalogo.dante.id && Catalogo.porID(n.iaID, extras: ajustes.extras) != nil) }
+    func abrirDoHistorico(_ n: Notificacao) {
+        guard !demonstracao, abreDoHistorico(n) else { return }
+        if let ia = Catalogo.porID(n.iaID, extras: ajustes.extras), ia != Catalogo.dante { abrirPeloNome(n.conversa, ia: ia, app: n.app, endereco: n.endereco) }
+        else if let u = n.endereco { NSWorkspace.shared.open(u) }
     }
-    func limparDiario() { diario = []; gravarDiario() }
-    private func gravarDiario() { guard !demonstracao else { return }; try? JSONEncoder().encode(diario).write(to: Pastas.diario, options: [.atomic]) }
     private func gravarAjustes() { guard !demonstracao else { return }; if let x = try? JSONEncoder().encode(ajustes) { d.set(x, forKey: "ajustes") } }
     private func gravarAutonomias() { guard !demonstracao else { return }; if let x = try? JSONEncoder().encode(autonomias) { d.set(x, forKey: "autonomias") } }
-    func diarioCSV() -> String {
-        let f = DateFormatter(); f.dateFormat = "dd/MM/yyyy HH:mm:ss"
-        func c(_ s: String) -> String { let t = s.first.map { "=+-@".contains($0) } ?? false ? "'" + s : s; return "\"" + t.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
-        return "\u{FEFF}Quando;IA;Conversa;Pedido;Desfecho\n" + diario.map { [f.string(from: $0.quando), $0.ia, $0.conversa, $0.texto, $0.desfecho.nome].map(c).joined(separator: ";") }.joined(separator: "\n")
-    }
 
     // MARK: Demonstração (usada nas capturas da compilação)
 
@@ -1511,6 +1514,14 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         default: break
         }
         if ["varios", "trabalhando", "ajustes"].contains(cena) { autonomias = [Autonomia(iaID: "gpt", conversaID: "x", titulo: "Organização das planilhas", ate: manha), Autonomia(iaID: "manus", conversaID: "y", titulo: "Pesquisa de referências", ate: Date().addingTimeInterval(3600))] }
-        if cena == "ajustes" { ajustes.silenciadas = [Silenciada(iaID: "claude", conversaID: "s", titulo: "Rascunho do artigo", ate: nil)]; diario = [Registro(quando: Date().addingTimeInterval(-300), ia: "GPT", conversa: "Organização das planilhas", texto: "Executar no terminal: python3 consolidar.py", desfecho: .autonomia), Registro(quando: Date().addingTimeInterval(-900), ia: "Claude", conversa: "Relatório do trimestre", texto: "Enviar mensagem para a equipe", desfecho: .resolvido), Registro(quando: Date().addingTimeInterval(-4000), ia: "Manus", conversa: "Agenda de janeiro", texto: "Criar compromisso no Google Agenda", desfecho: .autorizado)] }
+        if cena == "ajustes" { ajustes.silenciadas = [Silenciada(iaID: "claude", conversaID: "s", titulo: "Rascunho do artigo", ate: nil)]; historico.exemplos(Self.exemplosDoHistorico()) }
+    }
+    static func exemplosDoHistorico(_ agora: Date = Date()) -> [Notificacao] {
+        func n(_ min: Double, _ t: TipoDeAviso, _ ia: IA, _ c: String, _ x: String, _ d: Registro.Desfecho?, _ m: Notificacao.Modo = .avisou, conta: String? = nil) -> Notificacao {
+            let q = agora.addingTimeInterval(-min * 60); return Notificacao(chave: "\(min)", quando: q, tipo: t, iaID: ia.id, ia: ia.nome, conversa: c, texto: x, modo: m, desfecho: d, fim: d == nil ? nil : q.addingTimeInterval(90), conta: conta) }
+        let g = Catalogo.gpt, c = Catalogo.claude, m = Catalogo.manus, d = Catalogo.dante
+        return [n(3, .espera, c, "Proposta da oficina", "Esta conversa parou e espera a sua resposta.", nil), n(6, .autorizacao, g, "Organização das planilhas", "Executar no terminal: python3 consolidar.py", .autonomia, .automatico),
+                n(15, .whatsapp, d, "Mensagem da equipe", "Confirmação do horário de amanhã.", .visto, conta: "Corporativo (2356)"), n(40, .conclusao, c, "Relatório do trimestre", "Resposta concluída em 12 minutos.", .terminou),
+                n(66, .autorizacao, m, "Agenda de janeiro", "Criar compromisso no Google Agenda", .autorizado), n(1500, .email, d, "E-mail de um cliente", "Pedido de proposta para janeiro.", nil, .guardou), n(1560, .agenda, d, "Alinhamento com a equipe", "Começa em 10 minutos.", .encerrado)]
     }
 }

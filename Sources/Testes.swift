@@ -7,6 +7,49 @@ enum Testes {
     private static func pedido(_ ia: IA, _ t: String, canal: Canal = .gancho(1), conversa: String = "c1", tipo: String? = nil) -> Pedido {
         Pedido(id: UUID().uuidString, ia: ia, conversaID: conversa, conversa: conversa, texto: t, respostas: [], canal: canal, risco: Risco.ler(t, tipo: tipo), endereco: nil, app: nil) }
 
+    private static func provarHistorico() {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
+        let agora = cal.date(from: DateComponents(year: 2026, month: 12, day: 29, hour: 15))!
+        func n(_ h: Double, _ t: TipoDeAviso, _ ia: IA, _ c: String, _ d: Registro.Desfecho?, _ m: Notificacao.Modo = .avisou) -> Notificacao { Notificacao(chave: c, quando: agora.addingTimeInterval(-h * 3600), tipo: t, iaID: ia.id, ia: ia.nome, conversa: c, texto: "texto", modo: m, desfecho: d) }
+        let l = [n(1, .autorizacao, Catalogo.gpt, "Organização das planilhas", .autonomia), n(14.9, .espera, Catalogo.claude, "Proposta", nil), n(15.1, .email, Catalogo.dante, "Cliente", nil, .guardou), n(24 * 10, .conclusao, Catalogo.claude, "Relatório", .terminou), n(24 * 40, .agenda, Catalogo.dante, "Reunião", .visto)]
+        func f(_ m: (inout FiltroDoHistorico) -> Void) -> [String] { var x = FiltroDoHistorico(); m(&x); return x.aplicar(l, agora: agora, cal).map(\.conversa) }
+        prova("Histórico: sem filtro, mostra tudo", f { _ in }.count == 5 && !FiltroDoHistorico().ativo)
+        prova("Histórico: hoje e ontem respeitam a meia-noite", f { $0.periodo = .hoje }.count == 2 && f { $0.periodo = .ontem } == ["Cliente"])
+        prova("Histórico: 7 e 30 dias", f { $0.periodo = .semana }.count == 3 && f { $0.periodo = .mes }.count == 4)
+        prova("Histórico: datas escolhidas, com o último dia inteiro e em qualquer ordem", f { $0.periodo = .datas; $0.de = agora; $0.ate = agora.addingTimeInterval(-86400) }.count == 3)
+        prova("Histórico: tipo, origem e situação se somam", f { $0.tipos = [.espera, .conclusao] } == ["Proposta", "Relatório"] && f { $0.origens = ["Claude"]; $0.situacoes = [.concluida] } == ["Relatório"] && f { $0.situacoes = [.guardada] } == ["Cliente"] && f { $0.situacoes = [.aberta] } == ["Proposta"])
+        prova("Histórico: a busca ignora acentos, maiúsculas e a ordem das palavras", f { $0.busca = "PLANILHAS organizacao" } == ["Organização das planilhas"] && f { $0.busca = "claude inexistente" }.isEmpty)
+        prova("Histórico: os dias têm nome", Historico.dia(agora, agora: agora, cal) == "Hoje" && Historico.dia(l[2].quando, agora: agora, cal) == "Ontem" && Historico.dia(l[3].quando, agora: agora, cal) == "sábado, 19 de dezembro")
+
+        let h = Historico(arquivo: nil), a = pedido(Catalogo.gpt, "Executar um comando"), b = pedido(Catalogo.gpt, "Enviar um e-mail"), c = pedido(Catalogo.manus, "Criar um compromisso")
+        h.acompanhar(antes: [], agora: [a, b], silencio: false)
+        prova("Histórico: a notificação entra quando chega, em aberto", h.lista.count == 2 && h.lista.allSatisfy { $0.situacao == .aberta && $0.tipo == .autorizacao })
+        h.acompanhar(antes: [a, b], agora: [b], silencio: false); h.anotar(a, .autorizado)
+        prova("Histórico: a resposta fecha a mesma notificação, sem criar outra", h.lista.count == 2 && h.lista.first { $0.chave == a.id }?.desfecho == .autorizado)
+        h.anotar(c, .autonomia); h.anotar(c, .autonomia)
+        prova("Histórico: cada autorização do Auto fica registrada", h.lista.filter { $0.chave == c.id && $0.situacao == .automatica && $0.modo == .automatico }.count == 2)
+        h.acompanhar(antes: [b], agora: [], silencio: false); let sumiu = h.lista.first { $0.chave == b.id }?.desfecho == .encerrado
+        h.acompanhar(antes: [], agora: [b], silencio: false)
+        prova("Histórico: o pedido que some e volta em seguida reabre, sem repetir", sumiu && h.lista.filter { $0.chave == b.id }.count == 1 && h.lista.first { $0.chave == b.id }?.desfecho == nil)
+
+        let pasta = FileManager.default.temporaryDirectory.appendingPathComponent("faisca-historico-" + UUID().uuidString); try? FileManager.default.createDirectory(at: pasta, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(at: pasta) }
+        let arq = pasta.appendingPathComponent("historico.json"), velho = pasta.appendingPathComponent("diario.json")
+        try? JSONEncoder().encode([Registro(ia: "GPT", conversa: "Antiga", texto: "Executar", desfecho: .suprema), Registro(ia: "Claude", conversa: "Outra", texto: "Esta conversa parou e espera a sua resposta.", desfecho: .resolvido)]).write(to: velho)
+        let g = Historico(arquivo: arq, diario: velho)
+        prova("Histórico: o antigo Diário é incorporado", g.lista.count == 2 && Set(g.lista.map(\.tipo)) == [.autorizacao, .espera] && FileManager.default.fileExists(atPath: velho.path))
+        g.acompanhar(antes: [], agora: [a], silencio: true); g.registrar(Notificacao(chave: "q", quando: Date(), tipo: .email, iaID: "dante", ia: "Dante", conversa: "Guardado", texto: "", modo: .guardou)); g.gravarJa()
+        let r = Historico(arquivo: arq, diario: velho), modo = (try? FileManager.default.attributesOfItem(atPath: arq.path))?[.posixPermissions] as? Int
+        prova("Histórico: continua depois de reabrir, legível só por você, com o que estava em aberto encerrado", r.lista.count == 4 && r.lista.first { $0.chave == a.id }?.desfecho == .encerrado && r.lista.first { $0.chave == "q" }?.situacao == .guardada && modo == 0o600)
+        try? Data("quebrado".utf8).write(to: arq); let q = Historico(arquivo: arq, diario: nil)
+        prova("Histórico: arquivo ilegível é guardado à parte, não apagado", q.lista.isEmpty && ((try? FileManager.default.contentsOfDirectory(atPath: pasta.path)) ?? []).contains { $0.contains("ilegivel") })
+        let m = Historico(arquivo: nil); for i in 0..<(Historico.limite + 20) { m.registrar(Notificacao(chave: "\(i)", quando: Date().addingTimeInterval(Double(i - 6000)), tipo: .andamento, iaID: "dante", ia: "Dante", conversa: "\(i)", texto: "")) }
+        m.registrar(Notificacao(chave: "antiga", quando: Date().addingTimeInterval(-200 * 86400), tipo: .andamento, iaID: "dante", ia: "Dante", conversa: "antiga", texto: ""))
+        prova("Histórico: respeita o limite e descarta as mais antigas", m.lista.count == Historico.limite && m.lista.first?.chave == "\(Historico.limite + 19)" && !m.lista.contains { $0.chave == "antiga" })
+        let antes = Date(); var fx = FiltroDoHistorico(); fx.busca = "dante 49"; let achou = fx.aplicar(m.lista).count, ms = Date().timeIntervalSince(antes) * 1000
+        prova("Histórico: busca em cinco mil notificações (\(Int(ms)) ms)", achou > 0 && ms < 400)
+        prova("Histórico: a planilha exportada protege fórmulas e aspas", Historico.csv([Notificacao(chave: "x", quando: agora, tipo: .email, iaID: "dante", ia: "Dante", conversa: "=SOMA(1)", texto: "a \"b\"")]).contains("\"'=SOMA(1)\";\"a \"\"b\"\"\""))
+    }
+
     static func executar() -> Int32 {
         let todos = Set(Risco.Assunto.allCases)
         let gpt = Catalogo.gpt, manus = Catalogo.manus
@@ -375,6 +418,7 @@ enum Testes {
         let meioAngulo = Double.pi / Double(quantos), entreVizinhos: Double = 2 * Double(raioCheio) * sin(meioAngulo)
         let ocupado: Double = Double(JanelaSatelites.lado) * 1.2 // um em destaque (1,32) ao lado do vizinho (1,08)
         prova("Órbita: \(quantos) aplicativos sem se encobrir, mesmo com um em destaque", entreVizinhos > ocupado)
+        provarHistorico()
         prova("Satélites: Links e arquivos abre o painel do gestor", { let s = Satelite.padrao.filter { $0.id == "links" }; return s.count == 1 && s[0].pacote == nil && s[0].icone == "links" && s[0].nome == "Links e arquivos" && s[0].endereco.flatMap(Satelite.pagina)?.absoluteString == "https://arquivos.ginoterentim.com/painel" }())
         prova("Satélites: quem já tinha Links recebe o nome e o endereço novos, na mesma posição", { let velho = Satelite(id: "links", nome: "Links", icone: "links", endereco: "https://restored-salmon-tiger-05.hostingersite.com/painel", ativo: false), outro = Satelite(id: "x", nome: "Links", icone: "generico", endereco: "https://link.ginoterentim.com/painel"); let r = Satelite.juntar([outro, velho], conhecidos: Set(Satelite.padrao.map(\.id))); return r.count == 2 && r[0] == outro && r[1].nome == "Links e arquivos" && r[1].endereco == "https://arquivos.ginoterentim.com/painel" && !r[1].ativo }())
         prova("Satélites: nome e página que a pessoa escolheu para Links não mudam", { let meu = Satelite(id: "links", nome: "Meus endereços", icone: "links", endereco: "https://exemplo.com/a"); return Satelite.juntar([meu], conhecidos: Set(Satelite.padrao.map(\.id))) == [meu] }())

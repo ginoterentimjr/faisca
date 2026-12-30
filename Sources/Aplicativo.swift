@@ -108,6 +108,7 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if c.pedidos.isEmpty { m.addItem(it("Nenhum pedido pendente", nil, icone: "checkmark.seal")) }
         for p in c.pedidos { m.addItem(grupo("\(p.ia.nome): \((p.ehEspera ? p.conversa : p.texto).aparado(52))", icone: p.ehEspera ? "hand.raised" : "exclamationmark.bubble", itensDoPedido(p))) }
         if !c.pedidos.isEmpty { m.addItem(faz(c.pedidos.count > 1 ? "Mostrar os alertas pendentes (\(c.pedidos.count))" : "Mostrar o alerta pendente", icone: "bell.badge") { [weak self] in self?.verAlerta() }) }
+        m.addItem(faz("Histórico de notificações", icone: "clock.arrow.circlepath") { [weak self] in self?.abrirAjustes(.historico) })
         // Silenciar: um grupo à parte, com cada conversa que tem pedido aberto, para não mexer nas opções de cada pedido.
         var vistas = Set<String>()
         let paraCalar = c.pedidos.filter { p in if case .dante = p.canal { return false }; return vistas.insert(p.ia.id + "|" + p.conversaID).inserted }
@@ -184,7 +185,6 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.addItem(.separator())
 
         m.addItem(faz("Diagnóstico das IAs", icone: "stethoscope") { [weak self] in self?.diagnosticar() })
-        m.addItem(faz("Diário", icone: "list.bullet.rectangle") { [weak self] in self?.abrirAjustes(.diario) })
         m.addItem(faz("Conexões com as IAs", icone: "point.3.connected.trianglepath.dotted") { [weak self] in self?.abrirAjustes(.ias) })
         m.addItem(it("Ajustes…", #selector(abrirAjustes as () -> Void), ",", icone: "gearshape"))
         m.addItem(.separator())
@@ -256,6 +256,8 @@ final class Fotos {
             atualizador.demonstrar(.nenhuma); await cliques(esperar)
             central.demonstrar("ajustes")
             for a in AjustesView.Aba.allCases { let w = ajustes(a); NSApp.activate(ignoringOtherApps: true); w?.makeKeyAndOrderFront(nil); await esperar(1); foto("ajustes-" + String(describing: a)) }
+            var filtro = FiltroDoHistorico(); filtro.periodo = .datas; filtro.tipos = [.autorizacao]; filtro.busca = "agenda"
+            if let w = ajustes(.historico) { let antes = w.contentView; w.contentView = NSHostingView(rootView: HistoricoView(central: central, filtro: filtro).padding(24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(GT.papel).environment(\.colorScheme, .light)); await esperar(1); foto("historico-filtrado"); w.contentView = antes }
             // Consumo em repouso: memória e processador depois de 12 segundos animando.
             ajustes(.ias)?.close(); central.demonstrar("tranquila"); chita.redimensionar(200, ancoraTopo: false); await esperar(12)
             foto("repouso")
@@ -438,7 +440,7 @@ final class Fotos {
         central.demonstrar("varios"); evento(.mouseMoved, barriga); await esperar(0.4); evento(.rightMouseDown, barriga, .right); await esperar(0.05); evento(.rightMouseUp, barriga, .right); await esperar(2.6)
         prova("Botão direito na chita abre o menu", abriu); NotificationCenter.default.removeObserver(o)
         let m = menu(), nomes = m.items.map(\.title)
-        prova("Menu: \(nomes.filter { !$0.isEmpty }.count) opções, com atualização, silêncio, autonomia e tamanho", ["Verificar atualizações…", "Conversar com a Faísca", "Iniciar com a sessão", "Fixar na barra do Mac", "Colocar a Faísca para dormir", "Auto", "Meus aplicativos", "Tamanho", "Animação", "Diário", "Encerrar a Faísca"].allSatisfy(nomes.contains))
+        prova("Menu: \(nomes.filter { !$0.isEmpty }.count) opções, com atualização, silêncio, autonomia e tamanho", ["Verificar atualizações…", "Conversar com a Faísca", "Iniciar com a sessão", "Fixar na barra do Mac", "Colocar a Faísca para dormir", "Auto", "Meus aplicativos", "Tamanho", "Animação", "Histórico de notificações", "Encerrar a Faísca"].allSatisfy(nomes.contains))
         ServicoResposta.provarMenu(m, prova: prova)
         central.darAutonomia(ia: Catalogo.claude, conversaID: nil, titulo: "Todas as conversas", ate: nil)
         let mAuto = menu()

@@ -206,7 +206,7 @@ struct Risco: Equatable {
 
 struct Registro: Codable, Identifiable {
     enum Desfecho: String, Codable {
-        case autonomia, suprema, autorizado, recusado, resolvido, dispensado, terminou, respondido, visto, silenciado
+        case autonomia, suprema, autorizado, recusado, resolvido, dispensado, terminou, respondido, visto, silenciado, encerrado
         var nome: String {
             switch self {
             case .autonomia: return "Autorizado no Auto"
@@ -219,6 +219,7 @@ struct Registro: Codable, Identifiable {
             case .respondido: return "Respondido ao Dante"
             case .visto: return "Visto por você"
             case .silenciado: return "Conversa silenciada"
+            case .encerrado: return "Encerrada sem resposta registrada"
             }
         }
     }
