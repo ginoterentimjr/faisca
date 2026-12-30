@@ -1,3 +1,4 @@
+- Conversas com o Dante: uma janela com todas as suas conversas, como no WhatsApp. Retome um assunto, complemente ou corrija um pedido, e o Dante recebe o que já foi dito. Está no botão direito e em cada recado dele.
 - Campo para escrever ao Dante e à Faísca: agora cresce com o texto e mostra tudo o que você digita, sem esconder palavras. Shift+Enter muda de linha.
 - Histórico de notificações: no botão direito e em Ajustes, tudo o que a Faísca avisou ou guardou, com busca e filtros por data, tipo, origem e situação. Um clique abre a notificação inteira ou a conversa, e a lista pode ser exportada. O antigo Diário foi incorporado.
 - História da fada azul: o céu da savana ficou contínuo na cena do morro.

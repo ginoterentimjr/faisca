@@ -7,7 +7,7 @@ import SwiftUI
 final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let central: Central, atualizador: Atualizador, demonstracao: Bool, pastaFotos: String?
     private var chita: JanelaChita?, balao: JanelaBalao?, satelites: JanelaSatelites?, ajustes: NSWindow?, item: NSStatusItem?, assinatura: AnyCancellable?, chegada: AnyCancellable?, dock: AnyCancellable?
-    private var trabalhos: JanelaTrabalhos?, prosa: JanelaProsa?
+    private var trabalhos: JanelaTrabalhos?, prosa: JanelaProsa?, dante: JanelaDante?
 
     init(demonstracao: Bool, pastaFotos: String?) {
         self.demonstracao = demonstracao || pastaFotos != nil; self.pastaFotos = pastaFotos
@@ -28,6 +28,7 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if !s.central.pedidos.isEmpty || s.atualizador.noBalao || s.central.estado == "confusa" { sat.fechar(); s.trabalhos?.mostrar(false); b.alternar(); return }
             b.recolher(); s.central.viver("carinho", por: 1.6); sat.alternar()
         }
+        let jd = JanelaDante(central: central); dante = jd; central.abrirConversasDante = { jd.abrir($0) }
         c.arrastou = { [weak self] in sat.largarOrigem(); self?.trabalhos?.mostrar(false) }; c.aoMinimizar = { sat.fechar() }
         let tr = JanelaTrabalhos(central: central, chita: c), pr = JanelaProsa(central: central, chita: c); trabalhos = tr; prosa = pr
         chegada = central.pulsar.sink { sat.fechar(); tr.mostrar(false); if pr.aberta { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { pr.arrumar() } } }
@@ -115,6 +116,7 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !paraCalar.isEmpty { m.addItem(grupo("Silenciar uma conversa", icone: "bell.slash", paraCalar.map { p in grupo("\(p.ia.nome): \(p.conversa.aparado(44))", [faz("Por 1 hora") { c.silenciarConversa(p, ate: Date().addingTimeInterval(3600)) }, faz("Até as \(c.ajustes.horaManha)h da manhã") { c.silenciarConversa(p, ate: c.manha) }, faz("Até eu voltar a ligar") { c.silenciarConversa(p, ate: nil) }]) })) }
         m.addItem(.separator())
         m.addItem(faz("Conversar com a Faísca", icone: "text.bubble") { [weak self] in self?.chita?.restaurar(); self?.prosa?.abrir() })
+        m.addItem(faz("Conversas com o Dante" + (c.conversas.naoLidas > 0 ? " (\(c.conversas.naoLidas) com resposta nova)" : ""), icone: "bubble.left.and.bubble.right") { [weak self] in self?.dante?.abrir() })
         m.addItem(faz("Falar com a Faísca", icone: "mic") { [weak self] in self?.chita?.restaurar(); self?.prosa?.abrir(ouvindo: true) })
         m.addItem(faz(chita?.legendaDoHumor ?? "Fazer carinho", icone: "heart") { [weak self] in self?.chita?.fazerCarinho() })
         let and = c.trabalhos, pro = c.prontas
@@ -258,6 +260,10 @@ final class Fotos {
             for a in AjustesView.Aba.allCases { let w = ajustes(a); NSApp.activate(ignoringOtherApps: true); w?.makeKeyAndOrderFront(nil); await esperar(1); foto("ajustes-" + String(describing: a)) }
             var filtro = FiltroDoHistorico(); filtro.periodo = .datas; filtro.tipos = [.autorizacao]; filtro.busca = "agenda"
             if let w = ajustes(.historico) { let antes = w.contentView; w.contentView = NSHostingView(rootView: HistoricoView(central: central, filtro: filtro).padding(24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(GT.papel).environment(\.colorScheme, .light)); await esperar(1); foto("historico-filtrado"); w.contentView = antes }
+            // Conversas com o Dante: lista, retomada e correção.
+            central.conversas.exemplos(); let jd = JanelaDante(central: central); jd.abrir(); await esperar(1.2); foto("conversas-dante-1")
+            if let m = central.conversas.atual?.mensagens.last { central.conversas.corrigir(m) }; central.conversas.rascunho += " Confirme também a presença de quem ainda não respondeu e me avise por aqui, com a lista completa de participantes e o horário de cada um."
+            await esperar(0.8); foto("conversas-dante-2"); central.conversas.aberta = nil; await esperar(0.6); foto("conversas-dante-3"); jd.fechar()
             // Consumo em repouso: memória e processador depois de 12 segundos animando.
             ajustes(.ias)?.close(); central.demonstrar("tranquila"); chita.redimensionar(200, ancoraTopo: false); await esperar(12)
             foto("repouso")
@@ -454,7 +460,7 @@ final class Fotos {
         central.demonstrar("varios"); evento(.mouseMoved, barriga); await esperar(0.4); evento(.rightMouseDown, barriga, .right); await esperar(0.05); evento(.rightMouseUp, barriga, .right); await esperar(2.6)
         prova("Botão direito na chita abre o menu", abriu); NotificationCenter.default.removeObserver(o)
         let m = menu(), nomes = m.items.map(\.title)
-        prova("Menu: \(nomes.filter { !$0.isEmpty }.count) opções, com atualização, silêncio, autonomia e tamanho", ["Verificar atualizações…", "Conversar com a Faísca", "Iniciar com a sessão", "Fixar na barra do Mac", "Colocar a Faísca para dormir", "Auto", "Meus aplicativos", "Tamanho", "Animação", "Histórico de notificações", "Encerrar a Faísca"].allSatisfy(nomes.contains))
+        prova("Menu: \(nomes.filter { !$0.isEmpty }.count) opções, com atualização, silêncio, autonomia e tamanho", ["Verificar atualizações…", "Conversar com a Faísca", "Conversas com o Dante", "Iniciar com a sessão", "Fixar na barra do Mac", "Colocar a Faísca para dormir", "Auto", "Meus aplicativos", "Tamanho", "Animação", "Histórico de notificações", "Encerrar a Faísca"].allSatisfy(nomes.contains))
         ServicoResposta.provarMenu(m, prova: prova)
         central.darAutonomia(ia: Catalogo.claude, conversaID: nil, titulo: "Todas as conversas", ate: nil)
         let mAuto = menu()

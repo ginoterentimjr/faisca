@@ -8,6 +8,10 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     @Published private(set) var pedidos: [Pedido] = [] { didSet { historico.acompanhar(antes: oldValue, agora: pedidos, silencio: emSilencio) } }
     /// Toda notificação que chegou, com o que aconteceu com ela.
     let historico: Historico
+    /// As conversas com o Dante, guardadas neste Mac.
+    let conversas: ConversasDante
+    /// Abre a janela das conversas, na conversa indicada.
+    var abrirConversasDante: ((UUID?) -> Void)?
     @Published var ajustes: Ajustes { didSet { if ajustes != oldValue { gravarAjustes(); aplicarAjustes() } } }
     @Published private(set) var autonomias: [Autonomia] = []
     @Published private(set) var trabalhando: [String: Date] = [:]          // conversa em andamento, por fonte
@@ -91,8 +95,12 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         self.demonstracao = demonstracao
         caderno = Caderno(arquivo: demonstracao ? nil : Pastas.apoio.appendingPathComponent("conversas.json"))
         historico = Historico(arquivo: demonstracao ? nil : Pastas.apoio.appendingPathComponent("historico.json"), diario: Pastas.diario)
+        conversas = ConversasDante(arquivo: demonstracao ? nil : Pastas.apoio.appendingPathComponent("conversas-dante.json"))
         ajustes = demonstracao ? Ajustes() : (d.data(forKey: "ajustes").flatMap { try? JSONDecoder().decode(Ajustes.self, from: $0) } ?? Ajustes())
         super.init()
+        conversas.pedir = { [weak self] t in await self?.pedirAoDante(t) ?? .falhou("A Faísca está fechando.") }
+        conversas.andamento = { [weak self] n in guard let s = self, !s.demonstracao else { return nil }; return await s.andamentoDante(n) }
+        conversas.responderPergunta = { [weak self] n, t in await self?.responderPerguntaDoDante(n, t) }
         for m in [voz.objectWillChange, escuta.objectWillChange] { m.sink { [weak self] in self?.objectWillChange.send() }.store(in: &repasses) }
         guard !demonstracao else { return }
         autonomias = (d.data(forKey: "autonomias").flatMap { try? JSONDecoder().decode([Autonomia].self, from: $0) } ?? []).filter { $0.vale() }
@@ -105,7 +113,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
 
     func ligar() {
         guard !demonstracao else { return }
-        ServicoResposta.preparar()
+        ServicoResposta.preparar(); conversas.ligar()
         ganchos.chegou = { [weak self] m in MainActor.assumeIsolated { self?.receber(m) } }
         ganchos.desligou = { [weak self] fd in MainActor.assumeIsolated { self?.ganchoCaiu(fd) } }
         ganchos.ligar()
@@ -739,22 +747,26 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     /// Abre ou fecha o campo para escrever ao Dante sobre o recado.
     func alternarEscrita(_ p: Pedido) { if escrevendo.contains(p.id) { escrevendo.remove(p.id) } else { voz.calar(); escrevendo.insert(p.id) } }
     /// Resposta escrita a um recado sem campo próprio: vai ao Dante como pedido, junto com o assunto do recado.
+    /// Continua o assunto do recado na janela de conversas, com o que já foi dito.
+    func conversarSobre(_ p: Pedido) { voz.calar(); let c = conversas.doAviso(p); if !demonstracao { recolher.send() }; abrirConversasDante?(c) }
+    /// A pergunta do Dante ainda está aberta no balão? Então a mensagem da conversa é a resposta dela.
+    private func responderPerguntaDoDante(_ n: Int, _ t: String) async -> Bool? {
+        guard !demonstracao, let (p, u) = pedidos.lazy.compactMap({ p -> (Pedido, URL)? in if case .dante(let r) = p.canal, let u = r.respostaLivre, ConversasDante.numero(u) == n { return (p, u) }; return nil }).first else { return nil }
+        switch await dante.enviar(u, texto: t) { case .enviada: sair(p.id, .respondido); return true; case .jaRespondida: sair(p.id, .resolvido, festa: false); return nil; case .falhou: return false }
+    }
     func escreverAoDante(_ p: Pedido, _ texto: String) {
         guard !enviando.contains(p.id), !texto.isEmpty else { return }
         voz.calar()
         if demonstracao { escrevendo.remove(p.id); rascunhos[p.id] = nil; sair(p.id, .respondido); return }
         enviando.insert(p.id)
-        let pedido = Self.pedidoSobre(p, texto)
+        let conversa = conversas.doAviso(p)
         Task {
-            let r = await pedirAoDante(pedido); enviando.remove(p.id)
-            switch r {
-            case .aceito: escrevendo.remove(p.id); rascunhos[p.id] = nil; sair(p.id, .respondido); dizer("Enviado ao Dante: \(texto.aparado(70))")
-            case .falhou(let m): viver("brava", por: 6); dizer(m, por: 8)
+            let r = await conversas.enviar(texto, em: conversa); enviando.remove(p.id)
+            switch r.erro {
+            case nil: escrevendo.remove(p.id); rascunhos[p.id] = nil; sair(p.id, .respondido); dizer("Enviado ao Dante: \(texto.aparado(70))")
+            case .some(let m): viver("brava", por: 6); dizer(m, por: 8)
             }
         }
-    }
-    nonisolated static func pedidoSobre(_ p: Pedido, _ texto: String) -> String {
-        "Resposta do Gino ao aviso \u{201C}\(p.conversa.aparado(120))\u{201D}" + (p.texto.isEmpty ? "" : " (\(p.texto.aparado(300)))") + ": " + texto
     }
     /// Descartar: o recado sai, e a Faísca não fala mais do mesmo assunto por sete dias.
     func descartar(_ p: Pedido) {
@@ -770,7 +782,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         Task {
             let r = await dante.enviar(endereco, texto: texto); enviando.remove(p.id)
             switch r {
-            case .enviada: sair(p.id, .respondido); dizer("Enviado ao Dante: \(rotulo.aparado(70))")
+            case .enviada: if let n = ConversasDante.numero(endereco) { conversas.registrarResposta(n, texto ?? rotulo) }; sair(p.id, .respondido); dizer("Enviado ao Dante: \(rotulo.aparado(70))")
             case .jaRespondida: sair(p.id, .resolvido, festa: false); dizer("Esse assunto já tinha sido respondido.")
             case .falhou: viver("brava", por: 6); falar("A resposta não chegou ao Dante.", tipo: .problema); dizer("A resposta não chegou ao Dante. Tente de novo ou abra a página.", por: 8)
             }

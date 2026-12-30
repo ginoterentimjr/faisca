@@ -109,6 +109,10 @@ A Faísca escreve no vidro e em post-its o que motiva e o que está por vir. Par
 
 Só o título é usado, com até 40 caracteres e sem nome de cliente. O aviso não chama, não fala e não aparece em "Recados do Dante"; fica no mural por sete dias. Sugestão: no máximo três por dia. As respostas a pedidos (prioridade 3 com `white_check_mark`) já entram como conquista.
 
+### Conversas com o Dante
+
+A Faísca guarda no Mac as conversas com o Dante. Cada mensagem continua sendo um pedido em `POST /api/dante/faisca/pedido`. Quando há mensagens anteriores, o texto termina com um trecho entre colchetes, iniciado por "[Só para contexto", com linhas "Gino:" e "Dante:"; esse trecho não é pedido novo. Uma correção começa por "Correção do pedido que fiz antes" e substitui o pedido anterior. Se o pedido está em `aguardando_gino`, a mensagem segue para a página da pergunta, como resposta.
+
 ## 7. Como manter este combinado
 
 Qualquer mudança de um dos lados (prioridade, etiqueta nova, botão novo, caminho novo da API) entra neste arquivo, no ramo `main` do repositório `faisca`, no mesmo dia da mudança. Quem mudar avisa o Gino, e o outro lado confere aqui antes de publicar.

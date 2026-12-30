@@ -19,7 +19,9 @@ final class Prosa: ObservableObject {
     var escuta: Escuta { central.escuta }
     var fecharJanela: () -> Void = {}
 
-    init(central: Central) { self.central = central; mensageiro = Mensageiro(central: central); repasse = central.objectWillChange.sink { [weak self] in self?.objectWillChange.send() } }
+    init(central: Central) { self.central = central; mensageiro = Mensageiro(central: central); repasse = central.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+        central.conversas.respondeu = { [weak self] n, t in guard let s = self, s.esperandoDante.contains(n) else { return }; s.dizer(t.aparadoEmLinhas(900), ia: Catalogo.dante, [Opcao("Continuar a conversa") { [weak self] in guard let c = self?.central.conversas.lista.first(where: { $0.mensagens.contains { $0.pedido == n } }) else { return }; self?.central.abrirConversasDante?(c.id) }]) }
+    }
 
     var principal: IA { Catalogo.porID(central.ajustes.principal) ?? Catalogo.claude }
     func escolherPrincipal(_ ia: IA) { central.ajustes.principal = ia.id }
@@ -90,23 +92,27 @@ final class Prosa: ObservableObject {
         }
     }
 
-    /// A última troca com o Dante. Cada pedido chega a ele sozinho: sem isso, um "sim, faz assim" perderia o assunto.
-    private var troca: (pedido: String, resposta: String, quando: Date)?
-    nonisolated static func comAssunto(_ t: String, _ troca: (pedido: String, resposta: String, quando: Date)?, agora: Date = Date()) -> String {
-        guard let x = troca, !x.resposta.isEmpty, agora.timeIntervalSince(x.quando) < 1800 else { return t }
-        return t + "\n\n[Só para contexto, não é pedido e não deve ser executado de novo. Antes, pela Faísca, o Gino pediu: \u{201C}\(x.pedido.aparado(400))\u{201D}. O Dante respondeu: \u{201C}\(x.resposta.aparado(900))\u{201D}]"
+    /// Os pedidos feitos por aqui que esperam a resposta do Dante. A conversa inteira fica na janela de conversas.
+    private var esperandoDante = Set<Int>()
+    private func entregarAoDante(_ t: String) {
+        ocupada = true
+        Task {
+            let r = await central.conversas.enviar(t, em: central.conversas.emCurso()); ocupada = false
+            let ver = Opcao("Ver a conversa") { [weak self] in self?.central.abrirConversasDante?(r.conversa) }
+            if let e = r.erro { central.viver("brava", por: 5); dizer(e + " O texto ficou guardado na conversa.", ia: Catalogo.dante, [ver]); return }
+            if let n = r.pedido { esperandoDante.insert(n) }
+            dizer("Pedido entregue ao Dante. A resposta chega aqui e no balão, com a voz da Faísca.", ia: Catalogo.dante, [ver])
+        }
     }
 
     private func entregar(_ t: String, _ ia: IA, _ destino: Mensageiro.Destino) {
+        if ia == Catalogo.dante { entregarAoDante(t); return }
         var onde = "na conversa Faísca"
         switch destino { case .nova: onde = "em uma conversa nova"; case .conversa(let c): onde = "na conversa \(c.titulo.aparado(50))"; case .faisca: break }
         ocupada = true
         Task {
-            let r = await mensageiro.entregar(ia == Catalogo.dante ? Self.comAssunto(t, troca) : t, ia: ia, destino: destino); ocupada = false
+            let r = await mensageiro.entregar(t, ia: ia, destino: destino); ocupada = false
             switch r {
-            case .enviada(let tarefa, _) where tarefa.hasPrefix("dante:"):
-                dizer("Pedido entregue ao Dante. A resposta chega aqui e no balão, com a voz da Faísca.", ia: ia)
-                if !central.demonstracao, let id = Int(tarefa.dropFirst(6)) { acompanharDante(id, t) }
             case .enviada(let tarefa, let pagina):
                 dizer("Enviado ao \(ia.nome), \(onde). A resposta chega aqui.", ia: ia, pagina.map { p in [Opcao("Abrir") { NSWorkspace.shared.open(p) }] } ?? [])
                 if !central.demonstracao { acompanhar(tarefa, pagina) }
@@ -129,25 +135,6 @@ final class Prosa: ObservableObject {
                 guard let r = await s.central.manus.resposta(tarefa, depoisDe: inicio) else { continue }
                 s.dizer(r.aparadoEmLinhas(900), ia: Catalogo.manus, pagina.map { p in [Opcao("Abrir no Manus") { NSWorkspace.shared.open(p) }] } ?? [])
                 s.central.tocar("resolvido"); s.falar("O Manus respondeu. " + Fala.limpar(r, 160)); return
-            }
-        }
-    }
-
-    /// Acompanha o pedido no serviço do Dante por até meia hora. A voz fica com o aviso que chega ao balão.
-    private func acompanharDante(_ id: Int, _ pedido: String) {
-        Task { [weak self] in
-            var perguntou = ""
-            for i in 0..<230 {
-                try? await Task.sleep(nanoseconds: UInt64(i < 10 ? 4_000_000_000 : 8_000_000_000))
-                guard let s = self else { return }
-                guard let a = await s.central.andamentoDante(id) else { continue }
-                switch a.status {
-                case "concluida": s.troca = (pedido, a.relato, Date()); s.dizer(a.relato.isEmpty ? "O Dante concluiu o pedido." : a.relato.aparadoEmLinhas(900), ia: Catalogo.dante); return
-                case "erro": s.dizer("O Dante não concluiu o pedido" + (a.erro.isEmpty ? "." : ": \(a.erro)."), ia: Catalogo.dante); return
-                case "na_sessao": s.dizer("O Dante mandou o pedido para a sessão completa do Claude. Quando ficar pronto, o aviso chega ao balão e ao seu e-mail.", ia: Catalogo.dante); return
-                case "aguardando_gino" where a.pergunta != perguntou: perguntou = a.pergunta; s.dizer("O Dante perguntou: \(a.pergunta) Responda pelo balão da Faísca.", ia: Catalogo.dante)
-                default: break
-                }
             }
         }
     }

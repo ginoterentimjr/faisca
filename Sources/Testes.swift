@@ -7,6 +7,54 @@ enum Testes {
     private static func pedido(_ ia: IA, _ t: String, canal: Canal = .gancho(1), conversa: String = "c1", tipo: String? = nil) -> Pedido {
         Pedido(id: UUID().uuidString, ia: ia, conversaID: conversa, conversa: conversa, texto: t, respostas: [], canal: canal, risco: Risco.ler(t, tipo: tipo), endereco: nil, app: nil) }
 
+    private static func provarConversasDante() {
+        let a = MensagemDante(minha: true, texto: "Adia o roteador", pedido: 1, estado: .respondida), b = MensagemDante(minha: false, texto: "Marco às 22h?", pedido: 1), c = MensagemDante(minha: true, texto: "Pede também a pauta", pedido: 2, estado: .entregue), f = MensagemDante(minha: true, texto: "não saiu", estado: .falhou)
+        let x = ConversasDante.comContexto("Sim", [a, b, c, f])
+        prova("Conversa com o Dante: o pedido segue com o que já foi dito, em ordem, e sem o que não foi entregue", x.hasPrefix("Sim\n") && x.contains("Gino: Adia o roteador\nDante: Marco às 22h?\nGino: Pede também a pauta (pedido ainda em andamento)") && !x.contains("não saiu") && ConversasDante.comContexto("Oi", []) == "Oi")
+        let muitas = (0..<60).map { MensagemDante(minha: $0 % 2 == 0, texto: "\($0) " + String(repeating: "conteúdo ", count: 60)) }
+        prova("Conversa com o Dante: o contexto respeita o limite do serviço e guarda o mais recente", ConversasDante.comContexto(String(repeating: "a", count: 3700), muitas).utf16.count <= 4000 && ConversasDante.comContexto("Oi", muitas).utf16.count <= 4000 && ConversasDante.comContexto("Oi", muitas).contains("Dante: 59 "))
+        let y = ConversasDante.comContexto("Às 11h", [a], corrige: a)
+        prova("Conversa com o Dante: a correção diz o que muda", y.contains("Correção do pedido") && y.contains("Adia o roteador") && y.contains("Às 11h"))
+        prova("Conversa com o Dante: consulta com frequência no começo e com calma depois", ConversasDante.intervalo(10) == 4 && ConversasDante.intervalo(600) == 8 && ConversasDante.intervalo(7200) == 60 && ConversasDante.intervalo(3 * 86400) == nil)
+        prova("Conversa com o Dante: endereços das respostas viram links", String(ConversasDanteView.comLinks("Veja https://exemplo.com/a.").characters) == "Veja https://exemplo.com/a." && ConversasDanteView.comLinks("Veja https://exemplo.com/a").runs.contains { $0.link != nil })
+    }
+    /// A conversa inteira, com um Dante de mentira: envio, pergunta, resposta, correção, falha e reabertura.
+    @MainActor static func provarFluxoDante() async -> Int32 {
+        falhas = 0; total = 0
+        let pasta = FileManager.default.temporaryDirectory.appendingPathComponent("faisca-dante-" + UUID().uuidString); try? FileManager.default.createDirectory(at: pasta, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(at: pasta) }
+        let arq = pasta.appendingPathComponent("c.json"), k = ConversasDante(arquivo: arq)
+        var enviados: [String] = [], estados: [Int: FonteDante.Andamento] = [:], perguntas: [(Int, String)] = [], fora = false
+        k.pedir = { t in if fora { return .falhou("Sem internet.") }; enviados.append(t); return .aceito(enviados.count) }
+        k.andamento = { estados[$0] }; k.responderPergunta = { n, t in perguntas.append((n, t)); return true }
+        func e(_ s: String, _ r: String = "", _ p: String = "") -> FonteDante.Andamento { .init(status: s, relato: r, pergunta: p, erro: "") }
+        let c1 = await k.enviar("Marca a reunião", em: nil).conversa; var hora = Date()
+        func confere() async { hora += 70; await k.conferir(hora) }
+        prova("Fluxo: o pedido abre uma conversa e fica entregue", k.lista.count == 1 && k.lista[0].titulo == "Marca a reunião" && k.lista[0].mensagens[0].estado == .entregue && enviados == ["Marca a reunião"])
+        estados[1] = e("aguardando_gino", "", "Qual horário?"); await confere(); await confere()
+        prova("Fluxo: a pergunta do Dante aparece uma vez só, como não lida", k.lista[0].mensagens.map(\.texto) == ["Marca a reunião", "Qual horário?"] && !k.lista[0].lida)
+        await k.enviar("Às 10h", em: c1); await confere()
+        prova("Fluxo: a sua mensagem responde à pergunta, sem criar outro pedido", perguntas.count == 1 && perguntas[0] == (1, "Às 10h") && enviados.count == 1 && k.lista[0].mensagens.count == 3)
+        estados[1] = e("concluida", "Marcada às 10h."); await confere(); await confere()
+        prova("Fluxo: a resposta chega à conversa uma única vez", k.lista[0].mensagens.last?.texto == "Marcada às 10h." && k.lista[0].mensagens.count == 4 && !k.lista[0].mensagens.contains(where: \.espera))
+        let alvo = k.lista[0].mensagens[0].id; await k.enviar("Marca às 11h", em: c1, corrige: alvo); await k.enviar("E inclui a pauta", em: c1)
+        prova("Fluxo: corrigir e complementar levam o contexto ao Dante", enviados.count == 3 && enviados[1].contains("Correção do pedido") && enviados[1].contains("Dante: Marcada às 10h.") && enviados[2].contains("Gino: Marca às 11h (pedido ainda em andamento)"))
+        estados[2] = e("concluida", "Mudei para as 11h."); await confere()
+        prova("Fluxo: a resposta a um pedido anterior diz a que se refere", k.lista[0].mensagens.last?.sobre == "Marca às 11h")
+        fora = true; let r = await k.enviar("Outro assunto", em: nil); fora = false
+        prova("Fluxo: sem internet, o texto continua na conversa com o motivo", r.erro == "Sem internet." && k.lista[0].mensagens[0].estado == .falhou && k.lista.count == 2)
+        k.tentarDeNovo(k.lista[0].mensagens[0]); try? await Task.sleep(nanoseconds: 200_000_000)
+        prova("Fluxo: tentar de novo entrega sem duplicar", k.lista[0].mensagens.count == 1 && k.lista[0].mensagens[0].estado == .entregue && enviados.last == "Outro assunto")
+        k.aberta = c1; k.rascunho = "ainda pensando"; k.gravarJa()
+        let z = ConversasDante(arquivo: arq); z.andamento = { estados[$0] }; estados[3] = e("concluida", "Pauta incluída."); await z.conferir(Date())
+        prova("Fluxo: ao reabrir, conversas, rascunho e espera continuam", z.lista.count == 2 && z.lista.first { $0.id == c1 }?.rascunho == "ainda pensando" && z.lista.first { $0.id == c1 }?.mensagens.last?.texto == "Pauta incluída.")
+        prova("Fluxo: a busca olha as mensagens, sem acentos", z.buscar("inclui PAUTA").map(\.id) == [c1] && z.buscar("inexistente").isEmpty)
+        let aviso = Central.pedido(RecadoDante.exemplo(.lembrete)), d1 = z.doAviso(aviso), d2 = z.doAviso(aviso)
+        enviados = []; z.pedir = k.pedir; await z.enviar("Pode deixar para amanhã", em: d1)
+        prova("Fluxo: responder a um recado abre a conversa dele, uma só, e o Dante sabe de que aviso se trata", d1 == d2 && enviados.last?.contains("Revisar a apresentação de amanhã") == true); z.apagar(d1)
+        z.apagar(c1); prova("Fluxo: apagar tira só a conversa escolhida", z.lista.count == 1)
+        print("\(total - falhas) de \(total) provas da conversa corretas"); return falhas == 0 ? 0 : 1
+    }
+
     private static func provarHistorico() {
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
         let agora = cal.date(from: DateComponents(year: 2026, month: 12, day: 29, hour: 15))!
@@ -296,8 +344,6 @@ enum Testes {
         prova("Lista lateral: nomes listados, sem o estado", Detector.titulos(barra).contains("Proposta da oficina") && Detector.nomeDaLinha("Relatório, Em execução") == "Relatório" && Detector.nomeDaLinha("Reunião: pauta") == "Reunião: pauta")
 
         // Recados do Dante: escrever e descartar
-        let rd = Central.pedido(RecadoDante.exemplo(.lembrete))
-        prova("Escrever ao Dante: o pedido diz a que aviso a resposta se refere", Central.pedidoSobre(rd, "Pode deixar para amanhã") == "Resposta do Gino ao aviso \u{201C}Lembrete do Dante\u{201D} (Revisar a apresentação de amanhã.): Pode deixar para amanhã")
         let dd = UserDefaults(suiteName: "faisca.teste.descartes")!; dd.removePersistentDomain(forName: "faisca.teste.descartes")
         let hoje = Date(timeIntervalSince1970: 2_000_000)
         Descartes.guardar("Conversa continua sem resposta", "NBA escreveu há 3 horas", dd, agora: hoje)
@@ -557,8 +603,7 @@ enum Testes {
         prova("Caminhada: segue o lado do arrasto, ignora o tremor e só galopa com pressa", caminho(idaC, passo: 0.05).lado == 1 && caminho(idaC, passo: 0.05).ritmo == .andando && caminho(idaC, passo: 0.005).ritmo == .correndo && caminho(idaC + [(104, 0)], passo: 0.05).lado == 1 && caminho(idaC + [(90, 0)], passo: 0.05).lado == -1 && caminho((0..<12).map { (0, Double($0) * 10) }, passo: 0.05).lado == 0)
         var ajD = Ajustes(); ajD.ligarDanteDireto(); let foiDante = ajD.principal == Catalogo.dante.id; ajD.principal = "gpt"; ajD.ligarDanteDireto()
         prova("Dante direto: vira o destino uma vez, e a sua escolha posterior é respeitada", foiDante && ajD.principal == "gpt")
-        let trocaT = (pedido: "Adia o roteador", resposta: "Marco às 22h?", quando: agoraA)
-        prova("Dante direto: a resposta curta segue com o assunto, e assunto antigo não", Prosa.comAssunto("Sim", trocaT, agora: agoraA).contains("Marco às 22h?") && Prosa.comAssunto("Sim", trocaT, agora: agoraA).hasPrefix("Sim\n") && Prosa.comAssunto("Sim", trocaT, agora: agoraA + 3600) == "Sim" && Prosa.comAssunto("Sim", nil) == "Sim")
+        provarConversasDante()
         prova("Alerta dispensado: calado enquanto continua parado, volta se mudar ou reaparecer", Central.segueCalado(visto: agoraA.addingTimeInterval(-60), texto: "a", novo: "a", agora: agoraA) && !Central.segueCalado(visto: agoraA.addingTimeInterval(-60), texto: "a", novo: "b", agora: agoraA) && !Central.segueCalado(visto: agoraA.addingTimeInterval(-900), texto: "a", novo: "a", agora: agoraA))
         prova("Repertório: cinquenta cenas novas, sem nome repetido", JanelaChita.cinquenta.count == 50 && Set(JanelaChita.historias).count == JanelaChita.historias.count)
         prova("Escrita: fora do sorteio, volta a cada nove minutos ou mais, e todas as formas existem", !JanelaChita.elenco(trabalhando: false, hora: 14).contains(where: JanelaChita.escritas.contains) && JanelaChita.escritas.allSatisfy(JanelaChita.historias.contains) && JanelaChita.horaDeEscrever(noite, ultima: noite.addingTimeInterval(-541)) && !JanelaChita.horaDeEscrever(noite, ultima: noite.addingTimeInterval(-300)))

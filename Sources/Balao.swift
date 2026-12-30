@@ -316,6 +316,7 @@ struct BalaoView: View {
     }
     @ViewBuilder private func redondosDoRecado(_ p: Pedido, _ r: RecadoDante) -> some View {
         if r.respostaLivre == nil && !r.conexao { redondo("square.and.pencil", "Escrever ao Dante sobre este aviso", cheio: central.escrevendo.contains(p.id)) { central.alternarEscrita(p) } }
+        if !r.conexao { redondo("bubble.left.and.bubble.right", "Continuar este assunto na conversa com o Dante") { central.conversarSobre(p) } }
         conversaPorVoz(p)
     }
     /// O campo para escrever ao Dante sobre um recado que não tem resposta própria: o texto segue como pedido, com o assunto do recado.
