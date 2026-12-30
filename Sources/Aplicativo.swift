@@ -261,9 +261,11 @@ final class Fotos {
             var filtro = FiltroDoHistorico(); filtro.periodo = .datas; filtro.tipos = [.autorizacao]; filtro.busca = "agenda"
             if let w = ajustes(.historico) { let antes = w.contentView; w.contentView = NSHostingView(rootView: HistoricoView(central: central, filtro: filtro).padding(24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(GT.papel).environment(\.colorScheme, .light)); await esperar(1); foto("historico-filtrado"); w.contentView = antes }
             // Conversas com o Dante: lista, retomada e correção.
+            var provasDaJanela = false
             central.conversas.exemplos(); let jd = JanelaDante(central: central); jd.abrir(); await esperar(1.2); foto("conversas-dante-1")
             if let m = central.conversas.atual?.mensagens.last { central.conversas.corrigir(m) }; central.conversas.rascunho += " Confirme também a presença de quem ainda não respondeu e me avise por aqui, com a lista completa de participantes e o horário de cada um."
-            await esperar(0.8); foto("conversas-dante-2"); central.conversas.aberta = nil; await esperar(0.6); foto("conversas-dante-3"); jd.fechar()
+            await esperar(0.8); foto("conversas-dante-2"); let cp = CampoDeEscrita.achar(em: jd.janela?.contentView); provasDaJanela = (cp?.mostraTudo ?? false) && (cp?.frame.width ?? 0) > 420; central.conversas.aberta = nil; await esperar(0.6); foto("conversas-dante-3"); jd.fechar()
+            if let h = FileHandle(forWritingAtPath: pasta + "/cliques.txt") { h.seekToEndOfFile(); h.write(Data(("\n" + (provasDaJanela ? "ok    " : "FALHA ") + "Conversas com o Dante: o campo ocupa a largura da janela e mostra tudo").utf8)); try? h.close() }
             // Consumo em repouso: memória e processador depois de 12 segundos animando.
             ajustes(.ias)?.close(); central.demonstrar("tranquila"); chita.redimensionar(200, ancoraTopo: false); await esperar(12)
             foto("repouso")
@@ -416,7 +418,7 @@ final class Fotos {
         }
         let longo = ": pode confirmar a reunião de alinhamento, com responsabilidade compartilhada e acompanhamento extraordinariamente cuidadoso das próximas entregas; depois me avise por aqui quando a equipe responder."
         let campoP = CampoDeEscrita.achar(em: prosa.painel.contentView), escondeuP = await digitar(campoP, "Dante" + longo); await esperar(0.3); foto("conversa-longa")
-        prova("Conversa: o campo cresce e mostra tudo durante a digitação (\(escondeuP) falhas)", escondeuP == 0 && prosa.prosa.rascunho == "Dante" + longo); prosa.prosa.rascunho = ""; await esperar(0.3)
+        prova("Conversa: o campo cresce e mostra tudo durante a digitação (\(escondeuP) falhas)", escondeuP == 0 && (campoP?.frame.width ?? 0) > 270 && prosa.prosa.rascunho == "Dante" + longo); prosa.prosa.rascunho = ""; await esperar(0.3)
         prosa.prosa.limpar(); central.demonstrar("prontas"); await esperar(0.6); foto("conversa-5")
         prova("Conversa: sugere abrir a conversa que ficou pronta e os pedidos frequentes", prosa.prosa.sugestoesAgora.first?.texto == "Abre a conversa Proposta da oficina no Claude" && prosa.prosa.sugestoesFrequentes.count == 3)
         central.demonstrar("tranquila"); prosa.fechar(); evento(.mouseMoved, NSPoint(x: 200, y: 400)); await esperar(1.3)

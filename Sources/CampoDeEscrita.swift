@@ -42,7 +42,8 @@ struct CampoDeEscrita: NSViewRepresentable {
         if foco?.wrappedValue == true, !t.temFoco { t.querFoco = true; DispatchQueue.main.async { t.focar() } }
     }
     func sizeThatFits(_ p: ProposedViewSize, nsView: Rolagem, context: Context) -> CGSize? {
-        let l = p.width.map { $0.isFinite && $0 > 40 ? $0 : 240 } ?? 240
+        // Aceita de estreito a larguíssimo: ao lado de botões, o campo fica com todo o espaço que sobra.
+        let l = p.width.map { max(40, min($0, 10_000)) } ?? 240
         return CGSize(width: l, height: Self.altura(texto, largura: l, maxima: alturaMaxima))
     }
 
