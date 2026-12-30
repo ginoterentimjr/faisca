@@ -144,9 +144,10 @@ final class Historico: ObservableObject {
     /// Entra na lista. O mesmo aviso, lido de novo, não vira outro: o que tinha sumido e voltou em seguida reabre.
     func registrar(_ n: Notificacao, agora: Date = Date()) {
         if let i = lista.firstIndex(where: { $0.chave == n.chave }) {
-            let v = lista[i], mesmo = v.texto == n.texto
-            if mesmo, abs(v.quando.timeIntervalSince(n.quando)) < 1 || (v.desfecho == nil && (v.modo != .guardou || agora.timeIntervalSince(v.quando) < 3600)) { return }
-            if mesmo, n.desfecho == nil, v.desfecho == .encerrado || v.desfecho == .resolvido, agora.timeIntervalSince(v.fim ?? v.quando) < 600 { lista[i].desfecho = nil; lista[i].fim = nil; marcar(); return }
+            let v = lista[i], mesmo = v.texto == n.texto, igual = mesmo && abs(v.quando.timeIntervalSince(n.quando)) < 1
+            let sumiu = v.desfecho == .encerrado || v.desfecho == .resolvido
+            if mesmo, n.desfecho == nil, n.modo != .guardou, sumiu, agora.timeIntervalSince(v.fim ?? v.quando) < 600 || (igual && v.desfecho == .encerrado) { lista[i].desfecho = nil; lista[i].fim = nil; marcar(); return }
+            if igual || (mesmo && v.desfecho == nil && (v.modo != .guardou || agora.timeIntervalSince(v.quando) < 3600)) { return }
         }
         lista.insert(n, at: lista.firstIndex { $0.quando <= n.quando } ?? lista.count); podar(agora); marcar()
     }
