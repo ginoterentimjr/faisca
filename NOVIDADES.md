@@ -1,3 +1,4 @@
+- Teleprompter Gino Terentim na órbita: um clique abre o estúdio de narração, que acompanha a sua voz, troca o slide na hora certa e grava o áudio. O ícone chega sozinho aos seus Macs.
 - WhatsApp: cada pessoa à espera de resposta tem o seu próprio aviso, com a mensagem e os botões dela. O botão "Não precisa: nome" agora diz "Não responder a nome".
 - Custos na órbita: um clique abre o painel com tudo o que a empresa paga (serviços, assinaturas e APIs), as próximas cobranças e o que espera decisão sua. O ícone chega sozinho aos seus Macs.
 - Conversas com o Dante: uma janela com todas as suas conversas, como no WhatsApp. Retome um assunto, complemente ou corrija um pedido, e o Dante recebe o que já foi dito. Está no botão direito e em cada recado dele.

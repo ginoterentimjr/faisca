@@ -22,6 +22,7 @@ struct Satelite: Codable, Identifiable, Equatable {
         Satelite(id: "quiz", nome: "Quiz ao vivo", icone: "quiz", endereco: "https://ginoterentimjr.github.io/pulso/quiz/admin.html"),
         Satelite(id: "links", nome: "Links e arquivos", icone: "links", endereco: "https://arquivos.ginoterentim.com/painel"),
         Satelite(id: "custos", nome: "Custos", icone: "custos", endereco: "https://arquivos.ginoterentim.com/painel/custos"),
+        Satelite(id: "teleprompter", nome: "Teleprompter Gino Terentim", icone: "teleprompter", endereco: "https://ginoterentimjr.github.io/teleprompter/"),
         Satelite(id: "sala", nome: "Sala de reuniões", icone: "sala", endereco: "https://ginoterentimjr.github.io/sala-mba/reunioes/"),
         Satelite(id: "certificados", nome: "Painel de certificados", icone: "certificados", endereco: "https://ginoterentim.com/certificados/painel.html"),
     ]
