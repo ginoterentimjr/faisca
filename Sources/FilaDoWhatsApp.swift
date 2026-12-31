@@ -49,7 +49,7 @@ extension RecadoDante {
         }
         func aviso(_ nome: String, _ chaveDela: String, _ t: Trecho?, _ dispensa: Acao?) -> RecadoDante {
             let e = etiquetas.filter { Conta(rawValue: $0) == nil || t?.conta == nil } + (t?.conta.map { [$0.rawValue] } ?? []) + (sobra.isEmpty ? [] : [Self.filaIncompleta])
-            return RecadoDante(id: id + Self.marca + chaveDela, titulo: "WhatsApp: \(nome) espera" + (t?.espera.map { " " + $0 } ?? " a sua resposta"), texto: t.map { $0.texto.isEmpty ? "Toque em Responder para ver a mensagem." : $0.texto } ?? texto,
+            return RecadoDante(id: id + Self.marca + chaveDela, titulo: "WhatsApp: \(nome) espera" + (t?.espera.map { " " + $0 } ?? " a sua resposta"), texto: t.map { $0.texto.isEmpty ? "Abra a página para ver a mensagem e responder." : $0.texto } ?? texto,
                                prioridade: prioridade, etiquetas: e, acoes: comuns + (dispensa.map { [Acao(rotulo: "Não responder a \(nome)".aparado(40), endereco: $0.endereco, envia: true)] } ?? []), pagina: pagina, quando: quando)
         }
         // Uma pessoa só: o aviso já é dela, e o texto fica como o Dante escreveu.
