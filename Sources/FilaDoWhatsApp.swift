@@ -16,6 +16,7 @@ extension RecadoDante {
     private static func chave(_ s: String) -> String { s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).split { !$0.isLetter && !$0.isNumber }.joined(separator: " ") }
     private static func mesmo(_ curto: String, _ nome: String) -> Bool { let a = chave(curto), b = chave(nome); return !a.isEmpty && (a == b || b.hasPrefix(a + " ") || a.hasPrefix(b + " ") || (a.count >= 8 && b.hasPrefix(a))) }
 
+    private static func aspasAbertas(_ t: String) -> Bool { t.filter { $0 == "\u{201C}" }.count > t.filter { $0 == "\u{201D}" }.count || (t.hasPrefix("\"") && t.filter { $0 == "\"" }.count % 2 == 1) }
     private struct Trecho { var nome: String, conta: Conta?, espera: String?, texto: String }
     private static func trecho(_ linha: String, _ nomes: [String]) -> Trecho? {
         let l = String(linha.drop { !$0.isLetter && !$0.isNumber && $0 != "+" })
@@ -40,6 +41,8 @@ extension RecadoDante {
         let nomes = dispensas.map(\.nome), comuns = acoes.filter { Self.dispensado($0.rotulo) == nil }
         var trechos: [Trecho] = [], sobra: [String] = []
         for l in texto.components(separatedBy: "\n") where !l.trimmingCharacters(in: .whitespaces).isEmpty {
+            // Com as aspas ainda abertas, a linha é continuação da mensagem da pessoa anterior.
+            if let u = trechos.last, Self.aspasAbertas(u.texto) { trechos[trechos.count - 1].texto += "\n" + l; continue }
             if let t = Self.trecho(l, nomes) { trechos.append(t) }
             else if trechos.isEmpty || l.range(of: #"^\W*(e )?(mais )?\d+ |^\W*e mais\b|^\W*mais \d"#, options: [.regularExpression, .caseInsensitive]) != nil { if !trechos.isEmpty { sobra.append(l.trimmingCharacters(in: .whitespaces)) } }
             else { trechos[trechos.count - 1].texto += "\n" + l }
