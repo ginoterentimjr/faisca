@@ -446,6 +446,8 @@ final class Fotos {
             prova("Recado do Dante: o lápis abre o campo para escrever, mesmo sem resposta própria", central.escrevendo.contains(pl.id))
             central.escreverAoDante(pl, "Pode deixar para amanhã, às 10h"); await esperar(0.4); prova("Recado do Dante: o texto escrito segue ao Dante e o aviso sai", central.pedidos.isEmpty && central.escrevendo.isEmpty)
         }
+        central.demonstrar("dante-fila"); central.pulsar.send(); balao.abrir(); await esperar(0.9); foto("dante-fila")
+        prova("WhatsApp: duas pessoas à espera, dois avisos", central.pedidos.count == 2 && balao.inteiro)
         central.demonstrar("dante-aviso"); central.pulsar.send(); balao.abrir(); await esperar(0.7); foto("dante-descartar")
         if let pd = central.pedidos.first { central.descartar(pd); await esperar(0.3); prova("Recado do Dante: Descartar tira o aviso", central.pedidos.isEmpty) }
         // Acesso expirado: o botão abre as Conexões e o aviso sai.

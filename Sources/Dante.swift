@@ -92,6 +92,10 @@ struct RecadoDante: Equatable, Identifiable {
 
 extension RecadoDante {
     /// Exemplos fictícios, usados nas capturas da compilação.
+    static func exemploDaFila(_ texto: String = "Sete Exemplo · Pessoal (1972) · há 50 min: \"Consegue falar hoje?\"\nGino · Corporativo (2356) · há 35 min: \"Lembrar do contrato.\"") -> RecadoDante {
+        func u(_ q: String) -> URL { URL(string: "https://\(FonteDante.casa)/api/dante/fila?k=x\(q)")! }
+        return RecadoDante(id: "exemplo-fila", titulo: "WhatsApp: 2 pessoas esperam", texto: texto, prioridade: 4, etiquetas: ["speech_balloon"], acoes: [Acao(rotulo: "Não precisa: Sete", endereco: u("&c=551&f=dispensar"), envia: true), Acao(rotulo: "Não precisa: Gino", endereco: u("&c=552&f=dispensar"), envia: true), Acao(rotulo: "Responder", endereco: u(""), envia: false)], pagina: nil, quando: Date().addingTimeInterval(-60))
+    }
     static func exemplo(_ t: Tipo) -> RecadoDante {
         func casa(_ p: String) -> URL { URL(string: "https://\(FonteDante.casa)/api/dante/\(p)")! }
         func r(_ titulo: String, _ texto: String, _ p: Int, _ e: String, _ a: [Acao] = []) -> RecadoDante { RecadoDante(id: "exemplo-" + t.rawValue, titulo: titulo, texto: texto, prioridade: p, etiquetas: t == .whatsapp ? [e, Conta.empresa.rawValue] : [e], acoes: a, pagina: nil, quando: Date().addingTimeInterval(-60)) }

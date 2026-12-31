@@ -711,7 +711,16 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     func fraseDoVidro() -> String { anotar(mural.escolher(evitando: escritas)) }
     private func anotar(_ f: String) -> String { escritas.append(f); if escritas.count > 14 { escritas.removeFirst() }; return f }
 
-    private func receber(_ r: RecadoDante) {
+    /// O lembrete do WhatsApp chega com todos juntos; aqui, cada pessoa tem o seu aviso, e o mais novo substitui o anterior.
+    private func receber(_ bruto: RecadoDante) {
+        let l = bruto.porPessoa()
+        guard l.contains(where: { $0.pessoaDaFila != nil }) else { receberUm(bruto); return }
+        let agora = Set(l.compactMap(\.pessoaDaFila)), completa = l.count > 1 && !l.contains { $0.etiquetas.contains(RecadoDante.filaIncompleta) }
+        for p in pedidos { if case .dante(let r) = p.canal, let q = r.pessoaDaFila, agora.contains(q) || completa, !enviando.contains(p.id) { sair(p.id, agora.contains(q) ? nil : .resolvido, festa: false) } }
+        recadosQuietos.removeAll { $0.pessoaDaFila.map(agora.contains) ?? false }
+        l.forEach(receberUm)
+    }
+    private func receberUm(_ r: RecadoDante) {
         // A resposta ao pedido do mural é lida direto; o aviso dela não interessa ao Gino.
         if (r.titulo + r.texto).lowercased().contains("mural da faísca") { return }
         if let n = Mural.nota(r) { if !demonstracao { Mural.guardar(n) }; return }
@@ -1496,6 +1505,7 @@ final class Central: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         pedidos = []; autonomias = []; trabalhando = [:]; detalhes = [:]; prontas = []; silencioAte = nil; momento = nil; recado = nil; temAcessibilidade = true; codexLigado = true; manusComChave = true
         func p(_ ia: IA, _ conv: String, _ t: String, _ canal: Canal, _ r: [String], min: Double, tipo: String? = nil) -> Pedido {
             Pedido(id: conv, ia: ia, conversaID: conv, conversa: conv, texto: t, respostas: r, canal: canal, desde: Date().addingTimeInterval(-min * 60), risco: Risco.ler(t, tipo: tipo), endereco: nil, app: ia.nome) }
+        if cena == "dante-fila" { RecadoDante.exemploDaFila().porPessoa().forEach { pedidos.append(Self.pedido($0)) }; return }
         let m = p(Catalogo.manus, "Agenda de janeiro", "Criar compromisso no Google Agenda: três reuniões na primeira semana de janeiro.", .manus(tarefa: "t", evento: "e", aceita: true, recusa: true), ["Autorizar", "Recusar"], min: 2)
         let k = p(Catalogo.claude, "Relatório do trimestre", "Claude quer usar o Gmail: enviar mensagem para a equipe.", .gancho(10), ["Autorizar", "Recusar"], min: 1)
         let g = p(Catalogo.gpt, "Organização das planilhas", "Executar no terminal: python3 consolidar.py --ano 2026", .gancho(9), ["Autorizar", "Recusar"], min: 4)

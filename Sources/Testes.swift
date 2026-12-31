@@ -7,6 +7,17 @@ enum Testes {
     private static func pedido(_ ia: IA, _ t: String, canal: Canal = .gancho(1), conversa: String = "c1", tipo: String? = nil) -> Pedido {
         Pedido(id: UUID().uuidString, ia: ia, conversaID: conversa, conversa: conversa, texto: t, respostas: [], canal: canal, risco: Risco.ler(t, tipo: tipo), endereco: nil, app: nil) }
 
+    private static func provarFilaDoWhatsApp() {
+        let l = RecadoDante.exemploDaFila().porPessoa()
+        prova("Fila do WhatsApp: um aviso por pessoa, com a mensagem e a conta de cada uma", l.map(\.titulo) == ["WhatsApp: Sete Exemplo espera há 50 min", "WhatsApp: Gino espera há 35 min"] && l.map(\.texto) == ["\"Consegue falar hoje?\"", "\"Lembrar do contrato.\""] && l.map(\.conta) == [.pessoal, .empresa])
+        prova("Fila do WhatsApp: cada aviso só tem os botões da própria pessoa", l.map { $0.acoes.map(\.rotulo) } == [["Responder", "Não responder a Sete Exemplo"], ["Responder", "Não responder a Gino"]] && l[0].botoes[0].endereco.absoluteString.contains("c=551") && l[1].botoes[0].endereco.absoluteString.contains("c=552") && l.map(\.pessoaDaFila) == ["551", "552"] && l[0].tipo == .whatsapp)
+        let c = RecadoDante.exemploDaFila("3 conversas esperam resposta:\n\n• Sete · há 1 h: \"Primeira linha\nBia disse: volto há 5 min\"\n• Gino · há 35 min: \"Oi\"\n• Rita Exemplo · há 32 min: \"Bom dia\"\nE mais 2 na fila.").porPessoa()
+        prova("Fila do WhatsApp: quem ficou sem botão e quem só é contado também aparecem", c.map(\.titulo) == ["WhatsApp: Sete espera há 1 h", "WhatsApp: Gino espera há 35 min", "WhatsApp: Rita Exemplo espera há 32 min", "WhatsApp: mais pessoas esperam"] && c[2].acoes.map(\.rotulo) == ["Responder"] && c[3].texto == "E mais 2 na fila." && c.allSatisfy { $0.etiquetas.contains(RecadoDante.filaIncompleta) })
+        let d = RecadoDante.exemploDaFila("Texto em outro formato, sem separar ninguém").porPessoa()
+        prova("Fila do WhatsApp: formato desconhecido separa os botões e não perde o texto", d.count == 2 && d.allSatisfy { $0.texto == "Texto em outro formato, sem separar ninguém" && $0.botoes.count == 1 })
+        var um = RecadoDante.exemploDaFila("Oi!"); um = RecadoDante(id: "u", titulo: "WhatsApp: Ana espera há 9 min", texto: "Oi!", prioridade: 4, etiquetas: um.etiquetas, acoes: [.init(rotulo: "Não precisa: Ana", endereco: um.acoes[0].endereco, envia: true)], pagina: nil, quando: Date())
+        prova("Fila do WhatsApp: uma pessoa só fica como chegou, com o botão claro; os outros recados não mudam", um.porPessoa().count == 1 && um.porPessoa()[0].titulo == um.titulo && um.porPessoa()[0].texto == "Oi!" && um.porPessoa()[0].acoes[0].rotulo == "Não responder a Ana" && RecadoDante.exemplo(.pergunta).porPessoa() == [RecadoDante.exemplo(.pergunta)])
+    }
     private static func provarConversasDante() {
         let a = MensagemDante(minha: true, texto: "Adia o roteador", pedido: 1, estado: .respondida), b = MensagemDante(minha: false, texto: "Marco às 22h?", pedido: 1), c = MensagemDante(minha: true, texto: "Pede também a pauta", pedido: 2, estado: .entregue), f = MensagemDante(minha: true, texto: "não saiu", estado: .falhou)
         let x = ConversasDante.comContexto("Sim", [a, b, c, f])
@@ -603,7 +614,7 @@ enum Testes {
         prova("Caminhada: segue o lado do arrasto, ignora o tremor e só galopa com pressa", caminho(idaC, passo: 0.05).lado == 1 && caminho(idaC, passo: 0.05).ritmo == .andando && caminho(idaC, passo: 0.005).ritmo == .correndo && caminho(idaC + [(104, 0)], passo: 0.05).lado == 1 && caminho(idaC + [(90, 0)], passo: 0.05).lado == -1 && caminho((0..<12).map { (0, Double($0) * 10) }, passo: 0.05).lado == 0)
         var ajD = Ajustes(); ajD.ligarDanteDireto(); let foiDante = ajD.principal == Catalogo.dante.id; ajD.principal = "gpt"; ajD.ligarDanteDireto()
         prova("Dante direto: vira o destino uma vez, e a sua escolha posterior é respeitada", foiDante && ajD.principal == "gpt")
-        provarConversasDante()
+        provarConversasDante(); provarFilaDoWhatsApp()
         prova("Alerta dispensado: calado enquanto continua parado, volta se mudar ou reaparecer", Central.segueCalado(visto: agoraA.addingTimeInterval(-60), texto: "a", novo: "a", agora: agoraA) && !Central.segueCalado(visto: agoraA.addingTimeInterval(-60), texto: "a", novo: "b", agora: agoraA) && !Central.segueCalado(visto: agoraA.addingTimeInterval(-900), texto: "a", novo: "a", agora: agoraA))
         prova("Repertório: cinquenta cenas novas, sem nome repetido", JanelaChita.cinquenta.count == 50 && Set(JanelaChita.historias).count == JanelaChita.historias.count)
         prova("Escrita: fora do sorteio, volta a cada nove minutos ou mais, e todas as formas existem", !JanelaChita.elenco(trabalhando: false, hora: 14).contains(where: JanelaChita.escritas.contains) && JanelaChita.escritas.allSatisfy(JanelaChita.historias.contains) && JanelaChita.horaDeEscrever(noite, ultima: noite.addingTimeInterval(-541)) && !JanelaChita.horaDeEscrever(noite, ultima: noite.addingTimeInterval(-300)))
